@@ -1,26 +1,26 @@
 import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
-import path from "path";
 
 export default defineConfig({
-    // Resolves the `baseUrl: "src"` style imports used throughout the codebase
-    // (`utils/persist-regions`, `db/db`, …) so tests import modules by the same
-    // specifier the source does.
-    plugins: [tsconfigPaths({ projects: ["tsconfig.json", "tests/tsconfig.json"] })],
-    resolve: {
-        alias: {
-            // Worker code only imports Obsidian types, but main-thread modules
-            // pulled in transitively may touch the runtime. Point at a stub so
-            // the import resolves instead of exploding.
-            obsidian: path.resolve(import.meta.dirname, "tests/stubs/obsidian.ts"),
-        },
-    },
+    // Resolves the `baseUrl: "src"` imports (`shared/error`, `app/main`, …)
+    // so tests import modules by the same specifier the source does. Every
+    // project is listed: the plugin applies a project's paths only to the
+    // files that project includes.
+    plugins: [
+        tsconfigPaths({
+            projects: [
+                "tsconfig.shared.json",
+                "tsconfig.worker.json",
+                "tsconfig.main.json",
+                "tests/tsconfig.json",
+            ],
+        }),
+    ],
     test: {
         environment: "node",
         include: ["tests/**/*.test.ts"],
-        setupFiles: ["tests/setup.ts"],
-        // Each file gets a fresh worker so the `db` singleton in one suite can
-        // never leak into another.
+        // Each file gets a fresh worker, so module state in one suite never
+        // leaks into another.
         isolate: true,
         coverage: {
             provider: "v8",

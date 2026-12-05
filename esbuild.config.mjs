@@ -63,17 +63,13 @@ const inlineWorkerPlugin = {
         });
 
         build.onLoad({ filter: /.*/, namespace: "worker-code" }, async () => {
-            const workerEntry = path.resolve("src/worker/worker.ts");
-            const files = [...(await listFilesRecursive("src/worker"))];
-            const absoluteWatchFiles = files.map((file) =>
-                path.join("src/worker", file),
+            const workerEntry = path.resolve("src/app/worker/entry.ts");
+            // The worker bundle draws on every module's worker/, rules/ and
+            // contracts/ and on src/shared: watch the whole tree.
+            const absoluteWatchFiles = (await listFilesRecursive("src")).map(
+                (file) => path.join("src", file),
             );
-            absoluteWatchFiles.push(
-                ...(await listFilesRecursive("src/enhancement-pack")).map(
-                    (file) => path.join("src/enhancement-pack", file),
-                ),
-                "document-worker.lock.json",
-            );
+            absoluteWatchFiles.push("document-worker.lock.json");
             // Build the worker specifically
             const result = await esbuild.build({
                 entryPoints: [workerEntry],

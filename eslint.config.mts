@@ -1,6 +1,153 @@
+import fs from "node:fs";
+import path from "node:path";
 import obsidianmd from "eslint-plugin-obsidianmd";
 import globals from "globals";
 import { defineConfig, globalIgnores } from "eslint/config";
+
+/* -------------------------------------------------------------------------- */
+/*  Boundaries of the layout (AGENTS.md, "Layout")                            */
+/* -------------------------------------------------------------------------- */
+
+// src/ holds src/main.ts (the plugin entry), src/shared, src/ui-kit and one
+// folder per module, each split into rules/, contracts/, worker/ and main/.
+// The rules are generated from the folders that exist, so a module that
+// arrives is covered without editing this file.
+const SRC = path.join(import.meta.dirname, "src");
+const NOT_MODULES = new Set(["shared", "ui-kit"]);
+const MODULES = fs.existsSync(SRC)
+    ? fs
+          .readdirSync(SRC, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory() && !NOT_MODULES.has(entry.name))
+          .map((entry) => entry.name)
+    : [];
+
+const alt = (names: readonly string[]) =>
+    names.length === 0
+        ? "(?!)"
+        : `(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
+const MODULE = alt(MODULES);
+
+type Runtime = "neutral" | "worker" | "main";
+
+// The rule's options from the Obsidian preset (axios, moment, …): an override
+// replaces them, so every boundary config carries them along.
+const OBSIDIAN_RESTRICTED_PATHS: unknown[] = (() => {
+    for (const config of obsidianmd.configs.recommended as Iterable<{
+        rules?: Record<string, unknown>;
+    }>) {
+        const rule = config.rules?.["@typescript-eslint/no-restricted-imports"];
+        if (Array.isArray(rule)) return rule.slice(1) as unknown[];
+    }
+    return [];
+})();
+
+// Pattern regexes are case-insensitive unless told otherwise, which would
+// make `Main` match `main`.
+const restrict = (regex: string, message: string, allowTypeImports = false) => ({
+    regex,
+    message,
+    caseSensitive: true,
+    allowTypeImports,
+});
+
+/**
+ * Import restrictions for files of `module` (`null`: src/shared or
+ * src/ui-kit) running on `runtime`.
+ */
+function boundaries(files: string[], module: string | null, runtime: Runtime) {
+    const patterns = [
+        restrict(
+            `(?:^|/)legacy/`,
+            "legacy/ is the old code being moved out: move what you need, never import it.",
+        ),
+        restrict(
+            module === null
+                ? `^${MODULE}/(?:worker|main)/`
+                : `^(?!${alt([module])}/)${MODULE}/(?:worker|main)/`,
+            "Import another module's worker/ or main/ only through its index (`module/worker`, `module/main`).",
+        ),
+    ];
+    if (module !== "app") {
+        patterns.push(
+            restrict(
+                `^app/(?:worker|main)(?:/|$)`,
+                "Only the entry points import the composition roots.",
+            ),
+        );
+    }
+    const paths: unknown[] = [...OBSIDIAN_RESTRICTED_PATHS];
+    if (runtime === "neutral") {
+        patterns.push(
+            restrict(
+                `^${MODULE}/(?:worker|main)(?:/|$)|^ui-kit(?:/|$)`,
+                "rules/ and contracts/ run on both threads: no worker/ or main/ code.",
+            ),
+            restrict(
+                `^(?:obsidian|dexie|react|react-dom)(?:/|$)`,
+                "rules/ and contracts/ run on both threads: no Obsidian, Dexie or React.",
+            ),
+        );
+        if (module === null) {
+            patterns.push(
+                restrict(
+                    `^${MODULE}/`,
+                    "src/shared is the bottom layer: it imports no module.",
+                ),
+            );
+        }
+    }
+    if (runtime === "worker") {
+        patterns.push(
+            restrict(
+                `^${MODULE}/main(?:/|$)|^ui-kit(?:/|$)`,
+                "Worker code does not import main-thread code.",
+            ),
+            restrict(
+                `^(?:react|react-dom)(?:/|$)`,
+                "Worker code does not import React.",
+            ),
+            restrict(
+                `^obsidian$`,
+                "The worker has no Obsidian API: type imports only, everything else through a host.",
+                true,
+            ),
+        );
+    }
+    if (runtime === "main") {
+        patterns.push(
+            restrict(
+                `^${MODULE}/worker(?:/|$)|^dexie(?:/|$)`,
+                "Main-thread code does not import worker code or Dexie: call the worker through ctx.worker.",
+            ),
+        );
+    }
+    return {
+        files,
+        rules: {
+            "@typescript-eslint/no-restricted-imports": [
+                "error",
+                { paths, patterns },
+            ],
+        },
+    };
+}
+
+const ts = (dir: string) => [`${dir}/**/*.ts`, `${dir}/**/*.tsx`];
+const BOUNDARY_CONFIGS = [
+    boundaries(ts("src/shared"), null, "neutral"),
+    boundaries(ts("src/ui-kit"), null, "main"),
+    // The plugin entry belongs to app: it starts the main composition root.
+    boundaries(["src/main.ts"], "app", "main"),
+    ...MODULES.flatMap((module) => [
+        boundaries(
+            [...ts(`src/${module}/rules`), ...ts(`src/${module}/contracts`)],
+            module,
+            "neutral",
+        ),
+        boundaries(ts(`src/${module}/worker`), module, "worker"),
+        boundaries(ts(`src/${module}/main`), module, "main"),
+    ]),
+];
 
 export default defineConfig(
     globalIgnores([
@@ -20,10 +167,16 @@ export default defineConfig(
         "note-editor/note-editor/**",
         "versions.json",
         "main.js",
-        "src/main.js",
         "package.json",
         "package-lock.json",
         "tsconfig.json",
+        "tsconfig.*.json",
+        // The old code being moved out (see AGENTS.md, "Layout"). It is read,
+        // not built: lint it again in the module that takes it over.
+        "legacy/**",
+        // Claude Code worktrees: whole checkouts of this repository, each
+        // linted from its own root.
+        ".claude/**",
     ]),
     {
         languageOptions: {
@@ -40,6 +193,9 @@ export default defineConfig(
                         "version-bump.mjs",
                         // Scripts use their own scripts/tsconfig.json.
                     ],
+                    // The root tsconfig.json is a solution file with no
+                    // options; the loose Node files above take the scripts'.
+                    defaultProject: "scripts/tsconfig.json",
                 },
                 tsconfigRootDir: import.meta.dirname,
                 extraFileExtensions: [".json"],
@@ -66,17 +222,15 @@ export default defineConfig(
     },
     {
         // Sync state is written in one place (docs/sync-architecture.md §6):
-        // decisions are pure functions in src/db/sync/decide.ts, written by
-        // src/db/sync/commit.ts; local edits go through src/db/mutate.ts.
-        // A sync field written anywhere else is a transition nobody reviewed
-        // against the rest. Only worker code can write the DB (AGENTS.md §9).
-        files: ["src/worker/**/*.ts", "src/db/**/*.ts"],
-        ignores: [
-            "src/db/sync/**",
-            "src/db/mutate.ts",
-            "src/db/normalize.ts",
-            "src/db/db.ts",
-        ],
+        // decisions are pure functions, written by one committer; local edits
+        // go through one mutation path. A sync field written anywhere else is
+        // a transition nobody reviewed against the rest. Only worker code can
+        // write the DB.
+        //
+        // TODO(store/sync move): list the committer, the mutation path, the
+        // normalizer and the schema here once they arrive from legacy/.
+        files: ["src/*/worker/**/*.ts"],
+        ignores: [],
         rules: {
             "no-restricted-syntax": [
                 "error",
@@ -118,21 +272,11 @@ export default defineConfig(
         },
     },
     {
-        // These detached/owner-document elements cannot safely use Obsidian's
-        // active-window helpers.
-        files: [
-            "src/bundle-assets/patch-inlined-assets.ts",
-            "src/ui/reader/bridge.ts",
-        ],
-        rules: {
-            "obsidianmd/prefer-create-el": "off",
-        },
-    },
-    {
         // Node-only tooling and tests never reach the mobile plugin bundle.
         files: [
             "scripts/**",
             "esbuild.config.mjs",
+            "eslint.config.mts",
             "version-bump.mjs",
             "tests/**/*.ts",
             "tests/live/**/*.mjs",
@@ -173,4 +317,5 @@ export default defineConfig(
             "@typescript-eslint/no-unsafe-call": "off",
         },
     },
+    ...BOUNDARY_CONFIGS,
 );

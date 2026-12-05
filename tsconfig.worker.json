@@ -1,0 +1,10 @@
+{
+    // The Web Worker: every module's worker/. Worker globals, no DOM.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ES2022", "WebWorker"],
+        "outDir": "node_modules/.cache/tsc/worker"
+    },
+    "include": ["src/*/worker/**/*"],
+    "references": [{ "path": "./tsconfig.shared.json" }]
+}

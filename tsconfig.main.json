@@ -1,0 +1,11 @@
+{
+    // The main thread (Obsidian): the plugin entry, every module's main/ and
+    // src/ui-kit. DOM, no worker globals.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "outDir": "node_modules/.cache/tsc/main"
+    },
+    "include": ["src/main.ts", "src/*/main/**/*", "src/ui-kit/**/*"],
+    "references": [{ "path": "./tsconfig.shared.json" }]
+}

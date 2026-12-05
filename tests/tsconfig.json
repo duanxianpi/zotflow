@@ -1,0 +1,17 @@
+{
+    // Tests run in Node (vitest) and import code of every runtime, which the
+    // references check under its own lib.
+    "extends": "../tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "types": ["node"],
+        "outDir": "../node_modules/.cache/tsc/tests"
+    },
+    "include": ["**/*.ts"],
+    "exclude": [".csl-fixtures"],
+    "references": [
+        { "path": "../tsconfig.shared.json" },
+        { "path": "../tsconfig.worker.json" },
+        { "path": "../tsconfig.main.json" }
+    ]
+}

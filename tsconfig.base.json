@@ -1,0 +1,31 @@
+{
+    // Compiler options shared by every project. The projects themselves
+    // (tsconfig.{shared,worker,main}.json, tests/tsconfig.json) add the
+    // runtime's `lib` and the files it may contain; tsconfig.json lists them.
+    //
+    // Projects are composite so the editor and `tsc -b` check each file
+    // under its own runtime. They emit declarations only, into
+    // node_modules/.cache/tsc, which nothing reads but `tsc -b` itself.
+    "compilerOptions": {
+        "baseUrl": "src",
+        "target": "ES2020",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "jsx": "react-jsx",
+        "strict": true,
+        "noImplicitReturns": true,
+        "noImplicitOverride": true,
+        "noFallthroughCasesInSwitch": true,
+        "noUncheckedIndexedAccess": true,
+        "isolatedModules": true,
+        "verbatimModuleSyntax": true,
+        "allowSyntheticDefaultImports": true,
+        "resolveJsonModule": true,
+        "skipLibCheck": true,
+        "composite": true,
+        "emitDeclarationOnly": true,
+        // No ambient @types/* unless a project asks: @types/node would give
+        // worker and main code Node globals.
+        "types": []
+    }
+}
