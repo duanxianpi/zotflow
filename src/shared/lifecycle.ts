@@ -1,7 +1,6 @@
 /**
- * Ownership of resources across the new layout. Every factory returns
- * something with `dispose()`; whoever created it disposes it, once, in the
- * reverse order of creation.
+ * Ownership of resources. Every factory returns something with `dispose()`;
+ * whoever created it disposes it, once, in the reverse order of creation.
  */
 
 /** Something that holds resources and releases them when disposed. */
