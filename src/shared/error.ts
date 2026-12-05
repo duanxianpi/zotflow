@@ -17,6 +17,10 @@ export enum ZotFlowErrorCode {
     TIMEOUT = "TIMEOUT",
     UNKNOWN = "UNKNOWN",
     TEMPLATE_RENDER_ERROR = "TEMPLATE_RENDER_ERROR",
+    /** A call, result or event belongs to a Zotero connection that has since been replaced. */
+    STALE_CONNECTION = "STALE_CONNECTION",
+    /** The worker runtime was called before it started or after it stopped. */
+    RUNTIME_NOT_READY = "RUNTIME_NOT_READY",
 }
 
 /**
@@ -29,18 +33,6 @@ export enum ZotFlowErrorCode {
  */
 export function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * HTTP status carried by a rejection from the Zotero API client, which types
- * its errors as `any`. Falls back to a top-level `code`, then to 0 — callers
- * compare against specific statuses (401/403/412), so a non-numeric transport
- * code has to read as "no HTTP status" rather than match one.
- */
-export function errorStatus(error: unknown): number {
-    const e = error as { response?: { status?: unknown }; code?: unknown };
-    const status = e?.response?.status ?? e?.code;
-    return typeof status === "number" ? status : 0;
 }
 
 /**
@@ -79,8 +71,6 @@ export class ZotFlowError extends Error implements IZotFlowError {
         this.code = code;
         this.context = context;
         this.data = data;
-
-        Object.setPrototypeOf(this, ZotFlowError.prototype);
     }
 
     /**
@@ -117,4 +107,97 @@ export class ZotFlowError extends Error implements IZotFlowError {
             ...data,
         });
     }
+}
+
+/**
+ * A ZotFlowError as it crosses a thread boundary. Comlink's default handler
+ * keeps only `message`, `name` and `stack`, so without this the receiving
+ * side could not tell one failure from another by `code`.
+ */
+export interface SerializedZotFlowError {
+    code: ZotFlowErrorCode;
+    context: string;
+    message: string;
+    data?: ErrorData;
+    stack?: string;
+}
+
+/** Plain-data copy of a ZotFlowError; `data` is reduced to cloneable values. */
+export function serializeZotFlowError(
+    error: IZotFlowError & { stack?: string },
+): SerializedZotFlowError {
+    return {
+        code: error.code,
+        context: error.context,
+        message: error.message,
+        data:
+            error.data === undefined
+                ? undefined
+                : (toCloneable(error.data, 0) as ErrorData),
+        stack: error.stack,
+    };
+}
+
+/** Rebuild a ZotFlowError on the receiving side, keeping the sender's stack. */
+export function deserializeZotFlowError(
+    serialized: SerializedZotFlowError,
+): ZotFlowError {
+    const error = new ZotFlowError(
+        serialized.code,
+        serialized.context,
+        serialized.message,
+        serialized.data,
+    );
+    if (serialized.stack !== undefined) error.stack = serialized.stack;
+    return error;
+}
+
+const MAX_CLONE_DEPTH = 4;
+
+/**
+ * `data` is free-form (`{ cause: error, path }`), and a structured clone
+ * throws on functions, class instances with private state and cycles. Keep
+ * what reads well in a log: primitives, arrays and plain objects to a few
+ * levels; errors as their name and message; anything else as text.
+ */
+function toCloneable(value: unknown, depth: number): unknown {
+    if (
+        value === null ||
+        value === undefined ||
+        typeof value === "string" ||
+        typeof value === "number" ||
+        typeof value === "boolean"
+    ) {
+        return value;
+    }
+    if (value instanceof Error) {
+        return ZotFlowError.isZotFlowError(value)
+            ? serializeZotFlowError(value)
+            : { name: value.name, message: value.message };
+    }
+    if (depth >= MAX_CLONE_DEPTH) return describeOpaque(value);
+    if (Array.isArray(value)) {
+        return value.map((entry) => toCloneable(entry, depth + 1));
+    }
+    if (Object.getPrototypeOf(value) === Object.prototype) {
+        const out: Record<string, unknown> = {};
+        for (const [key, entry] of Object.entries(value)) {
+            out[key] = toCloneable(entry, depth + 1);
+        }
+        return out;
+    }
+    return describeOpaque(value);
+}
+
+/** A short label for a value that is not copied as data. */
+function describeOpaque(value: unknown): string {
+    if (typeof value === "bigint") return value.toString();
+    if (typeof value === "symbol") return value.toString();
+    if (typeof value === "function") return `[function ${value.name}]`;
+    if (typeof value === "object" && value !== null) {
+        const name = (value as { constructor?: { name?: unknown } })
+            .constructor?.name;
+        return `[${typeof name === "string" ? name : "object"}]`;
+    }
+    return typeof value;
 }
