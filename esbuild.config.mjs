@@ -32,6 +32,9 @@ if you want to view the source, please visit the github repository of this plugi
 */`;
 
 const prod = process.argv[2] === "production";
+// tsconfig.json is a solution file without options: the import base
+// (`baseUrl: "src"`) and JSX settings live in the shared base.
+const TSCONFIG = "tsconfig.base.json";
 const compatibilityLock = JSON.parse(
     fs.readFileSync("document-worker.lock.json", "utf8"),
 );
@@ -79,6 +82,7 @@ const inlineWorkerPlugin = {
                 target: "es2018",
                 minify: prod,
                 conditions: ["worker"],
+                tsconfig: TSCONFIG,
                 plugins: [], // No plugins for the worker itself to avoid recursion if not needed
                 external: ["obsidian"],
             });
@@ -196,6 +200,7 @@ const context = await esbuild.context({
     },
     entryPoints: ["src/main.ts"],
     bundle: true,
+    tsconfig: TSCONFIG,
     external: [
         "obsidian",
         "electron",
