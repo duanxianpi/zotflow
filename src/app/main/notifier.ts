@@ -1,94 +1,39 @@
 import { Notice, setIcon } from "obsidian";
 
-/** Notification style type. */
-export type NotificationType = "info" | "success" | "warning" | "error";
+import type { Notifier, NoticeType } from "app/main/context";
 
-/** Optional actionable link rendered inside a notification. */
-export interface NotificationLink {
-    /** Visible link text. */
-    text: string;
-    /** Destination URL (opened in a new tab). */
-    href: string;
+interface NoticeStyle {
+    /** Milliseconds on screen; 0 stays until dismissed. */
+    duration: number;
+    /** Lucide icon, none for plain information. */
+    icon?: string;
 }
 
-/** Wraps Obsidian's `Notice` API with styled, icon-prefixed, type-aware notifications. */
-export class NotificationService {
-    /**
-     * Display a stylised notification.
-     *
-     * @param type The urgency/type of the notification
-     * @param message The content to display
-     * @param link Optional link rendered after the message. When provided, the
-     *             notification persists until dismissed so it can be clicked.
-     */
-    public notify(
-        type: NotificationType,
-        message: string,
-        link?: NotificationLink,
-    ) {
-        let duration = 2000;
-        let iconId;
-        let colorVar;
+const STYLES: Record<NoticeType, NoticeStyle> = {
+    info: { duration: 2000 },
+    success: { duration: 2000, icon: "check-circle" },
+    warning: { duration: 5000, icon: "alert-triangle" },
+    error: { duration: 0, icon: "alert-octagon" },
+};
 
-        switch (type) {
-            case "info":
-                duration = 2000;
-                // iconId = "info";
-                // colorVar = "#FAFAFA";
-                break;
-            case "success":
-                duration = 2000;
-                iconId = "check-circle";
-                colorVar = "var(--text-success)";
-                break;
-            case "warning":
-                duration = 5000;
-                iconId = "alert-triangle";
-                colorVar = "var(--text-warning)";
-                break;
-            case "error":
-                duration = 0;
-                iconId = "alert-octagon";
-                colorVar = "var(--text-error)";
-                break;
-        }
-
-        // Notifications carrying a link persist until dismissed so the user has
-        // time to click it.
-        if (link) {
-            duration = 0;
-        }
-
+/**
+ * Obsidian notices with an icon and a colour per type. The only place that
+ * creates a `Notice`; everything else calls `ctx.notify`.
+ */
+export class ObsidianNotifier implements Notifier {
+    notify(type: NoticeType, message: string): void {
+        const style = STYLES[type];
         const fragment = createFragment();
         const container = fragment.createDiv({
             cls: "zotflow-notice-container",
         });
-
-        if (iconId) {
-            const iconEl = container.createSpan({
-                cls: "zotflow-notice-icon",
+        if (style.icon !== undefined) {
+            const icon = container.createSpan({
+                cls: ["zotflow-notice-icon", `zotflow-notice-icon-${type}`],
             });
-            setIcon(iconEl, iconId);
-            if (colorVar) {
-                iconEl.style.color = colorVar;
-            }
+            setIcon(icon, style.icon);
         }
-
-        const messageEl = container.createSpan({
-            text: message,
-            cls: "zotflow-notice-message",
-        });
-
-        if (link) {
-            const linkEl = messageEl.createEl("a", {
-                text: link.text,
-                cls: "zotflow-notice-link",
-                href: link.href,
-            });
-            linkEl.setAttribute("target", "_blank");
-            linkEl.setAttribute("rel", "noopener");
-        }
-
-        new Notice(fragment, duration);
+        container.createSpan({ text: message, cls: "zotflow-notice-message" });
+        new Notice(fragment, style.duration);
     }
 }

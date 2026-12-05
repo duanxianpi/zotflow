@@ -1,113 +1,57 @@
-/** Log severity level. */
-export type LogLevel = "debug" | "info" | "warn" | "error";
+import type { LogLevel } from "app/contracts/hosts";
+import type { Logger } from "app/main/context";
 
-/** Shape of a single in-memory log record. */
+/** One log record. */
 export interface LogEntry {
     id: string;
     timestamp: number;
     level: LogLevel;
     message: string;
-    context?: string;
-    error?: unknown;
+    /** The service or component that wrote it. */
+    context: string;
+    details?: unknown;
 }
 
-/** In-memory ring-buffer logger (max 1 000 entries). */
-export class LogService {
-    private _logs: LogEntry[] = [];
-    private readonly MAX_LOGS = 1000;
+const MAX_ENTRIES = 1000;
 
-    public get logs() {
-        return this._logs;
-    }
+/**
+ * The plugin's log: the newest entries in memory, for the Activity Center.
+ * Errors also go to the console, where a user can copy them for a report;
+ * the other levels would only be noise there. Lost when the plugin unloads.
+ */
+export class LogBuffer implements Logger {
+    private readonly _entries: LogEntry[] = [];
 
-    public debug(message: string, context?: string, details?: unknown) {
-        const prefix = this.getPrefix(context);
-        const args: unknown[] = [prefix, message];
-        if (details) args.push(details);
+    constructor(private readonly maxEntries = MAX_ENTRIES) {}
 
-        // console.debug(...args);
-
-        this.addEntry("debug", message, context, details);
-    }
-
-    public info(message: string, context?: string, details?: unknown) {
-        const prefix = this.getPrefix(context);
-        const args: unknown[] = [prefix, message];
-        if (details) args.push(details);
-
-        // console.log(...args);
-
-        this.addEntry("info", message, context, details);
-    }
-
-    public warn(message: string, context?: string, details?: unknown) {
-        const prefix = this.getPrefix(context);
-        const args: unknown[] = [prefix, message];
-        if (details) args.push(details);
-
-        // console.warn(...args);
-
-        this.addEntry("warn", message, context, details);
-    }
-
-    public error(message: string, context?: string, error?: unknown) {
-        const prefix = this.getPrefix(context);
-        const args: unknown[] = [prefix, message];
-        if (error) args.push(error);
-
-        console.error(...args);
-
-        this.addEntry("error", message, context, error);
-    }
-
-    public log(
+    log(
         level: LogLevel,
         message: string,
-        context?: string,
+        context: string,
         details?: unknown,
-    ) {
-        switch (level) {
-            case "debug":
-                this.debug(message, context, details);
-                break;
-            case "info":
-                this.info(message, context, details);
-                break;
-            case "warn":
-                this.warn(message, context, details);
-                break;
-            case "error":
-                this.error(message, context, details);
-                break;
+    ): void {
+        if (level === "error") {
+            const args: unknown[] = [`[ZotFlow:${context}]`, message];
+            if (details !== undefined) args.push(details);
+            console.error(...args);
         }
-    }
-
-    public clearLogs() {
-        this._logs = [];
-    }
-
-    private getPrefix(context?: string) {
-        return `[ZotFlow${context ? `:${context}` : ""}]`;
-    }
-
-    private addEntry(
-        level: LogLevel,
-        message: string,
-        context?: string,
-        error?: unknown,
-    ) {
-        const entry: LogEntry = {
+        this._entries.unshift({
             id: crypto.randomUUID(),
             timestamp: Date.now(),
             level,
             message,
             context,
-            error,
-        };
+            details,
+        });
+        if (this._entries.length > this.maxEntries) this._entries.pop();
+    }
 
-        this._logs.unshift(entry);
-        if (this._logs.length > this.MAX_LOGS) {
-            this._logs.pop();
-        }
+    /** Newest first. */
+    get entries(): readonly LogEntry[] {
+        return this._entries;
+    }
+
+    clear(): void {
+        this._entries.length = 0;
     }
 }

@@ -281,12 +281,16 @@
     word-break: break-word;
 }
 
-.zotflow-notice-link {
-    flex-shrink: 0;
-    white-space: nowrap;
-    color: var(--text-accent);
-    text-decoration: underline;
-    cursor: pointer;
+.zotflow-notice-icon-success {
+    color: var(--text-success);
+}
+
+.zotflow-notice-icon-warning {
+    color: var(--text-warning);
+}
+
+.zotflow-notice-icon-error {
+    color: var(--text-error);
 }
 
 /* ============================================================
