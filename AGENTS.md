@@ -5,6 +5,125 @@
 
 ---
 
+## 0. The 1.8 refactor (read first)
+
+Branch `refactor/1.8` rebuilds `src/` from a clean tree, one module at a
+time. The old code lives in `legacy/` (`legacy/src`, `legacy/tests`) as the
+reference; nothing builds, lints or tests it. **Sections 2–12 below describe
+the old code** and paths there are relative to `legacy/`, except where they
+say otherwise. Section 0 wins wherever the two disagree.
+
+### Moving a module
+
+1. One commit moves the files with `git mv legacy/src/... src/<module>/...`
+   (and their tests from `legacy/tests` to `tests/<module>/...`), with no
+   other change, so history and blame follow.
+2. The next commits rework them for the layout below and bring their tests
+   back to green. Review reads these commits on their own.
+3. Never import from `legacy/` (ESLint refuses it): move what you need.
+4. `legacy/` is deleted when it is empty.
+
+Steps need not leave the plugin fully working: until the core modules are
+back it builds and loads with whatever has arrived. Engineering quality
+comes before dates.
+
+### Layout
+
+```
+src/main.ts      the plugin entry: lifecycle only
+src/<module>/
+    rules/       pure logic, no runtime (testable in Node)
+    contracts/   types and constants both threads share (facades, events)
+    worker/      worker-only code
+    main/        main-thread code (Obsidian, DOM, React)
+src/app/         the composition roots (a module like any other)
+    contracts/   connection generations, events, host and worker APIs
+    worker/      createAppWorker(), WorkerRuntime, entry.ts (worker bundle entry)
+    main/        startAppMain(), AppContext, FEATURES, EventRouter, worker
+                 client, LogBuffer, ObsidianNotifier, spawnWorker
+src/shared/      runtime-neutral helpers (error, lifecycle, rpc); imports no module
+src/ui-kit/      shared main-thread UI pieces (props + callbacks, no ctx)
+tests/<module>/  tests, by module; tests/shared for src/shared
+```
+
+`tests/app/layout.test.ts` fails on a file anywhere else in `src/`.
+
+**Composition roots.** `app/worker/index.ts` (`createAppWorker()`) is the
+one place that builds worker modules; `app/main/index.ts` (`startAppMain()`)
+the one place that registers main-thread features. `src/main.ts` builds the
+log and notice sinks, spawns the worker, starts the main root, and disposes
+in reverse on unload. Nothing outside `app/` (and `src/main.ts`) imports a
+composition root.
+
+**No singletons.** A main-thread feature is `{ id, register(ctx): Disposable }`,
+listed in `app/main/features.ts`; `ctx` (`AppContext`) holds `app`,
+`plugin`, `worker`, `events`, `log` and `notify`. A worker module is a
+factory returning `{ api, dispose }` (`Part<Api>`). Whoever creates a
+resource disposes it, in reverse order (`Disposer` in `shared/lifecycle`).
+
+**Worker API.** A nested object of per-module facades, reached by Comlink
+path calls (`ctx.worker.sourceNote.open(…)`); only structured-clone data
+crosses, never `Comlink.proxy` callbacks. A facade belongs to one of two
+layers: global (built once) or connection (rebuilt on every switch of
+Zotero connection). Declare a facade in its module's `contracts/`, add it to
+`GlobalApi` or `ConnectionApi` in `app/contracts/worker-api.ts` (a connection
+facade also to `CONNECTION_FACADES`; a compile-time check fails while one is
+missing) and build it in `createAppWorker()`.
+
+**Generations.** Each connection switch bumps the generation `gen`. The
+worker client adds the current `gen` to every connection-facade call; the
+worker refuses a call for another generation with `STALE_CONNECTION`
+(`data.serving` names the current one, and the client catches up), and the
+client drops a result that arrives after `gen` moved on. Worker events travel
+as `{ name, payload, gen }` envelopes through `HostApi.events`; `EventRouter`
+drops those of an older generation (`gen: null`, the global layer, always
+passes). Event names are module-prefixed (`app.connectionChanged`), typed in
+`AppEvents`.
+
+**Errors across threads.** `installErrorTransfer()` (`shared/rpc`) makes a
+thrown `ZotFlowError` arrive as a `ZotFlowError` with its code, context,
+cloneable `data` and the sender's stack. Both roots install it.
+
+**Logging and notices.** `ctx.log.log(level, message, context, details)`
+writes to `LogBuffer` (newest 1000 entries, errors mirrored to the console);
+the worker writes through `HostApi.log`. `ctx.notify.notify(type, message)`
+is the only way to show a notice (`ObsidianNotifier`).
+
+### Boundaries, enforced three ways
+
+- **TypeScript projects** (`npm run typecheck`, i.e. `tsc -b`):
+  `tsconfig.shared.json` (ES only: `shared`, `rules`, `contracts`),
+  `tsconfig.worker.json` (ES + WebWorker: `worker/`),
+  `tsconfig.main.json` (ES + DOM: `main.ts`, `main/`, `ui-kit`) and
+  `tests/tsconfig.json`, all extending `tsconfig.base.json` (full `strict`,
+  no ambient `@types`) and listed by the solution `tsconfig.json`. They emit
+  declarations only, into `node_modules/.cache/tsc`.
+- **ESLint** (`eslint.config.mts`, generated from the module folders):
+  `rules`/`contracts` import no `worker`/`main`, Obsidian, Dexie or React;
+  `worker/` imports no `main/`, no React, and `obsidian` only as types;
+  `main/` imports no `worker/` or Dexie; no deep imports into another
+  module's `worker/` or `main/` (only its index); only `app` and
+  `src/main.ts` import the composition roots; `shared` imports no module;
+  nothing imports `legacy/`.
+- **Bundles** (`tests/app/bundle-boundaries.test.ts`): builds both bundles
+  and fails on Dexie or module `worker/` code in the main bundle, or React,
+  module `main/` code or `ui-kit` in the worker bundle, however indirectly.
+
+### Commands (new tree)
+
+```bash
+npm run typecheck     # tsc -b: every project
+npm run build:plugin  # tsc -b (main + worker) + esbuild
+npm test              # lint + typecheck + vitest + script tests
+```
+
+esbuild reads `tsconfig.base.json` (the solution `tsconfig.json` has no
+options). The live suites (`live:sync`, `live:app`) and the vitest setup
+file and `obsidian` stub return from `legacy/tests` with the modules that
+need them.
+
+---
+
 ## 1. Project Identity
 
 | Field                 | Value                                             |
@@ -561,7 +680,7 @@ import * as Comlink from "comlink";
 import { Notice, Plugin } from "obsidian";
 
 // 2. Internal modules (absolute from src/)
-import { ZotFlowError, ZotFlowErrorCode } from "utils/error";
+import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import type { ZotFlowSettings } from "settings/types";
 
 // 3. Use `import type` for type-only imports (required by verbatimModuleSyntax)
