@@ -16,6 +16,7 @@ import {
     HOT_RELOAD,
     installHotReload,
     installPluginFiles,
+    launchCommand,
     loadConfig,
     LOCAL_DIR,
     pluginDir,
@@ -37,6 +38,54 @@ describe("defaultObsidianPath", () => {
 
     it("has no default on Linux", () => {
         assert.equal(defaultObsidianPath("linux", {}), null);
+    });
+});
+
+describe("launchCommand", () => {
+    const args = ["--user-data-dir=/p", "--remote-debugging-port=9223"];
+    const env = {
+        HOME: "/Users/a",
+        PATH: "/usr/bin",
+        LANG: "en_US.UTF-8",
+        LC_ALL: "C",
+        CLAUDE_CODE_SESSION_ID: "secret",
+        ZOTFLOW_TEST_API_KEY: "secret",
+        DISPLAY: ":0",
+    };
+
+    it("starts the macOS app bundle through LaunchServices with a minimal environment", () => {
+        assert.deepEqual(
+            launchCommand(
+                "/Applications/Obsidian.app/Contents/MacOS/Obsidian",
+                args,
+                "darwin",
+                env,
+            ),
+            {
+                command: "open",
+                args: ["-n", "-a", "/Applications/Obsidian.app", "--args", ...args],
+                detached: false,
+                env: {
+                    HOME: "/Users/a",
+                    PATH: "/usr/bin",
+                    LANG: "en_US.UTF-8",
+                    LC_ALL: "C",
+                },
+            },
+        );
+    });
+
+    it("runs the executable itself outside a bundle or off macOS", () => {
+        assert.deepEqual(
+            launchCommand("/opt/obsidian/obsidian", args, "darwin", env),
+            { command: "/opt/obsidian/obsidian", args, detached: true, env },
+        );
+        assert.deepEqual(launchCommand("C:\\Obsidian.exe", args, "win32", env), {
+            command: "C:\\Obsidian.exe",
+            args,
+            detached: true,
+            env,
+        });
     });
 });
 

@@ -52,6 +52,54 @@ export function defaultObsidianPath(
     return null;
 }
 
+/**
+ * How to start Obsidian with `args`.
+ *
+ * On macOS a process spawned directly is checked for privacy access (the
+ * Documents folder, where the test vault lives) as part of the app that
+ * started it: a terminal, an editor, or Claude. Once that app quits or
+ * updates, a still-running instance loses access and every vault read fails
+ * with EPERM. Starting through LaunchServices (`open -n -a`) makes Obsidian
+ * its own responsible app, so it keeps Obsidian's own access whatever
+ * launched it. Obsidian then needs that access itself: System Settings →
+ * Privacy & Security → Files & Folders → Obsidian → Documents, when the
+ * test vault is there (macOS may deny it without asking, and Obsidian then
+ * hangs before opening a window). `-n` opens a new instance even when the
+ * user's own Obsidian is running.
+ *
+ * `open` passes its environment on to the app, so it gets only the
+ * variables Obsidian needs (`LAUNCH_ENV`): the caller's may hold tokens.
+ *
+ * Elsewhere, or when the path is not inside an .app bundle, run the
+ * executable itself with the caller's environment (a Linux desktop needs
+ * its display variables, which vary).
+ */
+export function launchCommand(
+    obsidianPath,
+    args,
+    platform = process.platform,
+    env = process.env,
+) {
+    const bundle =
+        platform === "darwin"
+            ? /^(.+\.app)\/Contents\/MacOS\/[^/]+$/.exec(obsidianPath)?.[1]
+            : undefined;
+    if (bundle) {
+        return {
+            command: "open",
+            args: ["-n", "-a", bundle, "--args", ...args],
+            detached: false,
+            env: Object.fromEntries(
+                Object.entries(env).filter(([name]) => LAUNCH_ENV.test(name)),
+            ),
+        };
+    }
+    return { command: obsidianPath, args, detached: true, env };
+}
+
+/** The environment Obsidian is started with on macOS. */
+const LAUNCH_ENV = /^(?:HOME|USER|LOGNAME|PATH|SHELL|TMPDIR|LANG|LC_[A-Z]+|TZ)$/;
+
 export function pluginId() {
     const manifest = JSON.parse(
         readFileSync(join(REPO_ROOT, "manifest.json"), "utf8"),
@@ -338,14 +386,32 @@ export class Harness {
                 },
             }),
         );
-        const child = spawn(
-            obsidianPath,
-            [`--user-data-dir=${profileDir}`, `--remote-debugging-port=${port}`],
-            { detached: true, stdio: "ignore" },
-        );
-        child.unref();
+        const launch = launchCommand(obsidianPath, [
+            `--user-data-dir=${profileDir}`,
+            `--remote-debugging-port=${port}`,
+        ]);
+        const child = spawn(launch.command, launch.args, {
+            detached: launch.detached,
+            stdio: "ignore",
+            env: launch.env,
+        });
+        if (launch.detached) {
+            child.unref();
+        } else {
+            // `open` hands the start to LaunchServices and exits.
+            const code = await new Promise((done, fail) => {
+                child.once("error", fail);
+                child.once("exit", done);
+            });
+            if (code !== 0) {
+                throw new Error(`${launch.command} exited with ${code}`);
+            }
+        }
         await this.page(undefined, 60000);
-        return { started: true, pid: child.pid };
+        // The renderer's parent is Obsidian's main process: the pid to report
+        // however it was started.
+        const pid = await this.evaluate("process.ppid");
+        return { started: true, pid };
     }
 
     /**

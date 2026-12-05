@@ -204,6 +204,15 @@ checksum-verified), and writes `.obsidian-test/config.json`. All of
 | `--port <n>`        | `9223`                                              |
 | `--obsidian <exe>`  | macOS: `/Applications/Obsidian.app/Contents/MacOS/Obsidian`; Windows: `%LOCALAPPDATA%\Programs\Obsidian\Obsidian.exe`; Linux: required |
 
+On macOS, `launch` starts Obsidian through LaunchServices (`open -n -a`), with
+only the basic environment variables (`HOME`, `PATH`, locale, …). Obsidian
+then runs under its own privacy permissions, not those of the terminal or tool
+that launched it, so a long-running instance keeps working after that tool
+quits. If the test vault is in a protected folder (Documents, Desktop,
+Downloads, iCloud), Obsidian itself needs access to it: System Settings →
+Privacy & Security → Files & Folders → Obsidian. Without it macOS may refuse
+silently, and Obsidian starts without ever opening a window.
+
 For a live edit loop, run the build in watch mode:
 
 ```bash
