@@ -1,0 +1,109 @@
+import * as Comlink from "comlink";
+
+import { EventRouter } from "app/main/event-router";
+import { FEATURES } from "app/main/features";
+import { GenerationTracker } from "app/main/generation";
+import { createWorkerClient } from "app/main/worker-client";
+import { Disposer } from "shared/lifecycle";
+import { installErrorTransfer } from "shared/rpc";
+
+import type { Plugin } from "obsidian";
+import type { HostApi } from "app/contracts/hosts";
+import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
+import type {
+    AppContext,
+    Feature,
+    Logger,
+    Notifier,
+} from "app/main/context";
+import type { Disposable } from "shared/lifecycle";
+
+const CONTEXT = "AppMain";
+
+/**
+ * What `main.ts` hands the composition root: the plugin, the worker's
+ * entry, and the log and notice sinks.
+ */
+export interface AppMainDeps {
+    plugin: Plugin;
+    worker: Comlink.Remote<AppWorkerEntry>;
+    log: Logger;
+    notify: Notifier;
+    /** Defaults to `FEATURES`; tests pass their own. */
+    features?: readonly Feature[];
+    /** Defaults to `CONNECTION_FACADES`; tests pass their own. */
+    connectionFacades?: readonly string[];
+}
+
+/**
+ * The main thread's composition root (architecture decision 7): start the
+ * worker's runtime, build the context, register every feature in order.
+ * Disposing the result disposes the features in reverse, closes the event
+ * router and stops the worker's runtime.
+ *
+ * A feature whose `register` throws is logged and skipped; the others
+ * still register.
+ */
+export async function startAppMain(deps: AppMainDeps): Promise<Disposable> {
+    installErrorTransfer();
+    const { log } = deps;
+    const disposer = new Disposer((error) =>
+        log.log("error", "Disposing a feature failed", CONTEXT, error),
+    );
+
+    const generation = new GenerationTracker(0);
+    const events = new EventRouter(generation, (name, error) =>
+        log.log("error", `Handler of ${name} failed`, CONTEXT, error),
+    );
+    disposer.add(() => events.close());
+
+    const host: HostApi = {
+        log: {
+            async write(level, message, context, details) {
+                log.log(level, message, context, details);
+            },
+        },
+        events: {
+            async dispatch(envelope) {
+                events.dispatch(envelope);
+            },
+        },
+    };
+    const { gen } = await deps.worker.start(Comlink.proxy(host));
+    generation.adopt(gen);
+    disposer.add(() => {
+        deps.worker.stop().catch((error: unknown) => {
+            log.log("warn", "Stopping the worker runtime failed", CONTEXT, error);
+        });
+    });
+
+    const ctx: AppContext = {
+        app: deps.plugin.app,
+        plugin: deps.plugin,
+        // Comlink types a data property as a promise of its value, but the
+        // remote proxy also walks into it: `api.x.y()` is one path call,
+        // resolved on the worker at call time.
+        worker: createWorkerClient(
+            deps.worker.api as unknown as Comlink.Remote<WorkerApi>,
+            generation,
+            deps.connectionFacades,
+        ),
+        events,
+        log,
+        notify: deps.notify,
+    };
+
+    for (const feature of deps.features ?? FEATURES) {
+        try {
+            disposer.add(feature.register(ctx));
+        } catch (error) {
+            log.log(
+                "error",
+                `Feature ${feature.id} failed to register`,
+                CONTEXT,
+                error,
+            );
+        }
+    }
+    return disposer;
+}

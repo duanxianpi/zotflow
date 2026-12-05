@@ -106,7 +106,7 @@ describe("WorkerRuntime", () => {
         expect(error.data).toEqual({ serving: 1 });
     });
 
-    it("disposes the old layer before building the next", async () => {
+    it("disposes the previous layer before building the next", async () => {
         const { runtime, journal } = await startRuntime();
 
         await expect(runtime.switchConnection()).resolves.toBe(2);
