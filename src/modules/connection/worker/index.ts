@@ -1,0 +1,158 @@
+import {
+    authorizeLocal,
+    LocalBackend,
+    probeLocalZotero,
+    WebBackend,
+} from "modules/backend/worker";
+import {
+    openConnectionStore,
+    openLocalStore,
+} from "modules/connection/worker/stores";
+import { verifyWebKey, ZoteroWebApi } from "modules/connection/worker/web-api";
+
+import type { Backend, BackendLog, LocalFetch } from "modules/backend/worker";
+import type {
+    ConnectionFacade,
+    ConnectionInfo,
+    LocalZoteroFacade,
+    WebKeysFacade,
+} from "modules/connection/contracts/api";
+import type { ConnectionConfig } from "modules/connection/contracts/config";
+import type { OpenedStore } from "modules/connection/worker/stores";
+import type { ZotFlowDB } from "modules/store/worker";
+
+export { ZoteroWebApi } from "modules/connection/worker/web-api";
+
+/** Where the connection's worker code writes its log. */
+export type ConnectionLog = (
+    level: "info" | "warn",
+    message: string,
+    details?: Record<string, unknown>,
+) => void;
+
+/** The key row of a desktop Zotero connection's account (one per database). */
+export const LOCAL_ACCOUNT_ROW = "local";
+
+/** The global facade for Web API keys. */
+export function createWebKeys(): WebKeysFacade {
+    return {
+        async verify(apiKey) {
+            const key = await verifyWebKey(apiKey);
+            return { userID: key.userID, username: key.username };
+        },
+    };
+}
+
+/** The global facade for desktop Zotero, over the main thread's network. */
+export function createLocalZotero(fetch: LocalFetch): LocalZoteroFacade {
+    return {
+        probe: () => probeLocalZotero(fetch),
+        authorize: (serverID, appName) =>
+            authorizeLocal(fetch, serverID, appName),
+    };
+}
+
+/** What opening a connection needs besides its config. */
+export interface ConnectionDeps {
+    log: ConnectionLog;
+    /** The backend's log. */
+    backendLog: BackendLog;
+    /** HTTP through the main thread, for desktop Zotero. */
+    fetch: LocalFetch;
+    /** Waits the Web backend's rate limits ask for. */
+    sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
+    /** Desktop Zotero refused the write key. */
+    onWriteRefused: () => void;
+}
+
+/**
+ * An open Zotero connection: its database and its backend, for the other
+ * modules of the connection layer, and its facade. Only it holds the
+ * credentials.
+ */
+export interface OpenConnection {
+    readonly facade: ConnectionFacade;
+    readonly db: ZotFlowDB;
+    readonly backend: Backend;
+    /** The key the account row is stored under (sync's `accountKey`). */
+    accountKey(): string;
+    /** Take new credentials of the same connection. */
+    update(config: ConnectionConfig): void;
+    /** Close the database. */
+    dispose(): void;
+}
+
+/** Open the connection `config` describes: its database first. */
+export async function openConnection(
+    config: ConnectionConfig,
+    deps: ConnectionDeps,
+): Promise<OpenConnection> {
+    const store: OpenedStore =
+        config.backend === "web"
+            ? await openConnectionStore({
+                  appId: config.appId,
+                  userID: config.userID,
+                  claimedBefore: config.legacyDb,
+              })
+            : await openLocalStore(config.appId, config.serverID);
+    const info: ConnectionInfo = {
+        backend: config.backend,
+        userID: config.userID,
+        serverID: config.backend === "local" ? config.serverID : "",
+        dbName: store.dbName,
+        legacyDb: store.legacyDb,
+    };
+    deps.log(
+        "info",
+        store.claimedNow
+            ? "Claimed 1.x's zotflow-dev database for this vault"
+            : "Opened the connection's database",
+        { ...info },
+    );
+    const facade: ConnectionFacade = { info: () => ({ ...info }) };
+    const dispose = () => store.db.close();
+
+    if (config.backend === "web") {
+        const web = new ZoteroWebApi(config.apiKey);
+        let apiKey = config.apiKey;
+        return {
+            facade,
+            db: store.db,
+            backend: new WebBackend({
+                client: () => web.client,
+                log: deps.backendLog,
+                sleep: deps.sleep,
+            }),
+            // 1.x stored the account row under the raw API key.
+            accountKey: () => apiKey,
+            update(next) {
+                if (next.backend !== "web") return;
+                apiKey = next.apiKey;
+                web.setKey(next.apiKey);
+            },
+            dispose,
+        };
+    }
+
+    let writeKey = config.writeKey;
+    return {
+        facade,
+        db: store.db,
+        backend: new LocalBackend({
+            fetch: deps.fetch,
+            serverID: config.serverID,
+            apiKey: () => writeKey,
+            log: deps.backendLog,
+            onWriteRefused: deps.onWriteRefused,
+        }),
+        accountKey: () => LOCAL_ACCOUNT_ROW,
+        update(next) {
+            if (next.backend !== "local") return;
+            writeKey = next.writeKey;
+            // The signed-in user changes with Zotero's settings; the sync
+            // reads it from Zotero at its start.
+            info.userID = next.userID;
+        },
+        dispose,
+    };
+}

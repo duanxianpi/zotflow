@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 const SRC = path.resolve(import.meta.dirname, "../../src");
 const PLACE =
-    /^(?:main\.ts|(?:shared|ui-kit)\/.+|[a-z][a-z0-9-]*\/(?:rules|contracts|worker|main)\/.+)$/;
+    /^(?:main\.ts|(?:common|ui-kit)\/.+|app\/(?:contracts|worker|main)\/.+|modules\/[a-z][a-z0-9-]*\/(?:rules|contracts|worker|main)\/.+)$/;
 
 function files(dir: string): string[] {
     return fs
@@ -24,7 +24,7 @@ function files(dir: string): string[] {
 }
 
 describe("src layout", () => {
-    it("puts every file in shared/, ui-kit/ or a module layer", () => {
+    it("puts every file in common/, ui-kit/, app/ or a module layer", () => {
         const all = files(SRC);
         expect(all).toContain("main.ts");
         expect(all.filter((file) => !PLACE.test(file))).toEqual([]);

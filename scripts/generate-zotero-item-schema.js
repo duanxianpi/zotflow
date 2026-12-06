@@ -134,15 +134,15 @@ export interface ${interfaceName}Data extends BaseZoteroItemData {
     ${itemTypes.map((t) => `'${t}': ${pascalCase(t)}Data`).join(" ;\n")}
   }\n`;
 
-    const typesPath = path.join(__dirname, "./src/shared/zotero/item-data.ts");
-    const constPath = path.join(__dirname, "./src/shared/zotero/item-types.ts");
+    const typesPath = path.join(__dirname, "./src/common/zotero/item-data.ts");
+    const constPath = path.join(__dirname, "./src/common/zotero/item-types.ts");
     const baseFieldsPath = path.join(
         __dirname,
-        "./src/shared/zotero/base-fields.ts",
+        "./src/common/zotero/base-fields.ts",
     );
     const labelsPath = path.join(
         __dirname,
-        "./src/shared/zotero/item-type-labels.ts",
+        "./src/common/zotero/item-type-labels.ts",
     );
     const itemTypeLabels = schema.locales?.["en-US"]?.itemTypes ?? {};
     if (Object.keys(itemTypeLabels).length === 0) {
@@ -175,7 +175,7 @@ export interface ${interfaceName}Data extends BaseZoteroItemData {
  *
  * Maps each item type's base fields to the type-specific field that
  * stands in for them (e.g. a case's \`title\` lives in \`caseName\`).
- * Read fields through \`getField()\` in \`shared/zotero/fields\`.
+ * Read fields through \`getField()\` in \`common/zotero/fields\`.
  */
 export const ZOTERO_SCHEMA_VERSION = ${schema.version};
 
@@ -215,7 +215,7 @@ export function itemTypeLabel(itemType: string): string {
 
     const fieldsPath = path.join(
         __dirname,
-        "./src/shared/zotero/item-type-fields.ts",
+        "./src/common/zotero/item-type-fields.ts",
     );
     const typeFields = {};
     const withCreators = [];

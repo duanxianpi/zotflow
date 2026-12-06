@@ -1,5 +1,5 @@
 import { CONNECTION_FACADES } from "app/contracts/worker-api";
-import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type * as Comlink from "comlink";
 import type { AsyncFacade, Gen } from "app/contracts/connection";

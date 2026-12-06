@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GenerationTracker } from "app/main/generation";
 import { createWorkerClient } from "app/main/worker-client";
-import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type * as Comlink from "comlink";
 import type { WorkerApi } from "app/contracts/worker-api";

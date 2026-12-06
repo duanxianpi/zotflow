@@ -8,11 +8,11 @@ import type {
     ConnectionFacade,
     LocalZoteroFacade,
     WebKeysFacade,
-} from "connection/contracts/api";
-import type { ConnectionConfig } from "connection/contracts/config";
-import type { ConflictsFacade, SyncFacade } from "sync/contracts/api";
-import type { TasksFacade } from "tasks/contracts/api";
-import type { WebDavFacade } from "webdav/contracts/api";
+} from "modules/connection/contracts/api";
+import type { ConnectionConfig } from "modules/connection/contracts/config";
+import type { ConflictsFacade, SyncFacade } from "modules/sync/contracts/api";
+import type { TasksFacade } from "modules/tasks/contracts/api";
+import type { WebDavFacade } from "modules/webdav/contracts/api";
 
 /**
  * The worker's API (architecture decisions 4 and 7): a

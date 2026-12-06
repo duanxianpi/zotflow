@@ -1,0 +1,281 @@
+import { errorStatus, webApiError } from "modules/connection/rules/http";
+
+import type { ApiChain, RequestOptions } from "zotero-api-client";
+import type { BackendCapabilities } from "modules/backend/contracts/backend";
+import type {
+    AccountFacts,
+    Backend,
+    Deletions,
+    Fetched,
+    LibraryRef,
+    VersionListing,
+    WriteResponse,
+} from "modules/backend/worker/backend";
+import type {
+    AnyZoteroItem,
+    ZoteroCollection,
+    ZoteroGroup,
+    ZoteroKey,
+} from "common/zotero/api";
+
+const CONTEXT = "WebBackend";
+
+/** Waits after a 429 or 503 without a server delay, in seconds (Zotero's `rateDelayIntervals`). */
+const RATE_DELAYS_S = [30, 60, 300];
+
+export type BackendLog = (
+    level: "debug" | "info" | "warn" | "error",
+    message: string,
+    details?: Record<string, unknown>,
+) => void;
+
+export interface WebBackendOptions {
+    /** The client for the current key; asked again for every request. */
+    client: () => ApiChain;
+    log: BackendLog;
+    /** Waits `ms`, rejecting if `signal` aborts. */
+    sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
+}
+
+/** A response's body as the client exposes it. */
+interface ClientResponse {
+    raw: unknown;
+    getData(): unknown;
+    getVersion(): number | null;
+}
+
+/** The server's requested delay on a rate-limit answer, in seconds. */
+function serverDelay(error: unknown): number {
+    const headers = (error as { response?: { headers?: Headers } }).response
+        ?.headers;
+    return Number(
+        headers?.get?.("Retry-After") ?? headers?.get?.("Backoff") ?? NaN,
+    );
+}
+
+/**
+ * The Zotero Web API (api.zotero.org) as a backend, over zotero-api-client
+ * and so over the worker's global fetch, which the app routes through the
+ * main thread.
+ */
+export class WebBackend implements Backend {
+    readonly kind = "web";
+    readonly capabilities: BackendCapabilities = {
+        write: true,
+        files: true,
+        groups: true,
+    };
+
+    constructor(private readonly options: WebBackendOptions) {}
+
+    async account(signal?: AbortSignal): Promise<AccountFacts> {
+        const key = (
+            await this.request(
+                (c) => c.verifyKeyAccess().get(),
+                "Verifying the API key",
+                signal,
+            )
+        ).getData() as ZoteroKey;
+        const groups = (
+            await this.request(
+                (c) => c.library("user", key.userID).groups().get(),
+                "Fetching the groups",
+                signal,
+            )
+        ).getData() as ZoteroGroup[];
+        return {
+            userID: key.userID,
+            username: key.username,
+            displayName: key.displayName,
+            access: key.access ?? {},
+            groups,
+        };
+    }
+
+    itemVersions(
+        library: LibraryRef,
+        since: number,
+        signal?: AbortSignal,
+    ): Promise<VersionListing> {
+        return this.listing(
+            (c) => c.library(library.type, library.id).items(),
+            since,
+            "Listing item versions",
+            signal,
+        );
+    }
+
+    collectionVersions(
+        library: LibraryRef,
+        since: number,
+        signal?: AbortSignal,
+    ): Promise<VersionListing> {
+        return this.listing(
+            (c) => c.library(library.type, library.id).collections(),
+            since,
+            "Listing collection versions",
+            signal,
+        );
+    }
+
+    async items(
+        library: LibraryRef,
+        keys: string[],
+        options: { csljson: boolean },
+        signal?: AbortSignal,
+    ): Promise<Fetched<AnyZoteroItem>> {
+        const query: Partial<RequestOptions> = {
+            itemKey: keys.join(","),
+            includeTrashed: true,
+        };
+        // Server-side CSL-JSON, stored for the citation template filters.
+        if (options.csljson) query.include = "data,csljson";
+        const response = await this.request(
+            (c) => c.library(library.type, library.id).items().get(query),
+            "Fetching items",
+            signal,
+        );
+        return {
+            version: response.getVersion(),
+            objects: response.raw as AnyZoteroItem[],
+        };
+    }
+
+    async collections(
+        library: LibraryRef,
+        keys: string[],
+        signal?: AbortSignal,
+    ): Promise<Fetched<ZoteroCollection>> {
+        const response = await this.request(
+            (c) =>
+                c
+                    .library(library.type, library.id)
+                    .collections()
+                    .get({
+                        collectionKey: keys.join(","),
+                        includeTrashed: true,
+                    }),
+            "Fetching collections",
+            signal,
+        );
+        return {
+            version: response.getVersion(),
+            objects: response.raw as ZoteroCollection[],
+        };
+    }
+
+    async deleted(
+        library: LibraryRef,
+        since: number,
+        signal?: AbortSignal,
+    ): Promise<Deletions> {
+        const response = await this.request(
+            (c) => c.library(library.type, library.id).deleted(since).get(),
+            "Listing deletions",
+            signal,
+        );
+        const data = response.getData() as {
+            items?: string[];
+            collections?: string[];
+        };
+        return {
+            version: response.getVersion(),
+            items: data.items ?? [],
+            collections: data.collections ?? [],
+        };
+    }
+
+    async writeItems(
+        library: LibraryRef,
+        objects: unknown[],
+        ifUnmodifiedSinceVersion: number,
+        signal?: AbortSignal,
+    ): Promise<{ version: number | null; response: WriteResponse }> {
+        const response = await this.request(
+            (c) =>
+                c
+                    .library(library.type, library.id)
+                    .items()
+                    .post(objects, { ifUnmodifiedSinceVersion }),
+            "Uploading items",
+            signal,
+        );
+        return {
+            version: response.getVersion(),
+            response: response.raw as WriteResponse,
+        };
+    }
+
+    async deleteItems(
+        library: LibraryRef,
+        keys: string[],
+        ifUnmodifiedSinceVersion: number,
+        signal?: AbortSignal,
+    ): Promise<{ version: number | null }> {
+        const response = await this.request(
+            (c) =>
+                c
+                    .library(library.type, library.id)
+                    .items()
+                    .delete(keys, { ifUnmodifiedSinceVersion }),
+            "Deleting items",
+            signal,
+        );
+        return { version: response.getVersion() };
+    }
+
+    private async listing(
+        target: (client: ApiChain) => ApiChain,
+        since: number,
+        action: string,
+        signal?: AbortSignal,
+    ): Promise<VersionListing> {
+        const query: Partial<RequestOptions> = {
+            format: "versions",
+            includeTrashed: true,
+        };
+        if (since > 0) query.since = since;
+        const response = await this.request(
+            (c) => target(c).get(query),
+            action,
+            signal,
+        );
+        const versions = (await (response.raw as Response).json()) as Record<
+            string,
+            number
+        >;
+        return { version: response.getVersion() ?? 0, versions };
+    }
+
+    /**
+     * Runs a request, waiting out 429s and 503s with the server's delay or
+     * Zotero's own, then failing as a ZotFlowError that keeps the status
+     * (and never the client's error, which carries the API key).
+     */
+    private async request(
+        send: (client: ApiChain) => Promise<unknown>,
+        action: string,
+        signal?: AbortSignal,
+    ): Promise<ClientResponse> {
+        for (let attempt = 0; ; attempt++) {
+            try {
+                return (await send(this.options.client())) as ClientResponse;
+            } catch (error) {
+                const status = errorStatus(error);
+                const limited = status === 429 || status === 503;
+                if (!limited || attempt >= RATE_DELAYS_S.length) {
+                    throw webApiError(error, CONTEXT, action);
+                }
+                const delay = serverDelay(error);
+                const wait = Number.isFinite(delay)
+                    ? delay
+                    : RATE_DELAYS_S[attempt]!;
+                this.options.log(
+                    "warn",
+                    `Zotero asked to slow down (${status}); waiting ${wait}s`,
+                );
+                await this.options.sleep(wait * 1000, signal);
+            }
+        }
+    }
+}

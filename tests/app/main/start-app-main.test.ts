@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { startAppMain } from "app/main";
-import { toDisposable } from "shared/lifecycle";
+import { toDisposable } from "common/lifecycle";
 
 import type * as Comlink from "comlink";
 import type { Plugin } from "obsidian";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry } from "app/contracts/worker-api";
 import type { AppContext, Feature } from "app/main/context";
-import type { Settings } from "settings/main";
+import type { Settings } from "modules/settings/main";
 
 function fakeWorker() {
     const state: { host?: HostApi } = {};

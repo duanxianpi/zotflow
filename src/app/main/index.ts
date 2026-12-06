@@ -6,11 +6,11 @@ import { GenerationTracker } from "app/main/generation";
 import { PendingEdits } from "app/main/pending-edits";
 import { createNetHost } from "app/main/net-host";
 import { createWorkerClient } from "app/main/worker-client";
-import { Disposer } from "shared/lifecycle";
-import { installErrorTransfer } from "shared/rpc";
+import { Disposer } from "common/lifecycle";
+import { installErrorTransfer } from "common/rpc";
 
 import type { Plugin } from "obsidian";
-import type { ActivitySlots } from "activity/main";
+import type { ActivitySlots } from "modules/activity/main";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
 import type {
@@ -21,8 +21,8 @@ import type {
     Notifier,
 } from "app/main/context";
 import type { RequestUrl } from "app/main/net-host";
-import type { Settings, SettingsPageSlots } from "settings/main";
-import type { Disposable } from "shared/lifecycle";
+import type { Settings, SettingsPageSlots } from "modules/settings/main";
+import type { Disposable } from "common/lifecycle";
 
 const CONTEXT = "AppMain";
 

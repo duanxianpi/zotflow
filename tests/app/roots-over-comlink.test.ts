@@ -10,17 +10,17 @@ import { startAppMain } from "app/main";
 import { createAppWorker } from "app/worker";
 import { createHostFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
-import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
-import { toDisposable } from "shared/lifecycle";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
+import { toDisposable } from "common/lifecycle";
 
 import type { Plugin } from "obsidian";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
 import type { AppContext } from "app/main/context";
 import type { RequestUrl } from "app/main/net-host";
-import type { ConnectionConfig } from "connection/contracts/config";
-import type { Settings } from "settings/main";
-import type { Disposable } from "shared/lifecycle";
+import type { ConnectionConfig } from "modules/connection/contracts/config";
+import type { Settings } from "modules/settings/main";
+import type { Disposable } from "common/lifecycle";
 
 interface Echo {
     hi(name: string): string;

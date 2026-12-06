@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig(({ mode }) => ({
-    // Resolves the `baseUrl: "src"` imports (`shared/error`, `app/main`, …)
+    // Resolves the `baseUrl: "src"` imports (`common/error`, `app/main`, `modules/sync/worker`, …)
     // so tests import modules by the same specifier the source does. Every
     // project is listed: the plugin applies a project's paths only to the
     // files that project includes.

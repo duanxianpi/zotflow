@@ -1,7 +1,7 @@
 import type { Gen } from "app/contracts/connection";
-import type { ConnectionEvents } from "connection/contracts/events";
-import type { SyncEvents } from "sync/contracts/events";
-import type { TasksEvents } from "tasks/contracts/events";
+import type { ConnectionEvents } from "modules/connection/contracts/events";
+import type { SyncEvents } from "modules/sync/contracts/events";
+import type { TasksEvents } from "modules/tasks/contracts/events";
 
 /**
  * Events the worker raises for the main thread (architecture decision 6).

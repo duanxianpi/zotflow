@@ -16,7 +16,7 @@
         "lint": "eslint .",
         "typecheck": "tsc -b",
         "test:vitest": "vitest run",
-        "test:sync-local": "vitest run tests/sync --mode local-backend",
+        "test:sync-local": "vitest run tests/modules/sync --mode local-backend",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
         "test:scripts": "node --test scripts/release-version.test.mjs scripts/beta-tag.test.mjs scripts/obsidian-harness.test.mjs scripts/zotero-fixtures.test.mjs",

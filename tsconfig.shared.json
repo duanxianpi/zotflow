@@ -1,5 +1,5 @@
 {
-    // Code that runs on both threads: src/shared and every module's rules/
+    // Code that runs on both threads: src/common and every module's rules/
     // and contracts/. Plain ECMAScript: no DOM, no worker globals.
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
@@ -7,8 +7,9 @@
         "outDir": "node_modules/.cache/tsc/shared"
     },
     "include": [
-        "src/shared/**/*",
-        "src/*/rules/**/*",
-        "src/*/contracts/**/*"
+        "src/common/**/*",
+        "src/app/contracts/**/*",
+        "src/modules/*/rules/**/*",
+        "src/modules/*/contracts/**/*"
     ]
 }

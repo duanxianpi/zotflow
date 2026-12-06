@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { WorkerRuntime } from "app/worker/runtime";
-import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type { HostApi } from "app/contracts/hosts";
 import type { ConnectionPart, LayerScope, Part } from "app/worker/runtime";

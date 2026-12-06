@@ -1,8 +1,8 @@
-import { activityFeature } from "activity/main";
-import { connectionFeature } from "connection/main";
-import { syncFeature } from "sync/main";
-import { tasksFeature } from "tasks/main";
-import { webDavFeature } from "webdav/main";
+import { activityFeature } from "modules/activity/main";
+import { connectionFeature } from "modules/connection/main";
+import { syncFeature } from "modules/sync/main";
+import { tasksFeature } from "modules/tasks/main";
+import { webDavFeature } from "modules/webdav/main";
 
 import type { Feature } from "app/main/context";
 

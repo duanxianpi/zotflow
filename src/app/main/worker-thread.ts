@@ -1,7 +1,7 @@
 import * as Comlink from "comlink";
 
 import type { AppWorkerEntry } from "app/contracts/worker-api";
-import type { Disposable } from "shared/lifecycle";
+import type { Disposable } from "common/lifecycle";
 
 /** The running worker and the Comlink proxy to its entry. */
 export interface WorkerThread extends Disposable {

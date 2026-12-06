@@ -1,4 +1,4 @@
-import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type {
     ConnectError,

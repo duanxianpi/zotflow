@@ -1,19 +1,19 @@
 import { CONNECTION_FACADES } from "app/contracts/worker-api";
 import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
-import { connectionIdentity } from "connection/rules/identity";
+import { connectionIdentity } from "modules/connection/rules/identity";
 import {
     createLocalZotero,
     createWebKeys,
     openConnection,
-} from "connection/worker";
-import { Converter } from "convert/worker";
-import { createSyncLayer } from "sync/worker";
-import { createTasksFacade, TaskManager } from "tasks/worker";
-import { createWebDavFacade, WebDavClient } from "webdav/worker";
-import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
-import { installErrorTransfer } from "shared/rpc";
-import { abortableSleep } from "shared/timers";
+} from "modules/connection/worker";
+import { Converter } from "modules/convert/worker";
+import { createSyncLayer } from "modules/sync/worker";
+import { createTasksFacade, TaskManager } from "modules/tasks/worker";
+import { createWebDavFacade, WebDavClient } from "modules/webdav/worker";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
+import { installErrorTransfer } from "common/rpc";
+import { abortableSleep } from "common/timers";
 
 import type {
     AppWorkerEntry,
@@ -23,7 +23,7 @@ import type {
 } from "app/contracts/worker-api";
 import type { ConnectionPart, LayerScope, Part } from "app/worker/runtime";
 import type { HostApi, LogLevel } from "app/contracts/hosts";
-import type { ConnectionConfig } from "connection/contracts/config";
+import type { ConnectionConfig } from "modules/connection/contracts/config";
 
 /** Global facades the composition builds; the runtime adds `runtime` itself. */
 type BuiltGlobalApi = Omit<GlobalApi, "runtime">;

@@ -5,6 +5,6 @@
         "lib": ["ES2022", "WebWorker"],
         "outDir": "node_modules/.cache/tsc/worker"
     },
-    "include": ["src/*/worker/**/*"],
+    "include": ["src/app/worker/**/*", "src/modules/*/worker/**/*"],
     "references": [{ "path": "./tsconfig.shared.json" }]
 }

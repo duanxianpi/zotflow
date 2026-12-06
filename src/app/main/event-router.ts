@@ -1,4 +1,4 @@
-import { toDisposable } from "shared/lifecycle";
+import { toDisposable } from "common/lifecycle";
 
 import type {
     AppEventName,
@@ -6,7 +6,7 @@ import type {
     EventEnvelope,
 } from "app/contracts/events";
 import type { GenerationTracker } from "app/main/generation";
-import type { Disposable } from "shared/lifecycle";
+import type { Disposable } from "common/lifecycle";
 
 type Handler<N extends AppEventName> = (payload: AppEvents[N]) => void;
 

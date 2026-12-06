@@ -6,6 +6,11 @@
         "lib": ["ES2022", "DOM", "DOM.Iterable"],
         "outDir": "node_modules/.cache/tsc/main"
     },
-    "include": ["src/main.ts", "src/*/main/**/*", "src/ui-kit/**/*"],
+    "include": [
+        "src/main.ts",
+        "src/app/main/**/*",
+        "src/modules/*/main/**/*",
+        "src/ui-kit/**/*"
+    ],
     "references": [{ "path": "./tsconfig.shared.json" }]
 }

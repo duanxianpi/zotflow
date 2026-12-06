@@ -1,6 +1,6 @@
 import * as Comlink from "comlink";
 
-import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type { RequestUrlParam } from "obsidian";
 import type { NetHost, NetResponse } from "app/contracts/hosts";

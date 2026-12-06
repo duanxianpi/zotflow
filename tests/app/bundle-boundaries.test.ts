@@ -58,9 +58,11 @@ async function inputs(
     return Object.keys(result.metafile.inputs);
 }
 
-/** Files of every module's `layer` folder, e.g. src/source-note/worker/. */
+/** Files of every module's `layer` folder, e.g. src/modules/sync/worker/. */
 const layerFiles = (paths: string[], layer: "worker" | "main") =>
-    paths.filter((p) => new RegExp(`^src/[^/]+/${layer}/`).test(p));
+    paths.filter((p) =>
+        new RegExp(`^src/(?:app|modules/[^/]+)/${layer}/`).test(p),
+    );
 
 describe("bundle boundaries", () => {
     it("keeps Dexie and worker code out of the main bundle", async () => {

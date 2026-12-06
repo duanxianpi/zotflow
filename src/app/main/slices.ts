@@ -1,8 +1,8 @@
-import { CONNECTION_SETTINGS } from "connection/contracts/settings";
-import { SYNC_SETTINGS } from "sync/contracts/settings";
-import { WEBDAV_SETTINGS } from "webdav/contracts/settings";
+import { CONNECTION_SETTINGS } from "modules/connection/contracts/settings";
+import { SYNC_SETTINGS } from "modules/sync/contracts/settings";
+import { WEBDAV_SETTINGS } from "modules/webdav/contracts/settings";
 
-import type { SettingsSlice } from "settings/contracts/slice";
+import type { SettingsSlice } from "modules/settings/contracts/slice";
 
 /**
  * Every settings slice of the plugin (architecture decision 9). A module

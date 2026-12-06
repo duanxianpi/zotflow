@@ -8,20 +8,22 @@ import { defineConfig, globalIgnores } from "eslint/config";
 /*  Boundaries of the layout (AGENTS.md, "Layout")                            */
 /* -------------------------------------------------------------------------- */
 
-// src/ holds src/main.ts (the plugin entry), src/shared, src/ui-kit and one
-// folder per module, each split into rules/, contracts/, worker/ and main/.
-// The rules are generated from the folders that exist, so a module that
-// arrives is covered without editing this file.
-const SRC = path.join(import.meta.dirname, "src");
-const NOT_MODULES = new Set(["shared", "ui-kit"]);
-const MODULES = fs.existsSync(SRC)
-    ? fs
-          .readdirSync(SRC, { withFileTypes: true })
-          .filter(
-              (entry) => entry.isDirectory() && !NOT_MODULES.has(entry.name),
-          )
-          .map((entry) => entry.name)
-    : [];
+// src/ holds src/main.ts (the plugin entry), src/common, src/ui-kit, the
+// composition roots in src/app and one folder per module in src/modules,
+// each split into rules/, contracts/, worker/ and main/. A module is named
+// by its import root (`app`, `modules/sync`), which is also its folder under
+// src/. The rules are generated from the folders that exist, so a module
+// that arrives is covered without editing this file.
+const MODULES_DIR = path.join(import.meta.dirname, "src", "modules");
+const MODULES = [
+    "app",
+    ...(fs.existsSync(MODULES_DIR)
+        ? fs
+              .readdirSync(MODULES_DIR, { withFileTypes: true })
+              .filter((entry) => entry.isDirectory())
+              .map((entry) => `modules/${entry.name}`)
+        : []),
+];
 
 const alt = (names: readonly string[]) =>
     names.length === 0
@@ -63,7 +65,7 @@ const restrict = (
 });
 
 /**
- * Import restrictions for files of `module` (`null`: src/shared or
+ * Import restrictions for files of `module` (`null`: src/common or
  * src/ui-kit) running on `runtime`.
  */
 function boundaries(files: string[], module: string | null, runtime: Runtime) {
@@ -108,7 +110,7 @@ function boundaries(files: string[], module: string | null, runtime: Runtime) {
             patterns.push(
                 restrict(
                     `^${MODULE}/`,
-                    "src/shared is the bottom layer: it imports no module.",
+                    "src/common is the bottom layer: it imports no module.",
                 ),
             );
         }
@@ -151,7 +153,7 @@ function boundaries(files: string[], module: string | null, runtime: Runtime) {
 
 const ts = (dir: string) => [`${dir}/**/*.ts`, `${dir}/**/*.tsx`];
 const BOUNDARY_CONFIGS = [
-    boundaries(ts("src/shared"), null, "neutral"),
+    boundaries(ts("src/common"), null, "neutral"),
     boundaries(ts("src/ui-kit"), null, "main"),
     // The plugin entry belongs to app: it starts the main composition root.
     boundaries(["src/main.ts"], "app", "main"),
@@ -245,8 +247,11 @@ export default defineConfig(
         // write the DB. The pure rules that decide the state
         // (store/rules/decide.ts, migrate-v7.ts) write nothing, so they are
         // not covered.
-        files: ["src/*/worker/**/*.ts"],
-        ignores: ["src/store/worker/commit.ts", "src/store/worker/mutate.ts"],
+        files: ["src/modules/*/worker/**/*.ts"],
+        ignores: [
+            "src/modules/store/worker/commit.ts",
+            "src/modules/store/worker/mutate.ts",
+        ],
         rules: {
             "no-restricted-syntax": [
                 "error",

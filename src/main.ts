@@ -1,7 +1,7 @@
 import { Plugin, requestUrl } from "obsidian";
 import workerCode from "virtual:worker";
 
-import { ActivityHost } from "activity/main";
+import { ActivityHost } from "modules/activity/main";
 import { startAppMain } from "app/main";
 import { LogBuffer } from "app/main/log-buffer";
 import { ObsidianNotifier } from "app/main/notifier";
@@ -12,8 +12,8 @@ import {
     SettingsPages,
     SettingsStore,
     ZotFlowSettingTab,
-} from "settings/main";
-import { Disposer } from "shared/lifecycle";
+} from "modules/settings/main";
+import { Disposer } from "common/lifecycle";
 
 const CONTEXT = "Plugin";
 
