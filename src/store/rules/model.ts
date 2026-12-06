@@ -14,7 +14,7 @@ import type {
     IDBSyncDeleteLog,
     IDBUploadJournal,
     ItemSyncStatus,
-} from "types/db-schema";
+} from "store/contracts/db-schema";
 
 /** Everything sync records about one object. */
 export interface KeyState {

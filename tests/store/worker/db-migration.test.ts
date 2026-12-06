@@ -2,17 +2,20 @@
  * Dexie version upgrades that rewrite stored rows.
  *
  * Each test builds a database at the previous schema version by hand, seeds
- * it the way older plugin versions stored rows, then opens the real `db` so
+ * it the way older plugin versions stored rows, then opens the real store so
  * the upgrade chain runs exactly as it does for an existing user.
  */
 import Dexie from "dexie";
 import { describe, test, expect, beforeEach } from "vitest";
 
-import { db } from "db/db";
+import { ZotFlowDB } from "store/worker/db";
 
-import type { AnyIDBZoteroItem } from "types/db-schema";
+import type { AnyIDBZoteroItem } from "store/contracts/db-schema";
 
 const LIB = 1;
+
+/** Built before each test, so the upgrade runs from the hand-made version. */
+const db = new ZotFlowDB("zotflow-test-migration");
 
 /** Open the database at v5, the schema before titles were base-mapped. */
 async function openV5(): Promise<Dexie> {

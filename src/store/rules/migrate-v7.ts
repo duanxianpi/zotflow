@@ -31,8 +31,8 @@
  * whose only local changes were deletes is no conflict: its rows are
  * removed, as the remote deletion would have.
  */
-import { reconcile2 } from "db/sync/reconcile";
-import { deriveSyncStatus } from "db/sync/model";
+import { reconcile2 } from "store/rules/reconcile";
+import { deriveSyncStatus } from "store/rules/model";
 
 import type {
     AnyIDBZoteroItem,
@@ -40,7 +40,7 @@ import type {
     IDBSyncDeleteLog,
     IDBSyncGroup,
     ItemDataJSON,
-} from "types/db-schema";
+} from "store/contracts/db-schema";
 
 /** A row as v6 stored it: the v7 row plus the fields v7 dropped. */
 export type V6Row = Omit<AnyIDBZoteroItem, "synced" | "syncStatus"> & {

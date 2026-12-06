@@ -14,18 +14,18 @@
  *   through by reference (so `commit.ts` can skip them) and changed parts
  *   are new objects.
  */
-import { normalizeItem, toZoteroDate } from "db/normalize";
-import { withLocalFields } from "db/sync/model";
-import { applyChanges, patch, reconcile2, reconcile3, sameContent } from "db/sync/reconcile";
+import { normalizeItem, toZoteroDate } from "store/rules/normalize";
+import { withLocalFields } from "store/rules/model";
+import { applyChanges, patch, reconcile2, reconcile3, sameContent } from "store/rules/reconcile";
 
-import type { KeyState } from "db/sync/model";
+import type { KeyState } from "store/rules/model";
 import type {
     AnyIDBZoteroItem,
     IDBSyncConflict,
     IDBSyncDeleteLog,
     ItemDataJSON,
-} from "types/db-schema";
-import type { AnyZoteroItem } from "types/zotero";
+} from "store/contracts/db-schema";
+import type { AnyZoteroItem } from "shared/zotero/api";
 
 /** Fields that exist only in ZotFlow and are never sent. */
 const LOCAL_ONLY_DATA_FIELDS = ["annotationIsExternal"];

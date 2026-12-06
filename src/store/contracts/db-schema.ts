@@ -1,11 +1,11 @@
-import {
+import type {
     ZoteroCollection,
     ZoteroGroup,
     ZoteroItem,
     ZoteroKey,
     ZoteroLibrary,
-} from "./zotero";
-import { ZoteroItemData, ZoteroItemDataTypeMap } from "./zotero-item";
+} from "shared/zotero/api";
+import type { ZoteroItemData, ZoteroItemDataTypeMap } from "shared/zotero/item-data";
 
 /** Key-value cache entry for the CSL renderer (styles, locales, index). */
 export interface IDBCslCacheEntry {
@@ -82,7 +82,7 @@ interface _IDBZoteroItem<T extends ZoteroItemData> {
     searchCreators: string[];
     searchTags: string[];
 
-    // Sync State (see src/db/sync/commit.ts)
+    // Sync State (see src/store/worker/commit.ts)
     /** 1 when `raw` is the server's data at `version`; 0 with unsynced local changes. */
     synced: 0 | 1;
     /** A ZotFlow-only row that never syncs (e.g. annotations extracted from a PDF). */
@@ -141,7 +141,7 @@ export interface IDBZoteroFile {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Sync bookkeeping (v7). Written only by src/db/sync/commit.ts.      */
+/*  Sync bookkeeping (v7). Written only by src/store/worker/commit.ts. */
 /* ------------------------------------------------------------------ */
 
 /** Zotero API JSON of an item (`item.data`). */

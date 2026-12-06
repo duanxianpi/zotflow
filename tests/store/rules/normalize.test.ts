@@ -1,5 +1,5 @@
 /**
- * `db/normalize` — the API-payload → IDB-record boundary (pure functions).
+ * `store/rules/normalize` — the API-payload → IDB-record boundary (pure functions).
  *
  * Written ahead of the lint cleanup of this module, which replaces its `any`
  * casts with real types. Everything here pins *current* behaviour, including
@@ -12,13 +12,13 @@ import {
     normalizeItem,
     normalizeCollection,
     toZoteroDate,
-} from "db/normalize";
+} from "store/rules/normalize";
 
-import type { ZoteroCollection, ZoteroItem } from "types/zotero";
+import type { ZoteroCollection, ZoteroItem } from "shared/zotero/api";
 import type {
     ZoteroItemData,
     ZoteroItemDataTypeMap,
-} from "types/zotero-item";
+} from "shared/zotero/item-data";
 
 // ---------------------------------------------------------------------------
 // Fixtures

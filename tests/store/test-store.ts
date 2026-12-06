@@ -1,37 +1,42 @@
 /**
- * Database fixtures.
+ * Store fixtures.
  *
- * The worker's `db` is a module-level singleton (`db/db.ts`) that 22 modules
- * import directly. Rather than refactor all of them to take an injected
- * handle, tests run the real Dexie instance against `fake-indexeddb` (installed
- * in tests/setup.ts). That keeps the real schema, compound indexes and version
- * upgrades under test — which is exactly where the query bugs live.
+ * Tests run the real store (`ZotFlowDB`) against `fake-indexeddb`
+ * (installed in tests/setup.ts). That keeps the real schema, compound
+ * indexes and version upgrades under test, which is where the query bugs
+ * live.
  *
- * Call `resetDb()` in a `beforeEach` to get a clean database per test.
+ * `createTestStore()` gives each test a fresh, empty store; the seed helpers
+ * write rows into the store they are given.
  */
-import { db } from "db/db";
+import { ZotFlowDB } from "store/worker/db";
 
 import type {
     IDBZoteroLibrary,
     IDBZoteroKey,
     AnyIDBZoteroItem,
     IDBZoteroCollection,
-} from "types/db-schema";
+} from "store/contracts/db-schema";
+
+let stores = 0;
 
 /**
- * Drop and recreate every table. Runs the real version-upgrade chain, so a
- * broken `db.version(n)` block fails here rather than in production.
+ * A new, empty store under a name no other test uses. Opening it runs the
+ * real version-upgrade chain, so a broken `version(n)` block fails here
+ * rather than in production.
  */
-export async function resetDb(): Promise<void> {
-    if (db.isOpen()) db.close();
-    await db.delete();
+export async function createTestStore(): Promise<ZotFlowDB> {
+    stores += 1;
+    const db = new ZotFlowDB(`zotflow-test-${stores}`);
     await db.open();
+    return db;
 }
 
 const ISO = "2026-01-01T00:00:00.000Z";
 
 /** Seed a library row. Versions default to 0 — i.e. never synced. */
 export async function seedLibrary(
+    db: ZotFlowDB,
     overrides: Partial<IDBZoteroLibrary> & { id: number },
 ): Promise<IDBZoteroLibrary> {
     const library: IDBZoteroLibrary = {
@@ -48,6 +53,7 @@ export async function seedLibrary(
 
 /** Seed the API-key row that `startSync` reads before doing anything else. */
 export async function seedKey(
+    db: ZotFlowDB,
     overrides: Partial<IDBZoteroKey> & { key: string; userID: number },
 ): Promise<IDBZoteroKey> {
     const keyRow = {
@@ -66,6 +72,7 @@ export async function seedKey(
  * `item.raw` straight back to the server.
  */
 export async function seedItem(
+    db: ZotFlowDB,
     overrides: Partial<AnyIDBZoteroItem> & { libraryID: number; key: string },
 ): Promise<AnyIDBZoteroItem> {
     const { libraryID, key } = overrides;
@@ -128,6 +135,7 @@ export async function seedItem(
 
 /** Seed a collection row. */
 export async function seedCollection(
+    db: ZotFlowDB,
     overrides: Partial<IDBZoteroCollection> & { libraryID: number; key: string },
 ): Promise<IDBZoteroCollection> {
     const { libraryID, key } = overrides;
@@ -150,5 +158,3 @@ export async function seedCollection(
     await db.collections.put(collection);
     return collection;
 }
-
-export { db };

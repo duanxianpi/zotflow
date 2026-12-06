@@ -1,5 +1,5 @@
 /**
- * Tests for src/db/sync/reconcile.ts.
+ * Tests for src/store/rules/reconcile.ts.
  *
  * The cases under "Zotero:" are ported from Zotero's own suites
  * (test/tests/dataObjectUtilitiesTest.js and the `_reconcileChanges` /
@@ -18,9 +18,9 @@ import {
     reconcile2,
     reconcile3,
     sameContent,
-} from "db/sync/reconcile";
+} from "store/rules/reconcile";
 
-import type { Change } from "db/sync/reconcile";
+import type { Change } from "store/rules/reconcile";
 
 const ignoreFields = ["dateAdded", "dateModified"];
 

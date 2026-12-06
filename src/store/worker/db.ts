@@ -1,8 +1,8 @@
 import Dexie from "dexie";
 
-import { itemTitle } from "db/normalize";
-import { migrateRowV7, needsWholeRow, planV7Migration, toV6Index } from "db/sync/migrate-v7";
-import { BASE_FIELD_MAP } from "types/zotero-base-fields";
+import { itemTitle } from "store/rules/normalize";
+import { migrateRowV7, needsWholeRow, planV7Migration, toV6Index } from "store/rules/migrate-v7";
+import { BASE_FIELD_MAP } from "shared/zotero/base-fields";
 
 import type { IndexableTypePart, Table } from "dexie";
 import type {
@@ -19,10 +19,14 @@ import type {
     IDBSyncGroup,
     IDBSyncQueueEntry,
     IDBUploadJournal,
-} from "types/db-schema";
-import type { V6Index, V6Row } from "db/sync/migrate-v7";
+} from "store/contracts/db-schema";
+import type { V6Index, V6Row } from "store/rules/migrate-v7";
 
-/** Dexie subclass defining the IndexedDB schema for ZotFlow. */
+/**
+ * A connection's store: the Dexie database with ZotFlow's IndexedDB schema.
+ * The connection layer opens one per connection and passes it to whoever
+ * needs it; nothing in the store holds a module-level instance.
+ */
 export class ZotFlowDB extends Dexie {
     keys!: Table<IDBZoteroKey, string>;
     groups!: Table<IDBZoteroGroup, number>;
@@ -38,8 +42,9 @@ export class ZotFlowDB extends Dexie {
     syncQueue!: Table<IDBSyncQueueEntry, [number, string]>;
     uploadJournal!: Table<IDBUploadJournal, [number, string]>;
 
-    constructor() {
-        super("zotflow-dev");
+    /** `name` is the IndexedDB database name; the caller picks it. */
+    constructor(name: string) {
+        super(name);
 
         // Schema Definition
         this.version(1).stores({
@@ -136,7 +141,7 @@ export class ZotFlowDB extends Dexie {
         // `syncCache`, pending deletes in `syncDeleteLog`, conflicts (and
         // remote-deletion groups) in their tables, retries in `syncQueue`,
         // writes of unknown outcome in `uploadJournal`. `syncStatus` stays,
-        // derived. See src/db/sync/migrate-v7.ts for the mapping.
+        // derived. See src/store/rules/migrate-v7.ts for the mapping.
         this.version(7)
             .stores({
                 syncCache: "&[libraryID+key]",
@@ -197,6 +202,3 @@ export function getCombinations(
         [[]],
     );
 }
-
-/** Singleton `ZotFlowDB` instance for worker-only database access. */
-export const db = new ZotFlowDB();

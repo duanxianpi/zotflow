@@ -225,12 +225,11 @@ export default defineConfig(
         // decisions are pure functions, written by one committer; local edits
         // go through one mutation path. A sync field written anywhere else is
         // a transition nobody reviewed against the rest. Only worker code can
-        // write the DB.
-        //
-        // TODO(store/sync move): list the committer, the mutation path, the
-        // normalizer and the schema here once they arrive from legacy/.
+        // write the DB. The pure rules that decide the state
+        // (store/rules/decide.ts, migrate-v7.ts) write nothing, so they are
+        // not covered.
         files: ["src/*/worker/**/*.ts"],
-        ignores: [],
+        ignores: ["src/store/worker/commit.ts", "src/store/worker/mutate.ts"],
         rules: {
             "no-restricted-syntax": [
                 "error",
@@ -238,25 +237,25 @@ export default defineConfig(
                     selector:
                         "CallExpression[callee.property.name=/^(put|add|update|bulkPut|bulkAdd|modify)$/] ObjectExpression > Property[key.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
                     message:
-                        "Write sync state only through db/sync (decide + commit) or db/mutate.",
+                        "Write sync state only through store/rules/decide + store/worker/commit, or store/worker/mutate.",
                 },
                 {
                     selector:
                         "AssignmentExpression > MemberExpression.left[property.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
                     message:
-                        "Write sync state only through db/sync (decide + commit) or db/mutate.",
+                        "Write sync state only through store/rules/decide + store/worker/commit, or store/worker/mutate.",
                 },
                 {
                     selector:
                         "CallExpression[callee.object.property.name='items'][callee.property.name=/^(update|modify)$/] Property[key.name='version']",
                     message:
-                        "An item's version is sync state: write it through db/sync (decide + commit).",
+                        "An item's version is sync state: write it through store/rules/decide + store/worker/commit.",
                 },
                 {
                     selector:
                         "CallExpression[callee.object.property.name=/^(syncCache|syncDeleteLog|syncConflicts|syncGroups|syncQueue|uploadJournal)$/][callee.property.name=/^(put|add|update|delete|bulkPut|bulkAdd|bulkDelete|clear|modify)$/]",
                     message:
-                        "The sync tables are written only by db/sync/commit.ts.",
+                        "The sync tables are written only by store/worker/commit.ts.",
                 },
             ],
         },

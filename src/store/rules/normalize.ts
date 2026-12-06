@@ -1,6 +1,6 @@
-import type { IDBZoteroCollection, AnyIDBZoteroItem } from "types/db-schema";
-import type { ZoteroCollection, AnyZoteroItem } from "types/zotero";
-import { getField } from "utils/zotero-fields";
+import type { IDBZoteroCollection, AnyIDBZoteroItem } from "store/contracts/db-schema";
+import type { ZoteroCollection, AnyZoteroItem } from "shared/zotero/api";
+import { getField } from "shared/zotero/fields";
 
 /**
  * Normalize a raw Zotero collection from the API into our IDB schema.

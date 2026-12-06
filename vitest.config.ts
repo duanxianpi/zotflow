@@ -19,6 +19,8 @@ export default defineConfig({
     test: {
         environment: "node",
         include: ["tests/**/*.test.ts"],
+        // An in-memory IndexedDB for the store (tests/setup.ts).
+        setupFiles: ["tests/setup.ts"],
         // Each file gets a fresh worker, so module state in one suite never
         // leaks into another.
         isolate: true,

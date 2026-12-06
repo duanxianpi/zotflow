@@ -1,14 +1,14 @@
-import { db } from "db/db";
-import { deriveIndexFields, normalizeItem, toZoteroDate } from "db/normalize";
-import { putGroup, readKey, syncTransaction, SyncWriter } from "db/sync/commit";
-import { afterLocalDelete, afterLocalEdit, joinGroup } from "db/sync/decide";
-import { deriveSyncStatus } from "db/sync/model";
-import { ZotFlowError, ZotFlowErrorCode } from "utils/error";
+import { deriveIndexFields, normalizeItem, toZoteroDate } from "store/rules/normalize";
+import { putGroup, readKey, syncTransaction, SyncWriter } from "store/worker/commit";
+import { afterLocalDelete, afterLocalEdit, joinGroup } from "store/rules/decide";
+import { deriveSyncStatus } from "store/rules/model";
+import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 
-import type { KeyState } from "db/sync/model";
-import type { AnyIDBZoteroItem, IDBZoteroItem } from "types/db-schema";
-import type { AnyZoteroItem, ZoteroItem } from "types/zotero";
-import type { ZoteroItemData, ZoteroItemDataTypeMap } from "types/zotero-item";
+import type { KeyState } from "store/rules/model";
+import type { ZotFlowDB } from "store/worker/db";
+import type { AnyIDBZoteroItem, IDBZoteroItem } from "store/contracts/db-schema";
+import type { AnyZoteroItem, ZoteroItem } from "shared/zotero/api";
+import type { ZoteroItemData, ZoteroItemDataTypeMap } from "shared/zotero/item-data";
 
 /**
  * The write side of local item changes: every edit, delete and creation of
@@ -102,7 +102,7 @@ export function newLocalItem<T extends ZoteroItemData>(
 }
 
 /** The remote-deletion group an ancestor of `parentKey` (or itself) belongs to. */
-async function groupAbove(libraryID: number, parentKey: string): Promise<string | undefined> {
+async function groupAbove(db: ZotFlowDB, libraryID: number, parentKey: string): Promise<string | undefined> {
     const seen = new Set<string>();
     let key = parentKey;
     while (key && !seen.has(key)) {
@@ -119,14 +119,14 @@ async function groupAbove(libraryID: number, parentKey: string): Promise<string 
  * Joins `next` to the remote deletion of an ancestor, if there is one and it
  * is not in a conflict of its own already.
  */
-async function joinDeletionAbove(libraryID: number, key: string, next: KeyState): Promise<KeyState> {
+async function joinDeletionAbove(db: ZotFlowDB, libraryID: number, key: string, next: KeyState): Promise<KeyState> {
     const row = next.row;
     if (!row || row.localOnly || next.conflict || !row.parentItem) return next;
-    const group = await groupAbove(libraryID, row.parentItem);
+    const group = await groupAbove(db, libraryID, row.parentItem);
     if (!group) return next;
     const record = await db.syncGroups.get([libraryID, group]);
     if (record && !record.members.includes(key)) {
-        await putGroup({ ...record, members: [...record.members, key] });
+        await putGroup(db, { ...record, members: [...record.members, key] });
     }
     return joinGroup(next, libraryID, key, group, new Date().toISOString());
 }
@@ -146,20 +146,24 @@ export interface LocalEdit {
  *   item (of that type) — e.g. one the server deleted meanwhile. Callers
  *   must treat that as "the item is gone", never drop the edit silently.
  */
-export async function mutateItems(libraryID: number, edits: LocalEdit[]): Promise<(AnyIDBZoteroItem | undefined)[]> {
+export async function mutateItems(
+    db: ZotFlowDB,
+    libraryID: number,
+    edits: LocalEdit[],
+): Promise<(AnyIDBZoteroItem | undefined)[]> {
     if (edits.length === 0) return [];
-    return syncTransaction(async () => {
-        const writer = new SyncWriter(libraryID);
+    return syncTransaction(db, async () => {
+        const writer = new SyncWriter(db, libraryID);
         const written: boolean[] = [];
         for (const { key, itemType, edit } of edits) {
-            const state = await readKey(libraryID, key);
+            const state = await readKey(db, libraryID, key);
             const row = state.row;
             if (!row || (itemType && row.itemType !== itemType)) {
                 written.push(false);
                 continue;
             }
             const edited = asAny(applyLocalEdit(row as IDBZoteroItem<ZoteroItemData>, edit));
-            const next = await joinDeletionAbove(libraryID, key, afterLocalEdit(state, edited));
+            const next = await joinDeletionAbove(db, libraryID, key, afterLocalEdit(state, edited));
             await writer.commit(key, state, next);
             written.push(true);
         }
@@ -182,17 +186,20 @@ export async function mutateItems(libraryID: number, edits: LocalEdit[]): Promis
  *   type): the item is gone (deleted in Zotero, or by the user elsewhere).
  */
 export function mutateItem<K extends keyof ZoteroItemDataTypeMap>(
+    db: ZotFlowDB,
     libraryID: number,
     key: string,
     itemType: K,
     edit: (data: ZoteroItemDataTypeMap[K]) => void,
 ): Promise<IDBZoteroItem<ZoteroItemDataTypeMap[K]> | undefined>;
 export function mutateItem(
+    db: ZotFlowDB,
     libraryID: number,
     key: string,
     edit: (data: ZoteroItemData) => void,
 ): Promise<AnyIDBZoteroItem | undefined>;
 export async function mutateItem(
+    db: ZotFlowDB,
     libraryID: number,
     key: string,
     typeOrEdit: string | ((data: ZoteroItemData) => void),
@@ -201,7 +208,7 @@ export async function mutateItem(
     const itemType = typeof typeOrEdit === "string" ? typeOrEdit : undefined;
     const edit = typeof typeOrEdit === "function" ? typeOrEdit : maybeEdit;
     if (!edit) return undefined;
-    const [row] = await mutateItems(libraryID, [{ key, itemType, edit }]);
+    const [row] = await mutateItems(db, libraryID, [{ key, itemType, edit }]);
     return row;
 }
 
@@ -232,13 +239,17 @@ function recreated(state: KeyState, row: AnyIDBZoteroItem): KeyState {
  * Stores rows made by `newLocalItem` (replacing any row with the same key).
  * A row created under an item the server deleted joins that conflict.
  */
-export async function createLocalItems(libraryID: number, rows: AnyIDBZoteroItem[]): Promise<void> {
+export async function createLocalItems(
+    db: ZotFlowDB,
+    libraryID: number,
+    rows: AnyIDBZoteroItem[],
+): Promise<void> {
     if (rows.length === 0) return;
-    await syncTransaction(async () => {
-        const writer = new SyncWriter(libraryID);
+    await syncTransaction(db, async () => {
+        const writer = new SyncWriter(db, libraryID);
         for (const row of rows) {
-            const state = await readKey(libraryID, row.key);
-            const next = await joinDeletionAbove(libraryID, row.key, recreated(state, row));
+            const state = await readKey(db, libraryID, row.key);
+            const next = await joinDeletionAbove(db, libraryID, row.key, recreated(state, row));
             await writer.commit(row.key, state, next);
         }
     });
@@ -262,14 +273,18 @@ export interface LocalDeleteResult {
  * (an attachment with annotations) would orphan them; delete the children
  * first, or extend this to do so.
  */
-export async function deleteLocalItems(libraryID: number, keys: string[]): Promise<LocalDeleteResult> {
+export async function deleteLocalItems(
+    db: ZotFlowDB,
+    libraryID: number,
+    keys: string[],
+): Promise<LocalDeleteResult> {
     const result: LocalDeleteResult = { removed: [], trashed: [] };
     if (keys.length === 0) return result;
     const now = new Date();
-    await syncTransaction(async () => {
-        const writer = new SyncWriter(libraryID);
+    await syncTransaction(db, async () => {
+        const writer = new SyncWriter(db, libraryID);
         for (const key of keys) {
-            const state = await readKey(libraryID, key);
+            const state = await readKey(db, libraryID, key);
             const row = state.row;
             if (!row) continue;
 
@@ -293,7 +308,7 @@ export async function deleteLocalItems(libraryID: number, keys: string[]): Promi
             await writer.commit(key, state, next);
             if (leftGroup) {
                 const record = await db.syncGroups.get([libraryID, leftGroup]);
-                if (record) await putGroup({ ...record, members: record.members.filter((m) => m !== key) });
+                if (record) await putGroup(db, { ...record, members: record.members.filter((m) => m !== key) });
             }
             result.removed.push(key);
         }

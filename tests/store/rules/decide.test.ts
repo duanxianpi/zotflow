@@ -1,5 +1,5 @@
 /**
- * L0 tests for src/db/sync/decide.ts (docs/sync-architecture.md §8.1).
+ * L0 tests for src/store/rules/decide.ts (docs/sync-architecture.md §8.1).
  *
  * 1. Every abstract state × every event, checked against the invariants
  *    that hold after any single decision.
@@ -27,13 +27,13 @@ import {
     keepLocal,
     onRemoteObject,
     settleJournal,
-} from "db/sync/decide";
-import { sameContent } from "db/sync/reconcile";
+} from "store/rules/decide";
+import { sameContent } from "store/rules/reconcile";
 
-import type { KeyState } from "db/sync/model";
-import type { WriteResult } from "db/sync/decide";
-import type { AnyIDBZoteroItem, IDBSyncConflict, ItemDataJSON } from "types/db-schema";
-import type { AnyZoteroItem } from "types/zotero";
+import type { KeyState } from "store/rules/model";
+import type { WriteResult } from "store/rules/decide";
+import type { AnyIDBZoteroItem, IDBSyncConflict, ItemDataJSON } from "store/contracts/db-schema";
+import type { AnyZoteroItem } from "shared/zotero/api";
 
 const LIB = 1;
 const KEY = "ANNOAAAA";
