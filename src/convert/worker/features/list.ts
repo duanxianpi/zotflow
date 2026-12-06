@@ -6,12 +6,7 @@ import { toText } from "hast-util-to-text";
 import { visit } from "unist-util-visit";
 import { defaultHandlers } from "hast-util-to-mdast";
 
-import type {
-    Element,
-    ElementContent,
-    Root as HRoot,
-    RootContent,
-} from "hast";
+import type { Element, ElementContent, Root as HRoot, RootContent } from "hast";
 import type { ListItem, Paragraph, PhrasingContent } from "mdast";
 import type { SyntaxFeature } from "./types";
 
@@ -148,8 +143,20 @@ export const listFeature: SyntaxFeature = {
 
 /** HTML elements that never have content, so they open no nesting level. */
 const VOID_TAGS = new Set([
-    "area", "base", "br", "col", "embed", "hr", "img", "input",
-    "link", "meta", "param", "source", "track", "wbr",
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "param",
+    "source",
+    "track",
+    "wbr",
 ]);
 
 /**

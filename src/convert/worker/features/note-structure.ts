@@ -145,7 +145,8 @@ export const noteStructureFeature: SyntaxFeature = {
     /** Collapse runs of blank nodes at the root — markdown has no place for them. */
     transformHast(tree: HRoot) {
         const kept: RootContent[] = [];
-        const isEmpty = (n: RootContent) => isBlankText(n) || isEmptyParagraph(n);
+        const isEmpty = (n: RootContent) =>
+            isBlankText(n) || isEmptyParagraph(n);
         for (const child of tree.children) {
             const previous = kept[kept.length - 1];
             if (previous && isEmpty(previous) && isEmpty(child)) continue;

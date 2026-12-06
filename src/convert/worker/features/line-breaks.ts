@@ -34,7 +34,8 @@ export const lineBreaksFeature: SyntaxFeature = {
     name: "line-breaks",
 
     hastHandlers: (ctx) => ({
-        br: () => (ctx.strictLineBreaks ? { ...HARD_BREAK } : { ...SOFT_BREAK }),
+        br: () =>
+            ctx.strictLineBreaks ? { ...HARD_BREAK } : { ...SOFT_BREAK },
     }),
 
     /**

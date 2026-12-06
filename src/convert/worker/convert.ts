@@ -64,11 +64,9 @@ export class Converter {
 
             parseMarkdown: (md) => remarkParser.parse(md),
 
-            mdastToHast: async (tree) =>
-                await remark2rehype.run(tree),
+            mdastToHast: async (tree) => await remark2rehype.run(tree),
 
-            stringifyHtml: (tree) =>
-                String(rehypeStringifier.stringify(tree)),
+            stringifyHtml: (tree) => String(rehypeStringifier.stringify(tree)),
 
             stringifyMarkdown: (
                 tree: MRoot,

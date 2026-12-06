@@ -28,11 +28,7 @@ import type { Root as HRoot } from "hast";
 import type { Root as MRoot } from "mdast";
 import type { Handle } from "hast-util-to-mdast";
 import type { Handle as StringifyHandle } from "mdast-util-to-markdown";
-import type {
-    ElementHandler,
-    FeatureContext,
-    SyntaxFeature,
-} from "./types";
+import type { ElementHandler, FeatureContext, SyntaxFeature } from "./types";
 
 /**
  * The ordering constraints that actually matter:
@@ -79,9 +75,7 @@ export const FEATURES: readonly SyntaxFeature[] = [
  * Merge every feature's element handlers into the record rehype-remark
  * expects, chaining the features that claim the same tag.
  */
-export function buildHastHandlers(
-    ctx: FeatureContext,
-): Record<string, Handle> {
+export function buildHastHandlers(ctx: FeatureContext): Record<string, Handle> {
     const chains = new Map<string, ElementHandler[]>();
     for (const feature of FEATURES) {
         const handlers = feature.hastHandlers?.(ctx);

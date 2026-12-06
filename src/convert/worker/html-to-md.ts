@@ -152,10 +152,7 @@ export async function html2mdWithProcessors(
 
     runTransformMdastIn(remark, ctx);
 
-    let md = processors.stringifyMarkdown(
-        remark,
-        buildStringifyHandlers(ctx),
-    );
+    let md = processors.stringifyMarkdown(remark, buildStringifyHandlers(ctx));
 
     md = runPostSerializeMd(md, ctx);
 

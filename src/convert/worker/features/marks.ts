@@ -11,12 +11,7 @@ import { styleStr } from "./element";
 import { PASS, stringifyAs } from "./types";
 
 import type { Root as HRoot } from "hast";
-import type {
-    Delete,
-    Parents,
-    PhrasingContent,
-    Root as MRoot,
-} from "mdast";
+import type { Delete, Parents, PhrasingContent, Root as MRoot } from "mdast";
 import type { InlineHtmlMark } from "../model/nodes";
 import type { SyntaxFeature } from "./types";
 

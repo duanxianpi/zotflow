@@ -12,7 +12,6 @@ import { Converter } from "convert/worker";
 
 const convert = new Converter();
 
-
 /**
  * `strictLineBreaks` mirrors ONE vault setting, so both directions must be
  * given the same value. Passing `true` to md2html while letting html2md

@@ -70,7 +70,9 @@ describe("outbound: ZotFlow → Zotero", () => {
     });
 
     test("navigation with annotationID → ?annotation", async () => {
-        const nav = encodeURIComponent(JSON.stringify({ annotationID: "ANNO1" }));
+        const nav = encodeURIComponent(
+            JSON.stringify({ annotationID: "ANNO1" }),
+        );
         const html = zf(
             `type=open-attachment&libraryID=1&key=ATT1&navigation=${nav}`,
         );
@@ -82,7 +84,10 @@ describe("outbound: ZotFlow → Zotero", () => {
     test("navigation with position.pageIndex → ?page (1-based)", async () => {
         const nav = encodeURIComponent(
             JSON.stringify({
-                position: { pageIndex: 0, rects: [[184.5, 347.0, 273.9, 355.7]] },
+                position: {
+                    pageIndex: 0,
+                    rects: [[184.5, 347.0, 273.9, 355.7]],
+                },
                 selectedText: "g models also connec",
                 pageLabel: 1,
             }),
@@ -244,7 +249,8 @@ describe("Zotero 7 generic `open` + Better Notes note links", () => {
         // html2md emits <url> when a link's text equals its URL (Zotero
         // "Copy Link" pastes) — the visible text must NOT become a raw
         // zotflow URL.
-        const md = "<zotero://open-pdf/library/items/KPM4CY9J?annotation=KRVQWZXH>";
+        const md =
+            "<zotero://open-pdf/library/items/KPM4CY9J?annotation=KRVQWZXH>";
         expect(await zoteroToZotflowLinks(md, resolver)).toBe(
             `[zotero://open-pdf/library/items/KPM4CY9J?annotation=KRVQWZXH](${zf("type=open-annotation&libraryID=1&key=KRVQWZXH")})`,
         );

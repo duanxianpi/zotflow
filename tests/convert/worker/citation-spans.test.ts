@@ -17,7 +17,10 @@ const ANNOTATION_PAYLOAD = encodeURIComponent(
         annotationKey: "8U7YVR5M",
         color: "#ffd400",
         pageLabel: "1",
-        position: { pageIndex: 0, rects: [[338.692, 547.223, 374.846, 557.683]] },
+        position: {
+            pageIndex: 0,
+            rects: [[338.692, 547.223, 374.846, 557.683]],
+        },
         citationItem: {
             uris: ["http://zotero.org/users/12985680/items/PI7B25T2"],
             locator: "1",
@@ -49,27 +52,35 @@ const EXPECTED_CITE_HREF =
 
 describe("wrap (html2md with linkCitationSpans)", () => {
     test("highlight span content gets an annotation anchor", async () => {
-        const md = await convert.html2md(NOTE_HTML, { linkCitationSpans: true });
+        const md = await convert.html2md(NOTE_HTML, {
+            linkCitationSpans: true,
+        });
         expect(md).toContain(
             `<a class="zotflow-span-link" href="${EXPECTED_ANNO_HREF}">“Niki Par”</a>`,
         );
     });
 
     test("citation span content gets an open-note anchor", async () => {
-        const md = await convert.html2md(NOTE_HTML, { linkCitationSpans: true });
+        const md = await convert.html2md(NOTE_HTML, {
+            linkCitationSpans: true,
+        });
         expect(md).toContain(
             `<a class="zotflow-span-link" href="${EXPECTED_CITE_HREF}">(<span class="citation-item">Vaswani et al., 2023, p. 1</span>)</a>`,
         );
     });
 
     test("span payloads stay untouched", async () => {
-        const md = await convert.html2md(NOTE_HTML, { linkCitationSpans: true });
+        const md = await convert.html2md(NOTE_HTML, {
+            linkCitationSpans: true,
+        });
         expect(md).toContain(`data-annotation="${ANNOTATION_PAYLOAD}"`);
         expect(md).toContain(`data-citation="${CITATION_PAYLOAD}"`);
     });
 
     test("disabled option leaves spans inert", async () => {
-        const md = await convert.html2md(NOTE_HTML, { linkCitationSpans: false });
+        const md = await convert.html2md(NOTE_HTML, {
+            linkCitationSpans: false,
+        });
         expect(md).not.toContain("zotflow-span-link");
     });
 
@@ -86,7 +97,9 @@ describe("wrap (html2md with linkCitationSpans)", () => {
     });
 
     test("unresolvable payload stays unwrapped", async () => {
-        const payload = encodeURIComponent(JSON.stringify({ color: "#ffd400" }));
+        const payload = encodeURIComponent(
+            JSON.stringify({ color: "#ffd400" }),
+        );
         const html = `<p><span class="highlight" data-annotation="${payload}">x</span></p>`;
         const md = await convert.html2md(html, { linkCitationSpans: true });
         expect(md).not.toContain("zotflow-span-link");
@@ -95,7 +108,9 @@ describe("wrap (html2md with linkCitationSpans)", () => {
 
 describe("strip (md2html) and round trip", () => {
     test("md2html strips anchors and restores original spans", async () => {
-        const md = await convert.html2md(NOTE_HTML, { linkCitationSpans: true });
+        const md = await convert.html2md(NOTE_HTML, {
+            linkCitationSpans: true,
+        });
         const html = await convert.md2html(md, {});
 
         expect(html).not.toContain("zotflow-span-link");
@@ -109,7 +124,9 @@ describe("strip (md2html) and round trip", () => {
     });
 
     test("double cycle is stable", async () => {
-        const md1 = await convert.html2md(NOTE_HTML, { linkCitationSpans: true });
+        const md1 = await convert.html2md(NOTE_HTML, {
+            linkCitationSpans: true,
+        });
         const html1 = await convert.md2html(md1, {});
         const md2 = await convert.html2md(html1, { linkCitationSpans: true });
         const html2 = await convert.md2html(md2, {});

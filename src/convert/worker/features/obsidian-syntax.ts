@@ -160,7 +160,8 @@ function scanObsidianInline(value: string): RawSpan[] {
             end = scanFlat(value, i + 3, "]]");
         } else if (ch === "[") {
             if (value.startsWith("[[", i)) end = scanFlat(value, i + 2, "]]");
-            else if (value.startsWith("[^", i)) end = scanFlat(value, i + 2, "]");
+            else if (value.startsWith("[^", i))
+                end = scanFlat(value, i + 2, "]");
         } else if (ch === "^" && value.startsWith("^[", i)) {
             end = scanInlineFootnote(value, i + 2);
         } else if (ch === "#" && (i === 0 || value[i - 1] === "\n")) {

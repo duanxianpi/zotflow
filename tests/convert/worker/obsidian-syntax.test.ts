@@ -468,7 +468,13 @@ group("Callouts", [
 > [!quote]
 > e`,
         expect: "verbatim",
-        mustKeep: ["[!abstract]", "[!success]", "[!danger]", "[!bug]", "[!quote]"],
+        mustKeep: [
+            "[!abstract]",
+            "[!success]",
+            "[!danger]",
+            "[!bug]",
+            "[!quote]",
+        ],
         mustNotHave: ["\\[!"],
     },
 ]);
@@ -714,7 +720,10 @@ group("Tasks", [
         md: `- [x] This is a completed task.
 - [ ] This is an incomplete task.`,
         expect: "canonical",
-        mustKeep: ["[x] This is a completed task.", "[ ] This is an incomplete task."],
+        mustKeep: [
+            "[x] This is a completed task.",
+            "[ ] This is an incomplete task.",
+        ],
         note: "Zotero's schema drops `<input type=checkbox>`, so the marker is carried as literal text. Bullet canonicalizes `-` → `*`.",
     },
     {
@@ -738,7 +747,13 @@ group("Tasks", [
 - [>] deferred`,
         expect: "broken",
         gap: "wont-fix",
-        mustKeep: ["[/] in progress", "[?] question", "[!] important", "[-] cancelled", "[>] deferred"],
+        mustKeep: [
+            "[/] in progress",
+            "[?] question",
+            "[!] important",
+            "[-] cancelled",
+            "[>] deferred",
+        ],
         mustNotHave: ["\\[/]", "\\[?]", "\\[!]", "\\[-]", "\\[>]"],
         note:
             "Community-plugin statuses, escaped to `\\[/]`, which the Tasks " +
@@ -781,7 +796,10 @@ group("Tasks", [
         md: `- [ ] Read [[Three laws of motion]]
 - [x] Read [[Optics|Newton's Optics]]`,
         expect: "canonical",
-        mustKeep: ["[ ] Read [[Three laws of motion]]", "[x] Read [[Optics|Newton's Optics]]"],
+        mustKeep: [
+            "[ ] Read [[Three laws of motion]]",
+            "[x] Read [[Optics|Newton's Optics]]",
+        ],
         note: "Two features claim the same list item — task-list rewrites the leading text node, obsidian-syntax splits it.",
     },
     {
@@ -870,7 +888,11 @@ params https://example.com/?a=1&b=2 here
 
 bare www.example.com site`,
         expect: "verbatim",
-        mustKeep: ["plain https://example.com text", "https://example.com/?a=1&b=2", "www.example.com"],
+        mustKeep: [
+            "plain https://example.com text",
+            "https://example.com/?a=1&b=2",
+            "www.example.com",
+        ],
         mustNotHave: ["<https://example.com>"],
     },
     {
@@ -1131,7 +1153,13 @@ Subtitle
         syntax: "``` [[a]] [^1]",
         md: "```markdown\n[[wikilink]]\n[^1]: footnote\n- [x] task\n![[embed]]\n> [!note]\n```",
         expect: "canonical",
-        mustKeep: ["[[wikilink]]", "[^1]: footnote", "- [x] task", "![[embed]]", "> [!note]"],
+        mustKeep: [
+            "[[wikilink]]",
+            "[^1]: footnote",
+            "- [x] task",
+            "![[embed]]",
+            "> [!note]",
+        ],
         note: "The headline regression case. Whole-string regexes used to rewrite every one of these inside the fence and the damage was written back to Zotero. All five must survive byte-for-byte; only the `markdown` info string is lost (see code-fence).",
     },
     {
@@ -1455,7 +1483,15 @@ x = [[1, 2], [3, 4]]
 
 [^1]: A note about the source.`,
         expect: "canonical",
-        mustKeep: ["#reading", "[[Source]]", "[x] Read chapter 1", "[!note] Key idea", "$E = mc^2$", "[^1]", "x = [[1, 2], [3, 4]]"],
+        mustKeep: [
+            "#reading",
+            "[[Source]]",
+            "[x] Read chapter 1",
+            "[!note] Key idea",
+            "$E = mc^2$",
+            "[^1]",
+            "x = [[1, 2], [3, 4]]",
+        ],
         mustNotHave: ["\\[!"],
         note: "End-to-end case: tag, wikilink, tasks, callout, math, footnote and a `[[1, 2]]` array inside a fence in one document. `mustNotHave` is load-bearing here — `\\[!note] Key idea` still *contains* `[!note] Key idea`, so the mustKeep alone would not notice a re-introduced escape.",
     },
@@ -1571,7 +1607,7 @@ group("Zotero-authored notes", [
         html: `<p>Formula <span class="math">$e^{i\\pi}+1=0$</span> inline.</p>`,
         expect: "verbatim",
         mustKeep: ['class="math"', "e^{i\\pi}+1=0"],
-        note: "Ordering guard: `math` is registered before `zotero-payloads` and `span-unwrap`, either of which would otherwise swallow a `<span class=\"math\">`.",
+        note: 'Ordering guard: `math` is registered before `zotero-payloads` and `span-unwrap`, either of which would otherwise swallow a `<span class="math">`.',
     },
     {
         id: "zh-math-display",

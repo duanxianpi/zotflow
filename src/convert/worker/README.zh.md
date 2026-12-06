@@ -15,11 +15,11 @@ Obsidian 的 markdown 是 CommonMark 加 GFM 再加若干 Obsidian 专有形式�
 每种语法归入三种策略之一。这个词出现在每个 feature 文件的头部注释里，值得严格
 区分：
 
-| 策略 | 含义 | 例子 |
-| --- | --- | --- |
-| **map（映射）** | 两边都有这个构造，做转换即可 | `<strong>` ↔ `**bold**` |
+| 策略                 | 含义                                                         | 例子                                |
+| -------------------- | ------------------------------------------------------------ | ----------------------------------- |
+| **map（映射）**      | 两边都有这个构造，做转换即可                                 | `<strong>` ↔ `**bold**`             |
 | **preserve（保留）** | 一方没有这个构造，但另一方的写法能作为惰性内容存活。完整往返 | `[[Note]]` 对 Zotero 而言就是纯文本 |
-| **degrade（降级）** | 既不能表示也不能保留。信息丢失，且是刻意的、一次性的 | 围栏的 `` ```python `` info string |
+| **degrade（降级）**  | 既不能表示也不能保留。信息丢失，且是刻意的、一次性的         | 围栏的 ` ```python ` info string    |
 
 降级必须**被记录**，绝不能是静默的——见 `model/nodes.ts` 里的 `OpaqueReason` 和
 下面的「已知 gap」一节。
@@ -110,16 +110,16 @@ md → html :  mdast ──→ HAST ──→ html 字符串
              transformMdastOut  transformHast  postSerializeHtml
 ```
 
-| Hook | 作用于 | 用途 |
-| --- | --- | --- |
-| `cleanHast` | 解析后的笔记 HAST | 在任何东西读它之前规范化 Zotero 的 HTML |
-| `hastHandlers` | 按 HTML 标签 | 一个 Zotero 元素在 mdast 里变成什么 |
-| `transformMdastIn` | mdast（入站） | 需要看整棵树而不只是单个标签的处理 |
-| `stringifyHandlers` | 按 mdast 节点类型 | 一个节点如何写成 markdown |
-| `postSerializeMd` | markdown 字符串 | 仅限最后手段 |
-| `transformMdastOut` | mdast（出站） | 生成 HTML 前在 markdown 侧的改写 |
-| `transformHast` | HAST（出站） | 把 HTML 塑造成 Zotero 期望的形状 |
-| `postSerializeHtml` | html 字符串 | 仅限最后手段 |
+| Hook                | 作用于            | 用途                                    |
+| ------------------- | ----------------- | --------------------------------------- |
+| `cleanHast`         | 解析后的笔记 HAST | 在任何东西读它之前规范化 Zotero 的 HTML |
+| `hastHandlers`      | 按 HTML 标签      | 一个 Zotero 元素在 mdast 里变成什么     |
+| `transformMdastIn`  | mdast（入站）     | 需要看整棵树而不只是单个标签的处理      |
+| `stringifyHandlers` | 按 mdast 节点类型 | 一个节点如何写成 markdown               |
+| `postSerializeMd`   | markdown 字符串   | 仅限最后手段                            |
+| `transformMdastOut` | mdast（出站）     | 生成 HTML 前在 markdown 侧的改写        |
+| `transformHast`     | HAST（出站）      | 把 HTML 塑造成 Zotero 期望的形状        |
+| `postSerializeHtml` | html 字符串       | 仅限最后手段                            |
 
 `FeatureContext` 是 feature 可以据以变化的全部内容：`annotationImageFolder`、
 `strictLineBreaks`、`linkCitationSpans`。
@@ -142,15 +142,15 @@ handler 返回 `PASS`。
 registry 在 `features/index.ts`。顺序是契约的一部分，真正重要的约束都记录在那里。
 摘要：
 
-| 约束 | 原因 |
-| --- | --- |
-| `note-structure` 必须第一 | 下游一切都假定树已被清理 |
-| `citation-links` 在 payload 类 feature 之前 | 它注入的 anchor 必须在这些 span 被逐字捕获之前进到 span 里 |
-| `math` 在 `zotero-payloads` / `span-unwrap` 之前 | 否则 `<span class="math">` 会被通用 span 处理吞掉 |
-| `math` 在 `code-block` 之前（出站） | 代码扁平化会抹掉 `<code class="… math-display">` |
-| `zotero-payloads` 在 `marks` 之前 | 同时带 annotation payload 和 strike 样式的 span 必须保住 payload |
-| `span-unwrap` 是 span 认领者中的最后一个 | 它是无条件兜底 |
-| `callout` 在 `obsidian-syntax` 之前 | 两者都改写段落的首个 text 节点 |
+| 约束                                             | 原因                                                             |
+| ------------------------------------------------ | ---------------------------------------------------------------- |
+| `note-structure` 必须第一                        | 下游一切都假定树已被清理                                         |
+| `citation-links` 在 payload 类 feature 之前      | 它注入的 anchor 必须在这些 span 被逐字捕获之前进到 span 里       |
+| `math` 在 `zotero-payloads` / `span-unwrap` 之前 | 否则 `<span class="math">` 会被通用 span 处理吞掉                |
+| `math` 在 `code-block` 之前（出站）              | 代码扁平化会抹掉 `<code class="… math-display">`                 |
+| `zotero-payloads` 在 `marks` 之前                | 同时带 annotation payload 和 strike 样式的 span 必须保住 payload |
+| `span-unwrap` 是 span 认领者中的最后一个         | 它是无条件兜底                                                   |
+| `callout` 在 `obsidian-syntax` 之前              | 两者都改写段落的首个 text 节点                                   |
 
 当前顺序：
 
@@ -167,15 +167,15 @@ callout → obsidian-syntax → code-block → line-breaks → link
 见 `model/nodes.ts`。Markdown 对 Zotero 笔记里的若干东西没有语法，而 Obsidian
 有些语法 CommonMark 不认识。两者过去都是靠裸 `{ type: "html" }` 节点偷渡的——
 这让一个节点类型同时承担三份不相干的工作：Zotero payload 透传、Obsidian 语法的
-转义旁路，以及一个 `value` 其实是 *markdown* 的载体。下游完全无法区分，于是一次
+转义旁路，以及一个 `value` 其实是 _markdown_ 的载体。下游完全无法区分，于是一次
 有损降级和一次刻意保留长得一模一样。
 
-| 节点 | 承载 | 归属 |
-| --- | --- | --- |
-| `zoteroOpaqueHtml` | 一段逐字保留的 Zotero HTML，附带 `OpaqueReason` | `zotero-payloads.ts`、`table.ts` |
-| `zoteroAnnotationImage` | 原始 `<img>` 标签、抽出的 PNG 路径、宽度 | `annotation-image.ts` |
-| `obsidianRaw` | 必须不带转义抵达 vault 的 Obsidian 行内语法 | `obsidian-syntax.ts`、`callout.ts` |
-| `u` / `sub` / `sup`（`InlineHtmlMark`） | phrasing **容器**，使嵌套 mark 得以存活 | `marks.ts` |
+| 节点                                    | 承载                                            | 归属                               |
+| --------------------------------------- | ----------------------------------------------- | ---------------------------------- |
+| `zoteroOpaqueHtml`                      | 一段逐字保留的 Zotero HTML，附带 `OpaqueReason` | `zotero-payloads.ts`、`table.ts`   |
+| `zoteroAnnotationImage`                 | 原始 `<img>` 标签、抽出的 PNG 路径、宽度        | `annotation-image.ts`              |
+| `obsidianRaw`                           | 必须不带转义抵达 vault 的 Obsidian 行内语法     | `obsidian-syntax.ts`、`callout.ts` |
+| `u` / `sub` / `sup`（`InlineHtmlMark`） | phrasing **容器**，使嵌套 mark 得以存活         | `marks.ts`                         |
 
 `OpaqueReason` 取值为 `citation`、`annotation`、`styled-table`、`colored-text`、
 `unknown-zotero-node` 之一。它的存在是为了让降级**可归因**。
@@ -267,12 +267,12 @@ wikilink 目标，所以 `[[A\&B]]` 找不到笔记 `A&B`。那个列表没有�
 handler 同样逐字输出 phrasing 内容、因而共享这个问题——payload span、标注图片和
 行内数学**都能落进表格单元格**：
 
-| Handler | Payload |
-| --- | --- |
-| `obsidianRaw` | Obsidian 语法 |
-| `zoteroOpaqueHtml` | 序列化后的 Zotero 元素 |
+| Handler                 | Payload                                    |
+| ----------------------- | ------------------------------------------ |
+| `obsidianRaw`           | Obsidian 语法                              |
+| `zoteroOpaqueHtml`      | 序列化后的 Zotero 元素                     |
 | `zoteroAnnotationImage` | `<img>` 标签，外加一个字面 `\|` 宽度分隔符 |
-| `inlineMath` | LaTeX —— **例外，见下** |
+| `inlineMath`            | LaTeX —— **例外，见下**                    |
 
 前三个用 `safeInContainer`。对它们而言 markdown 的转义是**可逆的**：GFM 表格解析器
 会在读取行内 HTML **之前**把 `\|` 还原成 `|`，所以 payload 完好抵达。
@@ -310,22 +310,22 @@ payload 被拼接进来的地方都会出错**，而且在某个东西累积起�
 
 ## 9. Feature 目录
 
-| 文件 | 语法 | 策略 | Hook |
-| --- | --- | --- | --- |
-| `note-structure.ts` | 文档形状：`<br>` 周围的杂散空白、根部游离的行内元素、空段落、双重编码的数字字符引用 | — | `cleanHast`、`transformHast` |
-| `citation-links.ts` | payload span 外的可点击 `obsidian://zotflow` anchor | 仅显示 | `cleanHast`、`postSerializeHtml` |
-| `math.ts` | `<span class="math">` ↔ `$x$`，`<pre class="math">` ↔ `$$x$$` | map | `hastHandlers`、`stringifyHandlers`、`transformHast` |
-| `zotero-payloads.ts` | citation / annotation / 颜色 span | preserve | `hastHandlers`、`stringifyHandlers` |
-| `marks.ts` | `<u>`、`<sub>`、`<sup>`、strike | map | `hastHandlers`、`stringifyHandlers`、`transformHast` |
-| `annotation-image.ts` | 抽出的标注 PNG | preserve（以 alt 文本为载体） | `hastHandlers`、`stringifyHandlers`、`transformMdastOut` |
-| `table.ts` | GFM 表格；带样式的表格；无表头表格 | map / preserve | `hastHandlers`、`stringifyHandlers` |
-| `list.ts` | `<li>` 修复，`<li>`/`<td>` 的 span 塑形 | map | `hastHandlers`、`transformHast` |
-| `task-list.ts` | `- [x]` / `- [ ]` | preserve | `transformMdastIn`、`transformMdastOut` |
-| `callout.ts` | `> [!note]`、折叠标记、嵌套 | preserve | `transformMdastIn` |
-| `obsidian-syntax.ts` | `[[…]]`、`![[…]]`、`[^1]`、`^[…]`、`#tag` | preserve | `transformMdastIn`、`stringifyHandlers` |
-| `code-block.ts` | 围栏与行内代码 | map（info string 降级） | `stringifyHandlers`、`transformHast` |
-| `line-breaks.ts` | `<br>` ↔ 换行，取决于 `strictLineBreaks` | map | `hastHandlers`、`transformMdastOut` |
-| `link.ts` | 字面 autolink、destination 中的 `&`、`rel` | map | `stringifyHandlers`、`postSerializeMd`、`transformHast` |
+| 文件                  | 语法                                                                                | 策略                          | Hook                                                     |
+| --------------------- | ----------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------- |
+| `note-structure.ts`   | 文档形状：`<br>` 周围的杂散空白、根部游离的行内元素、空段落、双重编码的数字字符引用 | —                             | `cleanHast`、`transformHast`                             |
+| `citation-links.ts`   | payload span 外的可点击 `obsidian://zotflow` anchor                                 | 仅显示                        | `cleanHast`、`postSerializeHtml`                         |
+| `math.ts`             | `<span class="math">` ↔ `$x$`，`<pre class="math">` ↔ `$$x$$`                       | map                           | `hastHandlers`、`stringifyHandlers`、`transformHast`     |
+| `zotero-payloads.ts`  | citation / annotation / 颜色 span                                                   | preserve                      | `hastHandlers`、`stringifyHandlers`                      |
+| `marks.ts`            | `<u>`、`<sub>`、`<sup>`、strike                                                     | map                           | `hastHandlers`、`stringifyHandlers`、`transformHast`     |
+| `annotation-image.ts` | 抽出的标注 PNG                                                                      | preserve（以 alt 文本为载体） | `hastHandlers`、`stringifyHandlers`、`transformMdastOut` |
+| `table.ts`            | GFM 表格；带样式的表格；无表头表格                                                  | map / preserve                | `hastHandlers`、`stringifyHandlers`                      |
+| `list.ts`             | `<li>` 修复，`<li>`/`<td>` 的 span 塑形                                             | map                           | `hastHandlers`、`transformHast`                          |
+| `task-list.ts`        | `- [x]` / `- [ ]`                                                                   | preserve                      | `transformMdastIn`、`transformMdastOut`                  |
+| `callout.ts`          | `> [!note]`、折叠标记、嵌套                                                         | preserve                      | `transformMdastIn`                                       |
+| `obsidian-syntax.ts`  | `[[…]]`、`![[…]]`、`[^1]`、`^[…]`、`#tag`                                           | preserve                      | `transformMdastIn`、`stringifyHandlers`                  |
+| `code-block.ts`       | 围栏与行内代码                                                                      | map（info string 降级）       | `stringifyHandlers`、`transformHast`                     |
+| `line-breaks.ts`      | `<br>` ↔ 换行，取决于 `strictLineBreaks`                                            | map                           | `hastHandlers`、`transformMdastOut`                      |
+| `link.ts`             | 字面 autolink、destination 中的 `&`、`rel`                                          | map                           | `stringifyHandlers`、`postSerializeMd`、`transformHast`  |
 
 `element.ts` 不是 feature——它提供针对 hast 松散类型 `properties` 的带类型读取器
 （`classNames`、`hasClass`、`styleStr`）。
@@ -378,11 +378,11 @@ unified 的 `Processor` 对其输入输出树是泛型的，而共享复用的�
 
 ## 11. 测试
 
-| 命令 | 它在问什么 |
-| --- | --- |
-| `npm run test:convert` | `test-html-roundtrip.mjs`（66 项）与 `test-md-roundtrip.mjs`（116 项）——「feature X 的行为符合设计吗？」 |
-| `npm run test:obsidian-syntax` | 183 个用例 × 2 种换行模式 × 双向——「没人想到过的语法会怎么样？」 |
-| `npm run lint:convert` | 本模块 eslint 零问题 |
+| 命令                           | 它在问什么                                                                                               |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `npm run test:convert`         | `test-html-roundtrip.mjs`（66 项）与 `test-md-roundtrip.mjs`（116 项）——「feature X 的行为符合设计吗？」 |
+| `npm run test:obsidian-syntax` | 183 个用例 × 2 种换行模式 × 双向——「没人想到过的语法会怎么样？」                                         |
+| `npm run lint:convert`         | 本模块 eslint 零问题                                                                                     |
 
 三者都包含在 `npm test` 中。
 
@@ -406,12 +406,12 @@ html  Zotero 创作     html → md → html → md → html
 
 判定，从坏到好：
 
-| 判定 | 含义 |
-| --- | --- |
-| `DRIFT` | 往返不是不动点——内容每次同步都继续变异。**永远算失败**，无论记录的预期是什么 |
-| `BROKEN` | 稳定，但缺失了必需的 token，或出现了 `\` 转义 |
-| `CANONICAL` | 稳定且语义完好，但非逐字节相同（`-` 项目符号变成 `*`、实体被解析） |
-| `VERBATIM` | 去掉行尾空白后逐字节相同 |
+| 判定        | 含义                                                                         |
+| ----------- | ---------------------------------------------------------------------------- |
+| `DRIFT`     | 往返不是不动点——内容每次同步都继续变异。**永远算失败**，无论记录的预期是什么 |
+| `BROKEN`    | 稳定，但缺失了必需的 token，或出现了 `\` 转义                                |
+| `CANONICAL` | 稳定且语义完好，但非逐字节相同（`-` 项目符号变成 `*`、实体被解析）           |
+| `VERBATIM`  | 去掉行尾空白后逐字节相同                                                     |
 
 每个用例都记录一个 reviewed 过的 `expect`，因此该文件同时是回归闸门：比预期差是
 失败，比预期好会提示更新，而符合 `expect: "broken"` 的用例是**已记录的 gap**。
@@ -440,11 +440,11 @@ md harness 断言的是 `g(f(g(f(x)))) == g(f(x))`，而不是 `f(g(f(x))) == f(
 
 **受限于 Zotero 的 schema——这里无事可做。**
 
-| Gap | 细节 |
-| --- | --- |
+| Gap              | 细节                                                                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 围栏 info string | Zotero schema 里的 `codeBlock` 只有 `dir` 和 `indent` 两个 attr；`parseDOM` 不读别的，`toDOM` 发出 `<pre style dir data-indent>`。已对照 `note-editor/src/core/schema/nodes.js` 确认 |
-| ` ```mermaid ` | 同一成因，但后果可见：丢了标签后 Obsidian 会把源码渲染成普通代码块，而不是图表 |
-| YAML frontmatter | 没有组合 `remark-frontmatter`；Zotero 笔记无处存放它，而 vault 笔记自身的 properties 在转换器之外处理 |
+| ` ```mermaid `   | 同一成因，但后果可见：丢了标签后 Obsidian 会把源码渲染成普通代码块，而不是图表                                                                                                       |
+| YAML frontmatter | 没有组合 `remark-frontmatter`；Zotero 笔记无处存放它，而 vault 笔记自身的 properties 在转换器之外处理                                                                                |
 
 `<pre class="math">` 能存活，**仅仅**是因为 `math_display` 在 Zotero schema 里是
 一个**独立节点**，其 `parseDOM: [{tag: 'pre.math'}]`——ProseMirror 会选更具体的
@@ -455,17 +455,17 @@ Zotero 自己的 markdown 解析器（`fence: { block: 'codeBlock' }`）同样�
 **主动决定不做。** 这些是能保住的，但经过权衡后决定不做。它们和 bug 分开列，
 免得一个已经拍板的决定被读成待办工作；完整理由写在对应的矩阵用例里。
 
-| Gap | 为什么不做 |
-| --- | --- |
+| Gap                                | 为什么不做                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `- [/]`、`- [?]` —— Tasks 插件状态 | 是插件语法而非 Obsidian 自身语法；不销毁内容（`\[/]` 渲染成 `[/]`）；而且不同于 `#tag`，这个豁免**无法从 CommonMark 推导**——`[` 到处都要转义，因为 `[foo]` 会不会变成链接取决于文档别处有没有定义，而序列化器看不到那里。结构上正确的修法（像 GFM 处理 `[x]` 那样把标记从文本里提升出去）需要注册 `listItem` handler，那会顶掉未导出的 `listItemWithTaskListItem` |
-| 未被引用的 `[label]: url` | 直接删除，确实是真丢失——但**被引用**的定义是无损的（变成同目标的行内链接），而标签打错时链接文字仍在，被孤立的那个引用**在 Obsidian 里本来也不是链接**。于是只剩「故意囤着留以后用」这一种。真正支持引用语法只会更糟：未解析的 `[text][ref]` 到 Zotero 会变成纯文本，而不是能点的 `<a href>` |
+| 未被引用的 `[label]: url`          | 直接删除，确实是真丢失——但**被引用**的定义是无损的（变成同目标的行内链接），而标签打错时链接文字仍在，被孤立的那个引用**在 Obsidian 里本来也不是链接**。于是只剩「故意囤着留以后用」这一种。真正支持引用语法只会更糟：未解析的 `[text][ref]` 到 Zotero 会变成纯文本，而不是能点的 `<a href>`                                                                      |
 
 **受限于流水线。**
 
-| Gap | 细节 |
-| --- | --- |
-| `[[x*y*z]]` | `md2html` 把 `*y*` 解析成 emphasis，于是 wikilink 以三个兄弟节点的形式回来——text、`emphasis`、text——而逐 text 节点工作的扫描永远拼不回它。只有真正的 `[[…]]` micromark construct（在 tokenize 阶段优先于 emphasis）才能解决这一类。相比之下下划线是安全的（`[[a_b_c]]`），因为 CommonMark 不允许词内 `_` 强调 |
-| 单元格里的 `$a\|b$` | 行内数学里的裸 `\|` 落在单元格里会撕裂整行并丢掉后一格。**只能从 Zotero 侧到达**——markdown 表达不出来，因为那个竖线会先结束单元格。三种候选修法各自换来另一种损坏；见 §8 和 `features/math.ts` |
+| Gap                 | 细节                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[[x*y*z]]`         | `md2html` 把 `*y*` 解析成 emphasis，于是 wikilink 以三个兄弟节点的形式回来——text、`emphasis`、text——而逐 text 节点工作的扫描永远拼不回它。只有真正的 `[[…]]` micromark construct（在 tokenize 阶段优先于 emphasis）才能解决这一类。相比之下下划线是安全的（`[[a_b_c]]`），因为 CommonMark 不允许词内 `_` 强调 |
+| 单元格里的 `$a\|b$` | 行内数学里的裸 `\|` 落在单元格里会撕裂整行并丢掉后一格。**只能从 Zotero 侧到达**——markdown 表达不出来，因为那个竖线会先结束单元格。三种候选修法各自换来另一种损坏；见 §8 和 `features/math.ts`                                                                                                                |
 
 **已经发布的行为变更**，列在此处以免把一次性同步 diff 误认成 bug：
 

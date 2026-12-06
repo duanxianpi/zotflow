@@ -37,9 +37,7 @@ function toZoteroMath(node: Element, kind: "inline" | "display"): void {
     const delim = kind === "display" ? "$$" : "$";
     node.tagName = kind === "display" ? "pre" : "span";
     node.properties = { className: ["math"] };
-    node.children = [
-        { type: "text", value: delim + toText(node) + delim },
-    ];
+    node.children = [{ type: "text", value: delim + toText(node) + delim }];
 }
 
 export const mathFeature: SyntaxFeature = {

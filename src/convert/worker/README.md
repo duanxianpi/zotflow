@@ -18,13 +18,13 @@ syntax, what to do when one side has no way to say what the other just said.
 Every syntax gets one of three strategies. The word appears in each feature
 file's header comment, and it is worth being strict about which one applies:
 
-| Strategy | Meaning | Example |
-| --- | --- | --- |
-| **map** | Both sides have the construct; convert between them. | `<strong>` ↔ `**bold**` |
-| **preserve** | One side has no construct, but the other's spelling survives as inert content. Round-trips exactly. | `[[Note]]` is plain text to Zotero |
-| **degrade** | Neither representable nor preservable. Information is lost, deliberately and once. | a fence's `` ```python `` info string |
+| Strategy     | Meaning                                                                                             | Example                             |
+| ------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| **map**      | Both sides have the construct; convert between them.                                                | `<strong>` ↔ `**bold**`             |
+| **preserve** | One side has no construct, but the other's spelling survives as inert content. Round-trips exactly. | `[[Note]]` is plain text to Zotero  |
+| **degrade**  | Neither representable nor preservable. Information is lost, deliberately and once.                  | a fence's ` ```python ` info string |
 
-A degradation must be *recorded*, never silent — see `OpaqueReason` in
+A degradation must be _recorded_, never silent — see `OpaqueReason` in
 `model/nodes.ts` and the "Known gaps" section below. The distinction between
 "preserve" and "degrade" is the single most useful question to ask when adding
 a feature, because preserve is almost always available and almost always
@@ -118,16 +118,16 @@ md → html :  mdast ──→ HAST ──→ html string
              transformMdastOut  transformHast  postSerializeHtml
 ```
 
-| Hook | Runs on | Use it for |
-| --- | --- | --- |
-| `cleanHast` | parsed note HAST | normalising Zotero's HTML before anything reads it |
-| `hastHandlers` | per HTML tag | what a Zotero element becomes in mdast |
-| `transformMdastIn` | mdast (inbound) | anything that needs the tree, not the tag |
-| `stringifyHandlers` | per mdast node type | how a node is written as markdown |
-| `postSerializeMd` | markdown string | last resort only |
-| `transformMdastOut` | mdast (outbound) | markdown-side rewrites before HTML generation |
-| `transformHast` | HAST (outbound) | shaping the HTML into Zotero's expected form |
-| `postSerializeHtml` | html string | last resort only |
+| Hook                | Runs on             | Use it for                                         |
+| ------------------- | ------------------- | -------------------------------------------------- |
+| `cleanHast`         | parsed note HAST    | normalising Zotero's HTML before anything reads it |
+| `hastHandlers`      | per HTML tag        | what a Zotero element becomes in mdast             |
+| `transformMdastIn`  | mdast (inbound)     | anything that needs the tree, not the tag          |
+| `stringifyHandlers` | per mdast node type | how a node is written as markdown                  |
+| `postSerializeMd`   | markdown string     | last resort only                                   |
+| `transformMdastOut` | mdast (outbound)    | markdown-side rewrites before HTML generation      |
+| `transformHast`     | HAST (outbound)     | shaping the HTML into Zotero's expected form       |
+| `postSerializeHtml` | html string         | last resort only                                   |
 
 `FeatureContext` is everything a feature may vary on: `annotationImageFolder`,
 `strictLineBreaks`, `linkCitationSpans`.
@@ -151,15 +151,15 @@ content. If every feature declines, rehype-remark's own default handler runs.
 `features/index.ts` holds the registry. Order is part of the contract, and the
 constraints that actually matter are documented there. Summarised:
 
-| Constraint | Why |
-| --- | --- |
-| `note-structure` first | everything downstream assumes a cleaned tree |
-| `citation-links` before the payload features | the anchors it injects must be inside the spans before those are captured verbatim |
-| `math` before `zotero-payloads` / `span-unwrap` | `<span class="math">` would otherwise be swallowed by generic span handling |
-| `math` before `code-block` (outbound) | the code flattener would erase `<code class="… math-display">` |
-| `zotero-payloads` before `marks` | a span with both an annotation payload and a strike style must keep the payload |
-| `span-unwrap` last of the span claimants | it is the unconditional fallback |
-| `callout` before `obsidian-syntax` | both rewrite a paragraph's leading text node |
+| Constraint                                      | Why                                                                                |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `note-structure` first                          | everything downstream assumes a cleaned tree                                       |
+| `citation-links` before the payload features    | the anchors it injects must be inside the spans before those are captured verbatim |
+| `math` before `zotero-payloads` / `span-unwrap` | `<span class="math">` would otherwise be swallowed by generic span handling        |
+| `math` before `code-block` (outbound)           | the code flattener would erase `<code class="… math-display">`                     |
+| `zotero-payloads` before `marks`                | a span with both an annotation payload and a strike style must keep the payload    |
+| `span-unwrap` last of the span claimants        | it is the unconditional fallback                                                   |
+| `callout` before `obsidian-syntax`              | both rewrite a paragraph's leading text node                                       |
 
 Current order:
 
@@ -177,16 +177,16 @@ callout → obsidian-syntax → code-block → line-breaks → link
 contains, and Obsidian has syntax CommonMark does not know about. Both used to
 be smuggled through as bare `{ type: "html" }` nodes, which overloaded one node
 type with three unrelated jobs — Zotero payload passthrough, escape bypass for
-Obsidian syntax, and a carrier whose `value` was actually *markdown*. Nothing
+Obsidian syntax, and a carrier whose `value` was actually _markdown_. Nothing
 downstream could tell them apart, so a lossy degradation looked identical to a
 deliberate one.
 
-| Node | Carries | Owner |
-| --- | --- | --- |
-| `zoteroOpaqueHtml` | a verbatim run of Zotero HTML, plus an `OpaqueReason` | `zotero-payloads.ts`, `table.ts` |
-| `zoteroAnnotationImage` | the original `<img>` tag, the extracted PNG path, the width | `annotation-image.ts` |
-| `obsidianRaw` | Obsidian-only inline syntax that must reach the vault unescaped | `obsidian-syntax.ts`, `callout.ts` |
-| `u` / `sub` / `sup` (`InlineHtmlMark`) | a phrasing **container**, so nested marks survive | `marks.ts` |
+| Node                                   | Carries                                                         | Owner                              |
+| -------------------------------------- | --------------------------------------------------------------- | ---------------------------------- |
+| `zoteroOpaqueHtml`                     | a verbatim run of Zotero HTML, plus an `OpaqueReason`           | `zotero-payloads.ts`, `table.ts`   |
+| `zoteroAnnotationImage`                | the original `<img>` tag, the extracted PNG path, the width     | `annotation-image.ts`              |
+| `obsidianRaw`                          | Obsidian-only inline syntax that must reach the vault unescaped | `obsidian-syntax.ts`, `callout.ts` |
+| `u` / `sub` / `sup` (`InlineHtmlMark`) | a phrasing **container**, so nested marks survive               | `marks.ts`                         |
 
 `OpaqueReason` is one of `citation`, `annotation`, `styled-table`,
 `colored-text`, `unknown-zotero-node`. It exists so a degradation stays
@@ -253,7 +253,7 @@ payload verbatim.
 applies in, and `safe()` keeps only those in scope for the current
 `state.stack`.
 
-`obsidianRaw` exists because Obsidian syntax *must* be re-readable — `[[Note]]`
+`obsidianRaw` exists because Obsidian syntax _must_ be re-readable — `[[Note]]`
 has to come back as a wikilink, not `\[\[Note]]`. The obvious implementation is
 to return `node.value` untouched. That is wrong, and expensively so: it opts
 out of every rule, including ones that have nothing to do with brackets.
@@ -291,12 +291,12 @@ three other handlers emit verbatim phrasing content and therefore share the
 problem — a payload span, an annotation image and inline math can all land in a
 table cell:
 
-| Handler | Payload |
-| --- | --- |
-| `obsidianRaw` | Obsidian syntax |
-| `zoteroOpaqueHtml` | a serialised Zotero element |
+| Handler                 | Payload                                            |
+| ----------------------- | -------------------------------------------------- |
+| `obsidianRaw`           | Obsidian syntax                                    |
+| `zoteroOpaqueHtml`      | a serialised Zotero element                        |
 | `zoteroAnnotationImage` | an `<img>` tag plus a literal `\|` width separator |
-| `inlineMath` | LaTeX — **the exception, see below** |
+| `inlineMath`            | LaTeX — **the exception, see below**               |
 
 The first three use `safeInContainer`. Markdown's escaping is reversible for
 them: the GFM table parser turns `\|` back into `|` before the inline HTML is
@@ -326,7 +326,7 @@ each text run in a `<span>`. remark does not keep inline HTML as one node —
 close tag — so the text in the middle is indistinguishable from a bare run by
 type alone.
 
-Wrapping it put a `<span>` *inside* the preserved element. The next inbound
+Wrapping it put a `<span>` _inside_ the preserved element. The next inbound
 pass captured that element verbatim, baking the addition into the payload, and
 the pass after that added another: a citation in a Zotero-authored list grew
 one nesting level per sync, without bound. `rawNesting` now tracks how many
@@ -341,29 +341,29 @@ spliced in**, and the failure is silent until something accumulates.
 
 ## 9. Feature catalogue
 
-| File | Syntax | Strategy | Hooks |
-| --- | --- | --- | --- |
-| `note-structure.ts` | document shape: stray `<br>` whitespace, orphaned inline elements at root, empty paragraphs, double-encoded numeric char refs | — | `cleanHast`, `transformHast` |
-| `citation-links.ts` | clickable `obsidian://zotflow` anchors around payload spans | display-only | `cleanHast`, `postSerializeHtml` |
-| `math.ts` | `<span class="math">` ↔ `$x$`, `<pre class="math">` ↔ `$$x$$` | map | `hastHandlers`, `stringifyHandlers`, `transformHast` |
-| `zotero-payloads.ts` | citation / annotation / colour spans | preserve | `hastHandlers`, `stringifyHandlers` |
-| `marks.ts` | `<u>`, `<sub>`, `<sup>`, strike | map | `hastHandlers`, `stringifyHandlers`, `transformHast` |
-| `annotation-image.ts` | extracted annotation PNGs | preserve (alt-text carrier) | `hastHandlers`, `stringifyHandlers`, `transformMdastOut` |
-| `table.ts` | GFM tables; styled tables; headerless tables | map / preserve | `hastHandlers`, `stringifyHandlers` |
-| `list.ts` | `<li>` repair, `<li>`/`<td>` span shaping | map | `hastHandlers`, `transformHast` |
-| `task-list.ts` | `- [x]` / `- [ ]` | preserve | `transformMdastIn`, `transformMdastOut` |
-| `callout.ts` | `> [!note]`, fold markers, nesting | preserve | `transformMdastIn` |
-| `obsidian-syntax.ts` | `[[…]]`, `![[…]]`, `[^1]`, `^[…]`, `#tag` | preserve | `transformMdastIn`, `stringifyHandlers` |
-| `code-block.ts` | fences and inline code | map (info string degraded) | `stringifyHandlers`, `transformHast` |
-| `line-breaks.ts` | `<br>` ↔ newline, per `strictLineBreaks` | map | `hastHandlers`, `transformMdastOut` |
-| `link.ts` | literal autolinks, `&` in destinations, `rel` | map | `stringifyHandlers`, `postSerializeMd`, `transformHast` |
+| File                  | Syntax                                                                                                                        | Strategy                    | Hooks                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------- |
+| `note-structure.ts`   | document shape: stray `<br>` whitespace, orphaned inline elements at root, empty paragraphs, double-encoded numeric char refs | —                           | `cleanHast`, `transformHast`                             |
+| `citation-links.ts`   | clickable `obsidian://zotflow` anchors around payload spans                                                                   | display-only                | `cleanHast`, `postSerializeHtml`                         |
+| `math.ts`             | `<span class="math">` ↔ `$x$`, `<pre class="math">` ↔ `$$x$$`                                                                 | map                         | `hastHandlers`, `stringifyHandlers`, `transformHast`     |
+| `zotero-payloads.ts`  | citation / annotation / colour spans                                                                                          | preserve                    | `hastHandlers`, `stringifyHandlers`                      |
+| `marks.ts`            | `<u>`, `<sub>`, `<sup>`, strike                                                                                               | map                         | `hastHandlers`, `stringifyHandlers`, `transformHast`     |
+| `annotation-image.ts` | extracted annotation PNGs                                                                                                     | preserve (alt-text carrier) | `hastHandlers`, `stringifyHandlers`, `transformMdastOut` |
+| `table.ts`            | GFM tables; styled tables; headerless tables                                                                                  | map / preserve              | `hastHandlers`, `stringifyHandlers`                      |
+| `list.ts`             | `<li>` repair, `<li>`/`<td>` span shaping                                                                                     | map                         | `hastHandlers`, `transformHast`                          |
+| `task-list.ts`        | `- [x]` / `- [ ]`                                                                                                             | preserve                    | `transformMdastIn`, `transformMdastOut`                  |
+| `callout.ts`          | `> [!note]`, fold markers, nesting                                                                                            | preserve                    | `transformMdastIn`                                       |
+| `obsidian-syntax.ts`  | `[[…]]`, `![[…]]`, `[^1]`, `^[…]`, `#tag`                                                                                     | preserve                    | `transformMdastIn`, `stringifyHandlers`                  |
+| `code-block.ts`       | fences and inline code                                                                                                        | map (info string degraded)  | `stringifyHandlers`, `transformHast`                     |
+| `line-breaks.ts`      | `<br>` ↔ newline, per `strictLineBreaks`                                                                                      | map                         | `hastHandlers`, `transformMdastOut`                      |
+| `link.ts`             | literal autolinks, `&` in destinations, `rel`                                                                                 | map                         | `stringifyHandlers`, `postSerializeMd`, `transformHast`  |
 
 `element.ts` is not a feature — it holds typed readers (`classNames`,
 `hasClass`, `styleStr`) for hast's loosely-typed `properties`.
 
 Two notes on the trickier entries:
 
-**`table.ts`** serialises through a *nested* `toMarkdown` call, because the GFM
+**`table.ts`** serialises through a _nested_ `toMarkdown` call, because the GFM
 table extension owns the alignment and padding logic and a plain handler cannot
 reach it. It passes down the full merged handler set minus `table` itself
 (passing `table` would make the nested call re-enter the handler for the node
@@ -417,11 +417,11 @@ without one, a module cleaned to zero drifts back. To back it out, drop
 
 ## 11. Tests
 
-| Command | What it asks |
-| --- | --- |
-| `npm run test:convert` | `test-html-roundtrip.mjs` (66 checks) and `test-md-roundtrip.mjs` (116) — "does feature X behave as designed?" |
-| `npm run test:obsidian-syntax` | 183 cases × 2 line-break modes, in both directions — "what happens to syntax nobody considered?" |
-| `npm run lint:convert` | zero eslint problems in this module |
+| Command                        | What it asks                                                                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `npm run test:convert`         | `test-html-roundtrip.mjs` (66 checks) and `test-md-roundtrip.mjs` (116) — "does feature X behave as designed?" |
+| `npm run test:obsidian-syntax` | 183 cases × 2 line-break modes, in both directions — "what happens to syntax nobody considered?"               |
+| `npm run lint:convert`         | zero eslint problems in this module                                                                            |
 
 All three run in `npm test`.
 
@@ -448,12 +448,12 @@ it stable.
 
 Verdicts, worst to best:
 
-| Verdict | Meaning |
-| --- | --- |
-| `DRIFT` | the round trip is not a fixed point — content keeps mutating on every sync. **Always a failure**, whatever the recorded expectation says |
-| `BROKEN` | stable, but a required token is missing or a `\` escape appeared |
-| `CANONICAL` | stable and semantically intact, but not byte-identical (`-` bullets became `*`, an entity resolved) |
-| `VERBATIM` | byte-identical after trimming trailing whitespace |
+| Verdict     | Meaning                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `DRIFT`     | the round trip is not a fixed point — content keeps mutating on every sync. **Always a failure**, whatever the recorded expectation says |
+| `BROKEN`    | stable, but a required token is missing or a `\` escape appeared                                                                         |
+| `CANONICAL` | stable and semantically intact, but not byte-identical (`-` bullets became `*`, an entity resolved)                                      |
+| `VERBATIM`  | byte-identical after trimming trailing whitespace                                                                                        |
 
 Each case records a reviewed `expect`, so the file doubles as a regression
 gate: worse than expected is a failure, better than expected prompts an update,
@@ -472,7 +472,7 @@ handling look broken when it was not.
 The md harness asserts `g(f(g(f(x)))) == g(f(x))`, not `f(g(f(x))) == f(x)`.
 The round trip is allowed to canonicalise **once** — bullet markers become `*`,
 `&nbsp;` becomes U+00A0 — because a hand-written test input need not already be
-in canonical form. What must never happen is *drift*: an escape that grows a
+in canonical form. What must never happen is _drift_: an escape that grows a
 backslash each pass, an entity that re-encodes, a `<span>` that accumulates.
 Demanding equality on the first pass conflates the two and fails on inputs that
 were simply written by hand.
@@ -486,13 +486,13 @@ list.
 
 **Lost to Zotero's schema — nothing to fix here.**
 
-| Gap | Detail |
-| --- | --- |
+| Gap               | Detail                                                                                                                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | fence info string | `codeBlock` in Zotero's schema has attrs `dir` and `indent` only; `parseDOM` reads nothing else and `toDOM` emits `<pre style dir data-indent>`. Confirmed against `note-editor/src/core/schema/nodes.js` |
-| ` ```mermaid ` | same cause, visible consequence: without the tag Obsidian renders the source as a plain code block, not a diagram |
-| YAML frontmatter | `remark-frontmatter` is not composed in; a Zotero note has nowhere to store it and the vault note's own properties are handled outside the converter |
+| ` ```mermaid `    | same cause, visible consequence: without the tag Obsidian renders the source as a plain code block, not a diagram                                                                                         |
+| YAML frontmatter  | `remark-frontmatter` is not composed in; a Zotero note has nowhere to store it and the vault note's own properties are handled outside the converter                                                      |
 
-`<pre class="math">` survives only because `math_display` is a *separate* node
+`<pre class="math">` survives only because `math_display` is a _separate_ node
 in Zotero's schema with `parseDOM: [{tag: 'pre.math'}]` — ProseMirror picks the
 more specific rule. Class does not survive on a bare `<pre>`. A
 `<pre data-language>` would survive storage (`data-*` is in the TinyMCE
@@ -504,17 +504,17 @@ language too.
 reasons. They are listed apart from the bugs so a settled decision does not
 read as outstanding work; the full reasoning lives in each matrix case.
 
-| Gap | Why not |
-| --- | --- |
+| Gap                                      | Why not                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `- [/]`, `- [?]` — Tasks-plugin statuses | Plugin syntax rather than Obsidian's own; nothing is destroyed (`\[/]` renders as `[/]`); and unlike the `#tag` exemption it cannot be derived from CommonMark — `[` is escaped everywhere because `[foo]` becomes a link if a definition exists anywhere in the document, which the serializer cannot see. The structurally correct repair, promoting the marker out of the text the way GFM does for `[x]`, needs a `listItem` handler that would shadow the unexported `listItemWithTaskListItem` |
-| unreferenced `[label]: url` | Deleted outright, and that is real loss — but a *referenced* definition is lossless (it becomes an inline link with the same target), and a mistyped label keeps its link text while orphaning a reference that was never a link in Obsidian either. That leaves only definitions parked for later. Supporting reference syntax properly would be worse: an unresolved `[text][ref]` reaches Zotero as plain text instead of a working `<a href>` |
+| unreferenced `[label]: url`              | Deleted outright, and that is real loss — but a _referenced_ definition is lossless (it becomes an inline link with the same target), and a mistyped label keeps its link text while orphaning a reference that was never a link in Obsidian either. That leaves only definitions parked for later. Supporting reference syntax properly would be worse: an unresolved `[text][ref]` reaches Zotero as plain text instead of a working `<a href>`                                                    |
 
 **Lost to the pipeline.**
 
-| Gap | Detail |
-| --- | --- |
-| `[[x*y*z]]` | `md2html` parses `*y*` as emphasis, so the wikilink returns as three siblings — text, `emphasis`, text — and a scan working inside one text node at a time can never reassemble it. Only a real micromark construct for `[[…]]`, out-ranking emphasis at tokenization, addresses this class. Underscores are safe by contrast (`[[a_b_c]]`), because CommonMark does not allow intraword `_` emphasis |
-| `$a\|b$` in a table cell | A bare `\|` inside inline math inside a cell tears the row apart and drops the following cell. Reachable only from Zotero — markdown cannot express it, since the pipe would end the cell. Three candidate fixes each trade it for a different corruption; see §8 and `features/math.ts` |
+| Gap                      | Detail                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[[x*y*z]]`              | `md2html` parses `*y*` as emphasis, so the wikilink returns as three siblings — text, `emphasis`, text — and a scan working inside one text node at a time can never reassemble it. Only a real micromark construct for `[[…]]`, out-ranking emphasis at tokenization, addresses this class. Underscores are safe by contrast (`[[a_b_c]]`), because CommonMark does not allow intraword `_` emphasis |
+| `$a\|b$` in a table cell | A bare `\|` inside inline math inside a cell tears the row apart and drops the following cell. Reachable only from Zotero — markdown cannot express it, since the pipe would end the cell. Three candidate fixes each trade it for a different corruption; see §8 and `features/math.ts`                                                                                                              |
 
 **Behaviour changes** already shipped, listed so a one-time sync diff is not
 mistaken for a bug:

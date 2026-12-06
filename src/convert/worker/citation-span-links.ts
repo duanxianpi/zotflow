@@ -119,11 +119,7 @@ export function wrapCitationSpanLinks(tree: HRoot): void {
         }
 
         node.children = [
-            h(
-                "a",
-                { className: [SPAN_LINK_CLASS], href },
-                node.children,
-            ),
+            h("a", { className: [SPAN_LINK_CLASS], href }, node.children),
         ];
         return SKIP;
     });
