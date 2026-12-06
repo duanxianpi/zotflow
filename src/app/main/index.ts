@@ -10,12 +10,7 @@ import { installErrorTransfer } from "shared/rpc";
 import type { Plugin } from "obsidian";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
-import type {
-    AppContext,
-    Feature,
-    Logger,
-    Notifier,
-} from "app/main/context";
+import type { AppContext, Feature, Logger, Notifier } from "app/main/context";
 import type { Disposable } from "shared/lifecycle";
 
 const CONTEXT = "AppMain";
@@ -73,7 +68,12 @@ export async function startAppMain(deps: AppMainDeps): Promise<Disposable> {
     generation.adopt(gen);
     disposer.add(() => {
         deps.worker.stop().catch((error: unknown) => {
-            log.log("warn", "Stopping the worker runtime failed", CONTEXT, error);
+            log.log(
+                "warn",
+                "Stopping the worker runtime failed",
+                CONTEXT,
+                error,
+            );
         });
     });
 

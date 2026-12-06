@@ -1,14 +1,33 @@
-import { deriveIndexFields, normalizeItem, toZoteroDate } from "store/rules/normalize";
-import { putGroup, readKey, syncTransaction, SyncWriter } from "store/worker/commit";
-import { afterLocalDelete, afterLocalEdit, joinGroup } from "store/rules/decide";
+import {
+    deriveIndexFields,
+    normalizeItem,
+    toZoteroDate,
+} from "store/rules/normalize";
+import {
+    putGroup,
+    readKey,
+    syncTransaction,
+    SyncWriter,
+} from "store/worker/commit";
+import {
+    afterLocalDelete,
+    afterLocalEdit,
+    joinGroup,
+} from "store/rules/decide";
 import { deriveSyncStatus } from "store/rules/model";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 
 import type { KeyState } from "store/rules/model";
 import type { ZotFlowDB } from "store/worker/db";
-import type { AnyIDBZoteroItem, IDBZoteroItem } from "store/contracts/db-schema";
+import type {
+    AnyIDBZoteroItem,
+    IDBZoteroItem,
+} from "store/contracts/db-schema";
 import type { AnyZoteroItem, ZoteroItem } from "shared/zotero/api";
-import type { ZoteroItemData, ZoteroItemDataTypeMap } from "shared/zotero/item-data";
+import type {
+    ZoteroItemData,
+    ZoteroItemDataTypeMap,
+} from "shared/zotero/item-data";
 
 /**
  * The write side of local item changes: every edit, delete and creation of
@@ -28,7 +47,9 @@ import type { ZoteroItemData, ZoteroItemDataTypeMap } from "shared/zotero/item-d
  */
 
 /** Views a typed row as the union the helpers take. */
-function asAny<T extends ZoteroItemData>(item: IDBZoteroItem<T>): AnyIDBZoteroItem {
+function asAny<T extends ZoteroItemData>(
+    item: IDBZoteroItem<T>,
+): AnyIDBZoteroItem {
     return item as unknown as AnyIDBZoteroItem;
 }
 
@@ -57,7 +78,11 @@ export function applyLocalEdit<T extends ZoteroItemData>(
     // What identifies the item and drives sync is not an edit's to change.
     const { key, itemType, version } = item.raw.data;
     const after = next.raw.data;
-    if (after.key !== key || after.itemType !== itemType || after.version !== version) {
+    if (
+        after.key !== key ||
+        after.itemType !== itemType ||
+        after.version !== version
+    ) {
         throw new ZotFlowError(
             ZotFlowErrorCode.DB_WRITE_FAILED,
             "applyLocalEdit",
@@ -73,7 +98,10 @@ export function applyLocalEdit<T extends ZoteroItemData>(
     row.dateModified = dateModified;
     row.synced = row.localOnly ? 1 : 0;
     row.localRevision = (item.localRevision ?? 0) + 1;
-    row.syncStatus = item.syncStatus === "conflict" ? "conflict" : deriveSyncStatus(row, undefined);
+    row.syncStatus =
+        item.syncStatus === "conflict"
+            ? "conflict"
+            : deriveSyncStatus(row, undefined);
     return next;
 }
 
@@ -102,13 +130,18 @@ export function newLocalItem<T extends ZoteroItemData>(
 }
 
 /** The remote-deletion group an ancestor of `parentKey` (or itself) belongs to. */
-async function groupAbove(db: ZotFlowDB, libraryID: number, parentKey: string): Promise<string | undefined> {
+async function groupAbove(
+    db: ZotFlowDB,
+    libraryID: number,
+    parentKey: string,
+): Promise<string | undefined> {
     const seen = new Set<string>();
     let key = parentKey;
     while (key && !seen.has(key)) {
         seen.add(key);
         const conflict = await db.syncConflicts.get([libraryID, key]);
-        if (conflict?.kind === "remote-deleted" && conflict.group) return conflict.group;
+        if (conflict?.kind === "remote-deleted" && conflict.group)
+            return conflict.group;
         const row = await db.items.get([libraryID, key]);
         key = row?.parentItem ?? "";
     }
@@ -119,7 +152,12 @@ async function groupAbove(db: ZotFlowDB, libraryID: number, parentKey: string): 
  * Joins `next` to the remote deletion of an ancestor, if there is one and it
  * is not in a conflict of its own already.
  */
-async function joinDeletionAbove(db: ZotFlowDB, libraryID: number, key: string, next: KeyState): Promise<KeyState> {
+async function joinDeletionAbove(
+    db: ZotFlowDB,
+    libraryID: number,
+    key: string,
+    next: KeyState,
+): Promise<KeyState> {
     const row = next.row;
     if (!row || row.localOnly || next.conflict || !row.parentItem) return next;
     const group = await groupAbove(db, libraryID, row.parentItem);
@@ -162,14 +200,25 @@ export async function mutateItems(
                 written.push(false);
                 continue;
             }
-            const edited = asAny(applyLocalEdit(row as IDBZoteroItem<ZoteroItemData>, edit));
-            const next = await joinDeletionAbove(db, libraryID, key, afterLocalEdit(state, edited));
+            const edited = asAny(
+                applyLocalEdit(row as IDBZoteroItem<ZoteroItemData>, edit),
+            );
+            const next = await joinDeletionAbove(
+                db,
+                libraryID,
+                key,
+                afterLocalEdit(state, edited),
+            );
             await writer.commit(key, state, next);
             written.push(true);
         }
         const out: (AnyIDBZoteroItem | undefined)[] = [];
         for (let i = 0; i < edits.length; i++) {
-            out.push(written[i] ? await db.items.get([libraryID, edits[i]!.key]) : undefined);
+            out.push(
+                written[i]
+                    ? await db.items.get([libraryID, edits[i]!.key])
+                    : undefined,
+            );
         }
         return out;
     });
@@ -229,7 +278,9 @@ function recreated(state: KeyState, row: AnyIDBZoteroItem): KeyState {
             libraryID: log.libraryID,
             key: log.key,
             version: log.version,
-            data: structuredClone(log.snapshot.raw.data as unknown as Record<string, unknown>),
+            data: structuredClone(
+                log.snapshot.raw.data as unknown as Record<string, unknown>,
+            ),
         };
     }
     return next;
@@ -249,7 +300,12 @@ export async function createLocalItems(
         const writer = new SyncWriter(db, libraryID);
         for (const row of rows) {
             const state = await readKey(db, libraryID, row.key);
-            const next = await joinDeletionAbove(db, libraryID, row.key, recreated(state, row));
+            const next = await joinDeletionAbove(
+                db,
+                libraryID,
+                row.key,
+                recreated(state, row),
+            );
             await writer.commit(row.key, state, next);
         }
     });
@@ -292,23 +348,37 @@ export async function deleteLocalItems(
             // and no conflict showing a server object under this key. (A
             // remote-deletion group does not: it says the parent is gone.)
             const neverPushed =
-                row.version === 0 && !state.journal && !state.cache && state.conflict?.kind !== "changed";
+                row.version === 0 &&
+                !state.journal &&
+                !state.cache &&
+                state.conflict?.kind !== "changed";
             if (row.itemType === "note" && !neverPushed && !row.localOnly) {
                 const edited = asAny(
-                    applyLocalEdit(row as IDBZoteroItem<ZoteroItemData>, (d) => {
-                        d.deleted = true;
-                    }, now),
+                    applyLocalEdit(
+                        row as IDBZoteroItem<ZoteroItemData>,
+                        (d) => {
+                            d.deleted = true;
+                        },
+                        now,
+                    ),
                 );
                 await writer.commit(key, state, afterLocalEdit(state, edited));
                 result.trashed.push(key);
                 continue;
             }
 
-            const { next, leftGroup } = afterLocalDelete(state, now.toISOString());
+            const { next, leftGroup } = afterLocalDelete(
+                state,
+                now.toISOString(),
+            );
             await writer.commit(key, state, next);
             if (leftGroup) {
                 const record = await db.syncGroups.get([libraryID, leftGroup]);
-                if (record) await putGroup(db, { ...record, members: record.members.filter((m) => m !== key) });
+                if (record)
+                    await putGroup(db, {
+                        ...record,
+                        members: record.members.filter((m) => m !== key),
+                    });
             }
             result.removed.push(key);
         }

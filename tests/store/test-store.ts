@@ -59,7 +59,9 @@ export async function seedKey(
     const keyRow = {
         username: "test-user",
         displayName: "Test User",
-        access: { user: { library: true, files: true, notes: true, write: true } },
+        access: {
+            user: { library: true, files: true, notes: true, write: true },
+        },
         joinedGroups: [],
         ...overrides,
     };
@@ -111,10 +113,15 @@ export async function seedItem(
     // `synced` follows a `syncStatus` override (the column v7 derives from
     // it), unless the test sets it itself.
     if (overrides.synced === undefined) {
-        item.synced = ["created", "updated", "conflict"].includes(item.syncStatus) ? 0 : 1;
+        item.synced = ["created", "updated", "conflict"].includes(
+            item.syncStatus,
+        )
+            ? 0
+            : 1;
     }
     if (item.syncStatus === "ignore") item.localOnly = true;
-    if (item.syncStatus === "created" && overrides.version === undefined) item.version = 0;
+    if (item.syncStatus === "created" && overrides.version === undefined)
+        item.version = 0;
     await db.items.put(item);
     // v7 keeps a conflict's facts in its own table: a row seeded in
     // conflict gets a plain both-sides-changed record (tests that need
@@ -124,7 +131,10 @@ export async function seedItem(
             libraryID,
             key,
             kind: "changed",
-            remote: { ...(item.raw?.data as unknown as Record<string, unknown>), title: `Remote ${key}` },
+            remote: {
+                ...(item.raw?.data as unknown as Record<string, unknown>),
+                title: `Remote ${key}`,
+            },
             remoteVersion: (item.version ?? 1) + 1,
             fields: ["title"],
             createdAt: ISO,
@@ -136,7 +146,10 @@ export async function seedItem(
 /** Seed a collection row. */
 export async function seedCollection(
     db: ZotFlowDB,
-    overrides: Partial<IDBZoteroCollection> & { libraryID: number; key: string },
+    overrides: Partial<IDBZoteroCollection> & {
+        libraryID: number;
+        key: string;
+    },
 ): Promise<IDBZoteroCollection> {
     const { libraryID, key } = overrides;
     const collection = {
@@ -151,7 +164,12 @@ export async function seedCollection(
             key,
             version: 1,
             library: { type: "user", id: libraryID, name: "Library" },
-            data: { key, version: 1, name: `Collection ${key}`, parentCollection: false },
+            data: {
+                key,
+                version: 1,
+                name: `Collection ${key}`,
+                parentCollection: false,
+            },
         },
         ...overrides,
     } as unknown as IDBZoteroCollection;

@@ -191,9 +191,9 @@ describe("WorkerRuntime", () => {
         expect((await rejection(runtime.api.echo.hi(1, "a"))).code).toBe(
             ZotFlowErrorCode.STALE_CONNECTION,
         );
-        expect(
-            (await rejection(runtime.switchConnection())).code,
-        ).toBe(ZotFlowErrorCode.RUNTIME_NOT_READY);
+        expect((await rejection(runtime.switchConnection())).code).toBe(
+            ZotFlowErrorCode.RUNTIME_NOT_READY,
+        );
     });
 
     it("logs a failed disposal and goes on", async () => {

@@ -51,8 +51,7 @@ export function installErrorTransfer(): void {
         },
         deserialize(wire: unknown): unknown {
             if (isThrownWire(wire) && wire.isError) {
-                const zotflow = (wire.value as { zotflow?: unknown })
-                    .zotflow;
+                const zotflow = (wire.value as { zotflow?: unknown }).zotflow;
                 if (isSerializedZotFlowError(zotflow)) {
                     throw deserializeZotFlowError(zotflow);
                 }

@@ -50,7 +50,10 @@ export const LOCAL_FIELDS = [
 ] as const;
 
 /** Copies the device-local fields of `from` onto `to` (a fresh object). */
-export function withLocalFields<T extends AnyIDBZoteroItem>(to: T, from: AnyIDBZoteroItem | undefined): T {
+export function withLocalFields<T extends AnyIDBZoteroItem>(
+    to: T,
+    from: AnyIDBZoteroItem | undefined,
+): T {
     if (!from) return to;
     const out = { ...to } as Record<string, unknown>;
     for (const field of LOCAL_FIELDS) {
@@ -84,11 +87,12 @@ function counts(row: Pick<AnyIDBZoteroItem, "version" | "localOnly">): boolean {
  * server. Server versions only, so it is the same on every device after a
  * sync; changes not yet uploaded do not count (they force their own update).
  */
-export function treeFingerprint(rows: Pick<AnyIDBZoteroItem, "key" | "version" | "localOnly">[]): string {
+export function treeFingerprint(
+    rows: Pick<AnyIDBZoteroItem, "key" | "version" | "localOnly">[],
+): string {
     const parts = rows
         .filter(counts)
         .map((r) => `${r.key}:${r.version}`)
         .sort();
     return fnv1a(parts.join(";"));
 }
-

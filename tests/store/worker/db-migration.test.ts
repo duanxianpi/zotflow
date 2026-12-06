@@ -67,15 +67,13 @@ beforeEach(async () => {
 describe("v6: base-mapped titles", () => {
     test("backfills the titles v5 stored empty", async () => {
         const legacy = await openV5();
-        await legacy
-            .table("items")
-            .bulkPut([
-                legacyRow("CASE0001", "case", { caseName: "Roe v. Wade" }),
-                legacyRow("STAT0001", "statute", {
-                    nameOfAct: "Clean Air Act",
-                }),
-                legacyRow("MAIL0001", "email", { subject: "Re: draft" }),
-            ]);
+        await legacy.table("items").bulkPut([
+            legacyRow("CASE0001", "case", { caseName: "Roe v. Wade" }),
+            legacyRow("STAT0001", "statute", {
+                nameOfAct: "Clean Air Act",
+            }),
+            legacyRow("MAIL0001", "email", { subject: "Re: draft" }),
+        ]);
         legacy.close();
 
         await db.open();
@@ -148,7 +146,17 @@ function v6Row(
         version,
         syncStatus,
         syncError: "",
-        raw: { key, version, data: { key, version, itemType: "journalArticle", title: key, ...data } },
+        raw: {
+            key,
+            version,
+            data: {
+                key,
+                version,
+                itemType: "journalArticle",
+                title: key,
+                ...data,
+            },
+        },
         ...extra,
     };
 }
@@ -168,15 +176,32 @@ describe("v7: the sync model", () => {
             v6Row("UPDATED1", "updated"),
         ]);
 
-        expect(await db.items.get([LIB, "SYNCED01"])).toMatchObject({ synced: 1, syncStatus: "synced" });
-        expect(await db.items.get([LIB, "CREATED1"])).toMatchObject({ synced: 0, version: 0, syncStatus: "created" });
-        expect(await db.items.get([LIB, "UPDATED1"])).toMatchObject({ synced: 0, syncStatus: "updated" });
+        expect(await db.items.get([LIB, "SYNCED01"])).toMatchObject({
+            synced: 1,
+            syncStatus: "synced",
+        });
+        expect(await db.items.get([LIB, "CREATED1"])).toMatchObject({
+            synced: 0,
+            version: 0,
+            syncStatus: "created",
+        });
+        expect(await db.items.get([LIB, "UPDATED1"])).toMatchObject({
+            synced: 0,
+            syncStatus: "updated",
+        });
         // No merge base exists for v6 edits; the merge falls back to reconcile2.
         expect(await db.syncCache.count()).toBe(0);
     });
 
     test("a pending delete leaves its row for the delete log", async () => {
-        await migrate([v6Row("ANNOTAT1", "deleted", {}, { itemType: "annotation", parentItem: "ATTACH01" })]);
+        await migrate([
+            v6Row(
+                "ANNOTAT1",
+                "deleted",
+                {},
+                { itemType: "annotation", parentItem: "ATTACH01" },
+            ),
+        ]);
 
         expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
         expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject({
@@ -190,7 +215,16 @@ describe("v7: the sync model", () => {
         await migrate([
             v6Row("ARTICLE1", "conflict", {
                 syncError: "Remote update conflict",
-                serverCopyRaw: { key: "ARTICLE1", version: 9, data: { key: "ARTICLE1", version: 9, itemType: "journalArticle", title: "Remote" } },
+                serverCopyRaw: {
+                    key: "ARTICLE1",
+                    version: 9,
+                    data: {
+                        key: "ARTICLE1",
+                        version: 9,
+                        itemType: "journalArticle",
+                        title: "Remote",
+                    },
+                },
             }),
         ]);
 
@@ -199,7 +233,10 @@ describe("v7: the sync model", () => {
             remoteVersion: 9,
             fields: ["title"],
         });
-        const row = (await db.items.get([LIB, "ARTICLE1"])) as unknown as Record<string, unknown>;
+        const row = (await db.items.get([
+            LIB,
+            "ARTICLE1",
+        ])) as unknown as Record<string, unknown>;
         expect(row).toMatchObject({ syncStatus: "conflict", synced: 0 });
         expect(row).not.toHaveProperty("serverCopyRaw");
         expect(row).not.toHaveProperty("syncError");
@@ -207,58 +244,118 @@ describe("v7: the sync model", () => {
 
     test("a blocked remote deletion becomes a group of the root and its descendants", async () => {
         await migrate([
-            v6Row("PARENT01", "conflict", { syncError: "Remote deletion blocked: Contains unsynced local changes." }),
-            v6Row("NOTEAAAA", "updated", {}, { itemType: "note", parentItem: "PARENT01" }),
+            v6Row("PARENT01", "conflict", {
+                syncError:
+                    "Remote deletion blocked: Contains unsynced local changes.",
+            }),
+            v6Row(
+                "NOTEAAAA",
+                "updated",
+                {},
+                { itemType: "note", parentItem: "PARENT01" },
+            ),
             v6Row("OTHER001", "synced"),
         ]);
 
-        expect((await db.syncGroups.get([LIB, "PARENT01"]))!.members.sort()).toEqual(["NOTEAAAA", "PARENT01"]);
+        expect(
+            (await db.syncGroups.get([LIB, "PARENT01"]))!.members.sort(),
+        ).toEqual(["NOTEAAAA", "PARENT01"]);
         for (const key of ["PARENT01", "NOTEAAAA"]) {
-            expect(await db.syncConflicts.get([LIB, key])).toMatchObject({ kind: "remote-deleted", group: "PARENT01" });
-            expect((await db.items.get([LIB, key]))!.syncStatus).toBe("conflict");
+            expect(await db.syncConflicts.get([LIB, key])).toMatchObject({
+                kind: "remote-deleted",
+                group: "PARENT01",
+            });
+            expect((await db.items.get([LIB, key]))!.syncStatus).toBe(
+                "conflict",
+            );
         }
-        expect((await db.items.get([LIB, "OTHER001"]))!.syncStatus).toBe("synced");
+        expect((await db.items.get([LIB, "OTHER001"]))!.syncStatus).toBe(
+            "synced",
+        );
     });
 
     test("a descendant pending deletion leaves with its delete log, not as a group member", async () => {
         await migrate([
-            v6Row("PARENT01", "conflict", { syncError: "Remote deletion blocked: Contains unsynced local changes." }),
-            v6Row("NOTEAAAA", "updated", {}, { itemType: "note", parentItem: "PARENT01" }),
-            v6Row("ANNOTAT1", "deleted", {}, { itemType: "annotation", parentItem: "PARENT01" }),
+            v6Row("PARENT01", "conflict", {
+                syncError:
+                    "Remote deletion blocked: Contains unsynced local changes.",
+            }),
+            v6Row(
+                "NOTEAAAA",
+                "updated",
+                {},
+                { itemType: "note", parentItem: "PARENT01" },
+            ),
+            v6Row(
+                "ANNOTAT1",
+                "deleted",
+                {},
+                { itemType: "annotation", parentItem: "PARENT01" },
+            ),
         ]);
 
-        expect((await db.syncGroups.get([LIB, "PARENT01"]))!.members.sort()).toEqual(["NOTEAAAA", "PARENT01"]);
+        expect(
+            (await db.syncGroups.get([LIB, "PARENT01"]))!.members.sort(),
+        ).toEqual(["NOTEAAAA", "PARENT01"]);
         expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toBeUndefined();
         expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
-        expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject({ itemType: "annotation" });
+        expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject({
+            itemType: "annotation",
+        });
     });
 
     test("one remote deletion that marked a parent and its children becomes one group", async () => {
         // 1.6.6 marked every deleted key whose subtree held local changes:
         // here the book, its attachment and the edited annotation.
-        const blocked = { syncError: "Remote deletion blocked: Contains unsynced local changes." };
+        const blocked = {
+            syncError:
+                "Remote deletion blocked: Contains unsynced local changes.",
+        };
         await migrate([
             v6Row("BOOK0001", "conflict", blocked),
-            v6Row("EPUB0001", "conflict", blocked, { itemType: "attachment", parentItem: "BOOK0001" }),
-            v6Row("ANNOTAT1", "conflict", blocked, { itemType: "annotation", parentItem: "EPUB0001" }),
+            v6Row("EPUB0001", "conflict", blocked, {
+                itemType: "attachment",
+                parentItem: "BOOK0001",
+            }),
+            v6Row("ANNOTAT1", "conflict", blocked, {
+                itemType: "annotation",
+                parentItem: "EPUB0001",
+            }),
         ]);
 
         const groups = await db.syncGroups.toArray();
         expect(groups.map((g) => g.id)).toEqual(["BOOK0001"]);
-        expect(groups[0]!.members.sort()).toEqual(["ANNOTAT1", "BOOK0001", "EPUB0001"]);
+        expect(groups[0]!.members.sort()).toEqual([
+            "ANNOTAT1",
+            "BOOK0001",
+            "EPUB0001",
+        ]);
         for (const key of ["BOOK0001", "EPUB0001", "ANNOTAT1"]) {
-            expect(await db.syncConflicts.get([LIB, key])).toMatchObject({ kind: "remote-deleted", group: "BOOK0001" });
+            expect(await db.syncConflicts.get([LIB, key])).toMatchObject({
+                kind: "remote-deleted",
+                group: "BOOK0001",
+            });
         }
     });
 
     describe("a remote deletion 1.6.6 blocked only for a delete made here", () => {
         // 1.6.6 counted a pending delete as a local change, so deleting an
         // annotation here and its book in Zotero marked the whole subtree.
-        const blocked = { syncError: "Remote deletion blocked: Contains unsynced local changes." };
+        const blocked = {
+            syncError:
+                "Remote deletion blocked: Contains unsynced local changes.",
+        };
         const book = () => [
             v6Row("BOOK0001", "conflict", blocked),
-            v6Row("EPUB0001", "conflict", blocked, { itemType: "attachment", parentItem: "BOOK0001" }),
-            v6Row("ANNOTAT1", "conflict", blocked, { itemType: "annotation", parentItem: "EPUB0001", deleted: true }),
+            v6Row("EPUB0001", "conflict", blocked, {
+                itemType: "attachment",
+                parentItem: "BOOK0001",
+            }),
+            v6Row("ANNOTAT1", "conflict", blocked, {
+                itemType: "annotation",
+                parentItem: "EPUB0001",
+                deleted: true,
+            }),
         ];
 
         test("is no conflict: the deletion applies", async () => {
@@ -273,21 +370,40 @@ describe("v7: the sync model", () => {
         test("with an edit beside it, the group keeps the edit and drops the delete", async () => {
             await migrate([
                 ...book(),
-                v6Row("ANNOTAT2", "conflict", blocked, { itemType: "annotation", parentItem: "EPUB0001" }),
+                v6Row("ANNOTAT2", "conflict", blocked, {
+                    itemType: "annotation",
+                    parentItem: "EPUB0001",
+                }),
             ]);
 
             const groups = await db.syncGroups.toArray();
             expect(groups.map((g) => g.id)).toEqual(["BOOK0001"]);
-            expect(groups[0]!.members.sort()).toEqual(["ANNOTAT2", "BOOK0001", "EPUB0001"]);
+            expect(groups[0]!.members.sort()).toEqual([
+                "ANNOTAT2",
+                "BOOK0001",
+                "EPUB0001",
+            ]);
             expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
             expect(await db.syncDeleteLog.count()).toBe(0);
         });
 
         test("with a note created under it, the group stays", async () => {
-            await migrate([...book(), v6Row("NOTE0001", "created", { version: 0 }, { itemType: "note", parentItem: "BOOK0001" })]);
+            await migrate([
+                ...book(),
+                v6Row(
+                    "NOTE0001",
+                    "created",
+                    { version: 0 },
+                    { itemType: "note", parentItem: "BOOK0001" },
+                ),
+            ]);
 
-            expect((await db.syncGroups.toArray()).map((g) => g.id)).toEqual(["BOOK0001"]);
-            expect(await db.syncConflicts.get([LIB, "NOTE0001"])).toMatchObject({ kind: "remote-deleted", group: "BOOK0001" });
+            expect((await db.syncGroups.toArray()).map((g) => g.id)).toEqual([
+                "BOOK0001",
+            ]);
+            expect(await db.syncConflicts.get([LIB, "NOTE0001"])).toMatchObject(
+                { kind: "remote-deleted", group: "BOOK0001" },
+            );
         });
     });
 
@@ -295,26 +411,60 @@ describe("v7: the sync model", () => {
         // 1.6.6 deleted an annotation by flagging it with the boolean
         // `true`; a conflict, a 412 on the DELETE or Keep Local then
         // replaced the "deleted" status. The server only ever answers 1.
-        const flagged = { itemType: "annotation", parentItem: "ATTACH01", deleted: true };
+        const flagged = {
+            itemType: "annotation",
+            parentItem: "ATTACH01",
+            deleted: true,
+        };
 
         test("still in conflict with a server copy is deleted here, changed there", async () => {
             await migrate([
-                v6Row("ANNOTAT1", "conflict", {
-                    syncError: "Remote update conflict",
-                    serverCopyRaw: { key: "ANNOTAT1", version: 9, data: { key: "ANNOTAT1", version: 9, itemType: "annotation", annotationComment: "remote" } },
-                }, flagged),
+                v6Row(
+                    "ANNOTAT1",
+                    "conflict",
+                    {
+                        syncError: "Remote update conflict",
+                        serverCopyRaw: {
+                            key: "ANNOTAT1",
+                            version: 9,
+                            data: {
+                                key: "ANNOTAT1",
+                                version: 9,
+                                itemType: "annotation",
+                                annotationComment: "remote",
+                            },
+                        },
+                    },
+                    flagged,
+                ),
             ]);
 
             expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
-            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject({ version: 5 });
-            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject({ kind: "local-deleted", remoteVersion: 9 });
+            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { version: 5 },
+            );
+            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { kind: "local-deleted", remoteVersion: 9 },
+            );
         });
 
         test("refused by a 412 stays a delete to send, not an edit uploading deleted: 1", async () => {
-            await migrate([v6Row("ANNOTAT1", "conflict", { syncError: "Remote item has been modified since you deleted it." }, flagged)]);
+            await migrate([
+                v6Row(
+                    "ANNOTAT1",
+                    "conflict",
+                    {
+                        syncError:
+                            "Remote item has been modified since you deleted it.",
+                    },
+                    flagged,
+                ),
+            ]);
 
             expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
-            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject({ version: 5 });
+            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { version: 5 },
+            );
             expect(await db.syncConflicts.count()).toBe(0);
         });
 
@@ -327,7 +477,9 @@ describe("v7: the sync model", () => {
                     v6Row("ANNOTAT1", status, {}, { ...flagged, deleted: 1 }),
                 ]);
 
-                expect(await db.items.get([LIB, "ANNOTAT1"])).toMatchObject({ synced: status === "synced" ? 1 : 0 });
+                expect(await db.items.get([LIB, "ANNOTAT1"])).toMatchObject({
+                    synced: status === "synced" ? 1 : 0,
+                });
                 expect(await db.syncDeleteLog.count()).toBe(0);
                 expect(await db.syncConflicts.count()).toBe(0);
             });
@@ -336,15 +488,34 @@ describe("v7: the sync model", () => {
         test("in conflict with a server copy in the trash is still deleted here: the user confirms", async () => {
             // Deleted here; the server only moved it to the trash.
             await migrate([
-                v6Row("ANNOTAT1", "conflict", {
-                    syncError: "Remote update conflict",
-                    serverCopyRaw: { key: "ANNOTAT1", version: 9, data: { key: "ANNOTAT1", version: 9, itemType: "annotation", deleted: 1, annotationComment: "remote" } },
-                }, flagged),
+                v6Row(
+                    "ANNOTAT1",
+                    "conflict",
+                    {
+                        syncError: "Remote update conflict",
+                        serverCopyRaw: {
+                            key: "ANNOTAT1",
+                            version: 9,
+                            data: {
+                                key: "ANNOTAT1",
+                                version: 9,
+                                itemType: "annotation",
+                                deleted: 1,
+                                annotationComment: "remote",
+                            },
+                        },
+                    },
+                    flagged,
+                ),
             ]);
 
             expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
-            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject({ version: 5 });
-            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject({ kind: "local-deleted", remoteVersion: 9 });
+            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { version: 5 },
+            );
+            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { kind: "local-deleted", remoteVersion: 9 },
+            );
         });
 
         test("kept locally in 1.6.6 but not yet uploaded is a delete to send, not an upload putting it in the trash", async () => {
@@ -352,7 +523,9 @@ describe("v7: the sync model", () => {
             await migrate([v6Row("ANNOTAT1", "updated", {}, flagged)]);
 
             expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
-            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject({ version: 5 });
+            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { version: 5 },
+            );
             expect(await db.syncConflicts.count()).toBe(0);
         });
 
@@ -360,43 +533,94 @@ describe("v7: the sync model", () => {
             await migrate([v6Row("ANNOTAT1", "synced", {}, flagged)]);
 
             expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
-            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject({ version: 5 });
+            expect(await db.syncDeleteLog.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { version: 5 },
+            );
         });
 
         test("in the server's trash (1), edited here and changed there, is a plain change conflict", async () => {
             await migrate([
-                v6Row("ANNOTAT1", "conflict", {
-                    syncError: "Remote update conflict",
-                    serverCopyRaw: { key: "ANNOTAT1", version: 9, data: { key: "ANNOTAT1", version: 9, itemType: "annotation", annotationComment: "remote" } },
-                }, { ...flagged, deleted: 1, annotationComment: "local" }),
+                v6Row(
+                    "ANNOTAT1",
+                    "conflict",
+                    {
+                        syncError: "Remote update conflict",
+                        serverCopyRaw: {
+                            key: "ANNOTAT1",
+                            version: 9,
+                            data: {
+                                key: "ANNOTAT1",
+                                version: 9,
+                                itemType: "annotation",
+                                annotationComment: "remote",
+                            },
+                        },
+                    },
+                    { ...flagged, deleted: 1, annotationComment: "local" },
+                ),
             ]);
 
             expect(await db.items.get([LIB, "ANNOTAT1"])).toBeDefined();
             expect(await db.syncDeleteLog.count()).toBe(0);
-            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject({ kind: "changed" });
+            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { kind: "changed" },
+            );
         });
 
         test("in the server's trash (1), edited here, under a remote deletion, stays in the group with its edit", async () => {
-            const blocked = { syncError: "Remote deletion blocked: Contains unsynced local changes." };
+            const blocked = {
+                syncError:
+                    "Remote deletion blocked: Contains unsynced local changes.",
+            };
             await migrate([
-                v6Row("ATTACH01", "conflict", blocked, { itemType: "attachment" }),
-                v6Row("ANNOTAT1", "updated", {}, { ...flagged, deleted: 1, annotationComment: "local" }),
+                v6Row("ATTACH01", "conflict", blocked, {
+                    itemType: "attachment",
+                }),
+                v6Row(
+                    "ANNOTAT1",
+                    "updated",
+                    {},
+                    { ...flagged, deleted: 1, annotationComment: "local" },
+                ),
             ]);
 
-            expect((await db.items.get([LIB, "ANNOTAT1"]))?.raw.data).toMatchObject({ annotationComment: "local" });
-            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject({ kind: "remote-deleted", group: "ATTACH01" });
+            expect(
+                (await db.items.get([LIB, "ANNOTAT1"]))?.raw.data,
+            ).toMatchObject({ annotationComment: "local" });
+            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { kind: "remote-deleted", group: "ATTACH01" },
+            );
             expect(await db.syncDeleteLog.count()).toBe(0);
         });
 
         test("a note with the boolean is in the trash, not deleted: notes have one", async () => {
-            await migrate([v6Row("NOTEAAAA", "updated", {}, { itemType: "note", parentItem: "PARENT01", deleted: true })]);
+            await migrate([
+                v6Row(
+                    "NOTEAAAA",
+                    "updated",
+                    {},
+                    { itemType: "note", parentItem: "PARENT01", deleted: true },
+                ),
+            ]);
 
-            expect(await db.items.get([LIB, "NOTEAAAA"])).toMatchObject({ synced: 0 });
+            expect(await db.items.get([LIB, "NOTEAAAA"])).toMatchObject({
+                synced: 0,
+            });
             expect(await db.syncDeleteLog.count()).toBe(0);
         });
 
         test("deleted on the server too is simply gone", async () => {
-            await migrate([v6Row("ANNOTAT1", "conflict", { syncError: "Remote deletion blocked: Contains unsynced local changes." }, flagged)]);
+            await migrate([
+                v6Row(
+                    "ANNOTAT1",
+                    "conflict",
+                    {
+                        syncError:
+                            "Remote deletion blocked: Contains unsynced local changes.",
+                    },
+                    flagged,
+                ),
+            ]);
 
             expect(await db.items.get([LIB, "ANNOTAT1"])).toBeUndefined();
             expect(await db.syncDeleteLog.count()).toBe(0);
@@ -406,16 +630,28 @@ describe("v7: the sync model", () => {
     });
 
     test("a refused write becomes a refused conflict", async () => {
-        await migrate([v6Row("ARTICLE1", "conflict", { syncError: "413: Tag too long" })]);
+        await migrate([
+            v6Row("ARTICLE1", "conflict", { syncError: "413: Tag too long" }),
+        ]);
 
-        expect(await db.syncConflicts.get([LIB, "ARTICLE1"])).toMatchObject({ kind: "refused", error: "413: Tag too long" });
+        expect(await db.syncConflicts.get([LIB, "ARTICLE1"])).toMatchObject({
+            kind: "refused",
+            error: "413: Tag too long",
+        });
     });
 
     test("a conflict with no evidence of its kind becomes a plain unsynced row", async () => {
-        await migrate([v6Row("ARTICLE1", "conflict", { syncError: "Remote item has been modified since you deleted it." })]);
+        await migrate([
+            v6Row("ARTICLE1", "conflict", {
+                syncError:
+                    "Remote item has been modified since you deleted it.",
+            }),
+        ]);
 
         expect(await db.syncConflicts.count()).toBe(0);
-        expect((await db.items.get([LIB, "ARTICLE1"]))!.syncStatus).toBe("updated");
+        expect((await db.items.get([LIB, "ARTICLE1"]))!.syncStatus).toBe(
+            "updated",
+        );
     });
 
     describe("a conflict 1.6.6 hid behind a later edit", () => {
@@ -426,31 +662,66 @@ describe("v7: the sync model", () => {
         // upload would replace the server's change unseen.
         test("a server copy and 'Remote update conflict' under 'updated' is still a changed conflict", async () => {
             await migrate([
-                v6Row("NOTEAAAA", "updated", {
-                    syncError: "Remote update conflict",
-                    version: 9,
-                    serverCopyRaw: { key: "NOTEAAAA", version: 9, data: { key: "NOTEAAAA", version: 9, itemType: "note", note: "<p>remote</p>" } },
-                }, { itemType: "note", note: "<p>local, edited again</p>" }),
+                v6Row(
+                    "NOTEAAAA",
+                    "updated",
+                    {
+                        syncError: "Remote update conflict",
+                        version: 9,
+                        serverCopyRaw: {
+                            key: "NOTEAAAA",
+                            version: 9,
+                            data: {
+                                key: "NOTEAAAA",
+                                version: 9,
+                                itemType: "note",
+                                note: "<p>remote</p>",
+                            },
+                        },
+                    },
+                    { itemType: "note", note: "<p>local, edited again</p>" },
+                ),
             ]);
 
-            expect(await db.syncConflicts.get([LIB, "NOTEAAAA"])).toMatchObject({ kind: "changed", remoteVersion: 9 });
-            expect((await db.syncConflicts.get([LIB, "NOTEAAAA"]))!.fields).toContain("note");
-            expect(await db.items.get([LIB, "NOTEAAAA"])).toMatchObject({ syncStatus: "conflict", synced: 0 });
+            expect(await db.syncConflicts.get([LIB, "NOTEAAAA"])).toMatchObject(
+                { kind: "changed", remoteVersion: 9 },
+            );
+            expect(
+                (await db.syncConflicts.get([LIB, "NOTEAAAA"]))!.fields,
+            ).toContain("note");
+            expect(await db.items.get([LIB, "NOTEAAAA"])).toMatchObject({
+                syncStatus: "conflict",
+                synced: 0,
+            });
         });
 
         test("'Remote deletion blocked' under 'updated' is still the remote deletion", async () => {
             await migrate([
-                v6Row("ANNOTAT1", "updated", { syncError: "Remote deletion blocked: Contains unsynced local changes." }, {
-                    itemType: "annotation",
-                    parentItem: "ATTACH01",
-                    annotationComment: "edited after the block",
-                }),
+                v6Row(
+                    "ANNOTAT1",
+                    "updated",
+                    {
+                        syncError:
+                            "Remote deletion blocked: Contains unsynced local changes.",
+                    },
+                    {
+                        itemType: "annotation",
+                        parentItem: "ATTACH01",
+                        annotationComment: "edited after the block",
+                    },
+                ),
                 v6Row("ATTACH01", "synced", {}, { itemType: "attachment" }),
             ]);
 
-            expect((await db.syncGroups.get([LIB, "ANNOTAT1"]))?.members).toEqual(["ANNOTAT1"]);
-            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject({ kind: "remote-deleted", group: "ANNOTAT1" });
-            expect((await db.items.get([LIB, "ATTACH01"]))!.syncStatus).toBe("synced");
+            expect(
+                (await db.syncGroups.get([LIB, "ANNOTAT1"]))?.members,
+            ).toEqual(["ANNOTAT1"]);
+            expect(await db.syncConflicts.get([LIB, "ANNOTAT1"])).toMatchObject(
+                { kind: "remote-deleted", group: "ANNOTAT1" },
+            );
+            expect((await db.items.get([LIB, "ATTACH01"]))!.syncStatus).toBe(
+                "synced",
+            );
         });
 
         // A successful upload wrote `{ ...item, syncStatus: "synced",
@@ -458,13 +729,29 @@ describe("v7: the sync model", () => {
         for (const status of ["synced", "updated"]) {
             test(`a stale server copy on a ${status} row without the message is no conflict`, async () => {
                 await migrate([
-                    v6Row("NOTEAAAA", status, {
-                        serverCopyRaw: { key: "NOTEAAAA", version: 3, data: { key: "NOTEAAAA", version: 3, itemType: "note", note: "<p>old</p>" } },
-                    }, { itemType: "note", note: "<p>now</p>" }),
+                    v6Row(
+                        "NOTEAAAA",
+                        status,
+                        {
+                            serverCopyRaw: {
+                                key: "NOTEAAAA",
+                                version: 3,
+                                data: {
+                                    key: "NOTEAAAA",
+                                    version: 3,
+                                    itemType: "note",
+                                    note: "<p>old</p>",
+                                },
+                            },
+                        },
+                        { itemType: "note", note: "<p>now</p>" },
+                    ),
                 ]);
 
                 expect(await db.syncConflicts.count()).toBe(0);
-                expect((await db.items.get([LIB, "NOTEAAAA"]))!.syncStatus).toBe(status);
+                expect(
+                    (await db.items.get([LIB, "NOTEAAAA"]))!.syncStatus,
+                ).toBe(status);
             });
         }
 
@@ -472,7 +759,9 @@ describe("v7: the sync model", () => {
             await migrate([v6Row("ARTICLE1", "updated", { syncError: "" })]);
 
             expect(await db.syncConflicts.count()).toBe(0);
-            expect((await db.items.get([LIB, "ARTICLE1"]))!.syncStatus).toBe("updated");
+            expect((await db.items.get([LIB, "ARTICLE1"]))!.syncStatus).toBe(
+                "updated",
+            );
         });
     });
 
@@ -482,16 +771,36 @@ describe("v7: the sync model", () => {
         for (const status of ["created", "updated"]) {
             test(`a ${status} note is an orphan: refused, never uploaded as is`, async () => {
                 await migrate([
-                    v6Row("NOTEAAAA", status, status === "created" ? { version: 0 } : {}, { itemType: "note", parentItem: "GONE0001", note: "<p>kept</p>" }),
+                    v6Row(
+                        "NOTEAAAA",
+                        status,
+                        status === "created" ? { version: 0 } : {},
+                        {
+                            itemType: "note",
+                            parentItem: "GONE0001",
+                            note: "<p>kept</p>",
+                        },
+                    ),
                 ]);
 
-                expect(await db.syncConflicts.get([LIB, "NOTEAAAA"])).toMatchObject({ kind: "refused", orphan: true });
-                expect(await db.items.get([LIB, "NOTEAAAA"])).toMatchObject({ syncStatus: "conflict" });
+                expect(
+                    await db.syncConflicts.get([LIB, "NOTEAAAA"]),
+                ).toMatchObject({ kind: "refused", orphan: true });
+                expect(await db.items.get([LIB, "NOTEAAAA"])).toMatchObject({
+                    syncStatus: "conflict",
+                });
             });
         }
 
         test("a synced row under a missing parent is no conflict (the full download settles it)", async () => {
-            await migrate([v6Row("NOTEAAAA", "synced", {}, { itemType: "note", parentItem: "GONE0001" })]);
+            await migrate([
+                v6Row(
+                    "NOTEAAAA",
+                    "synced",
+                    {},
+                    { itemType: "note", parentItem: "GONE0001" },
+                ),
+            ]);
 
             expect(await db.syncConflicts.count()).toBe(0);
         });
@@ -500,8 +809,20 @@ describe("v7: the sync model", () => {
     test("every library is downloaded in full once", async () => {
         const legacy = await openV6();
         await legacy.table("libraries").bulkPut([
-            { id: LIB, type: "user", name: "Mine", itemVersion: 40, collectionVersion: 40 },
-            { id: 99, type: "group", name: "Group", itemVersion: 7, collectionVersion: 7 },
+            {
+                id: LIB,
+                type: "user",
+                name: "Mine",
+                itemVersion: 40,
+                collectionVersion: 40,
+            },
+            {
+                id: 99,
+                type: "group",
+                name: "Group",
+                itemVersion: 7,
+                collectionVersion: 7,
+            },
         ]);
         legacy.close();
         await db.open();
@@ -513,8 +834,13 @@ describe("v7: the sync model", () => {
     });
 
     test("ignore rows become local-only", async () => {
-        await migrate([v6Row("EXTERN01", "ignore", {}, { itemType: "annotation" })]);
+        await migrate([
+            v6Row("EXTERN01", "ignore", {}, { itemType: "annotation" }),
+        ]);
 
-        expect(await db.items.get([LIB, "EXTERN01"])).toMatchObject({ localOnly: true, syncStatus: "ignore" });
+        expect(await db.items.get([LIB, "EXTERN01"])).toMatchObject({
+            localOnly: true,
+            syncStatus: "ignore",
+        });
     });
 });

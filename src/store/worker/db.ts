@@ -1,7 +1,12 @@
 import Dexie from "dexie";
 
 import { itemTitle } from "store/rules/normalize";
-import { migrateRowV7, needsWholeRow, planV7Migration, toV6Index } from "store/rules/migrate-v7";
+import {
+    migrateRowV7,
+    needsWholeRow,
+    planV7Migration,
+    toV6Index,
+} from "store/rules/migrate-v7";
 import { BASE_FIELD_MAP } from "shared/zotero/base-fields";
 
 import type { IndexableTypePart, Table } from "dexie";
@@ -162,7 +167,11 @@ export class ZotFlowDB extends Dexie {
                     index.push(entry);
                     if (needsWholeRow(entry)) whole.push(r);
                 });
-                const plan = planV7Migration(index, whole, new Date().toISOString());
+                const plan = planV7Migration(
+                    index,
+                    whole,
+                    new Date().toISOString(),
+                );
 
                 // Pass 2: each row rewritten in place.
                 await items.bulkDelete(plan.removed);
@@ -174,7 +183,10 @@ export class ZotFlowDB extends Dexie {
                 });
                 // A full download once: 1.6.6 could drop rows the server
                 // still has, behind the cursor (see migrate-v7.ts).
-                await tx.table("libraries").toCollection().modify({ needsFullSync: true });
+                await tx
+                    .table("libraries")
+                    .toCollection()
+                    .modify({ needsFullSync: true });
                 await tx.table("syncDeleteLog").bulkPut(plan.deleteLog);
                 await tx.table("syncConflicts").bulkPut(plan.conflicts);
                 await tx.table("syncGroups").bulkPut(plan.groups);

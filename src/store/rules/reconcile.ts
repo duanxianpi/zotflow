@@ -113,7 +113,9 @@ function str(v: unknown): string {
 }
 
 function cleanCreator(c: Record<string, unknown>): string {
-    const out: Record<string, unknown> = { creatorType: c.creatorType ?? "author" };
+    const out: Record<string, unknown> = {
+        creatorType: c.creatorType ?? "author",
+    };
     if (typeof c.name === "string" && c.name !== "") {
         out.name = c.name.trim();
     } else {
@@ -124,7 +126,10 @@ function cleanCreator(c: Record<string, unknown>): string {
 }
 
 function creatorsEqual(a: unknown, b: unknown): boolean {
-    return cleanCreator(a as Record<string, unknown>) === cleanCreator(b as Record<string, unknown>);
+    return (
+        cleanCreator(a as Record<string, unknown>) ===
+        cleanCreator(b as Record<string, unknown>)
+    );
 }
 
 function arrayEquals(a: unknown[], b: unknown[]): boolean {
@@ -176,7 +181,9 @@ function relationsChanged(a: Relations, b: Relations | undefined): boolean {
     const p1 = Object.keys(a).sort();
     const p2 = Object.keys(b).sort();
     if (!arrayEquals(p1, p2)) return true;
-    return p1.some((p) => !arrayEquals(relationValues(a[p]), relationValues(b[p])));
+    return p1.some(
+        (p) => !arrayEquals(relationValues(a[p]), relationValues(b[p])),
+    );
 }
 
 function fieldChanged(field: string, a: unknown, b: unknown): boolean {
@@ -213,9 +220,11 @@ function fieldChanged(field: string, a: unknown, b: unknown): boolean {
 export function patch(base: ObjectJSON, obj: ObjectJSON): ObjectJSON {
     const target: ObjectJSON = { ...obj };
     for (const field of Object.keys(base)) {
-        if (field === "key" || field === "version" || field === "dateModified") continue;
+        if (field === "key" || field === "version" || field === "dateModified")
+            continue;
         if (field in target) {
-            if (!fieldChanged(field, base[field], target[field])) delete target[field];
+            if (!fieldChanged(field, base[field], target[field]))
+                delete target[field];
             continue;
         }
         switch (field) {
@@ -243,23 +252,35 @@ function creatorsDiff(a: unknown[], b: unknown[] | undefined): Change[] {
     if (!b || b.length === 0) {
         return a.length === 0 ? [] : [{ field: "creators", op: "delete" }];
     }
-    return creatorsChanged(a, b) ? [{ field: "creators", op: "modify", value: b }] : [];
+    return creatorsChanged(a, b)
+        ? [{ field: "creators", op: "modify", value: b }]
+        : [];
 }
 
 function collectionsDiff(a: string[], b: string[] = []): Change[] {
     return [
-        ...arrayDiff(a, b).map((v): Change => ({ field: "collections", op: "member-remove", value: v })),
-        ...arrayDiff(b, a).map((v): Change => ({ field: "collections", op: "member-add", value: v })),
+        ...arrayDiff(a, b).map((v): Change => ({
+            field: "collections",
+            op: "member-remove",
+            value: v,
+        })),
+        ...arrayDiff(b, a).map((v): Change => ({
+            field: "collections",
+            op: "member-add",
+            value: v,
+        })),
     ];
 }
 
 function tagsDiff(a: Tag[], b: Tag[] = []): Change[] {
     const out: Change[] = [];
     for (const t of a) {
-        if (!b.some((u) => tagsEqual(t, u))) out.push({ field: "tags", op: "member-remove", value: t });
+        if (!b.some((u) => tagsEqual(t, u)))
+            out.push({ field: "tags", op: "member-remove", value: t });
     }
     for (const t of b) {
-        if (!a.some((u) => tagsEqual(t, u))) out.push({ field: "tags", op: "member-add", value: t });
+        if (!a.some((u) => tagsEqual(t, u)))
+            out.push({ field: "tags", op: "member-add", value: t });
     }
     return out;
 }
@@ -270,16 +291,28 @@ function relationsDiff(a: Relations, b: Relations = {}): Change[] {
         const v1 = relationValues(a[pred]);
         const v2 = relationValues(b[pred]);
         for (const v of arrayDiff(v1, v2)) {
-            out.push({ field: "relations", op: "property-member-remove", value: { key: pred, value: v } });
+            out.push({
+                field: "relations",
+                op: "property-member-remove",
+                value: { key: pred, value: v },
+            });
         }
         for (const v of arrayDiff(v2, v1)) {
-            out.push({ field: "relations", op: "property-member-add", value: { key: pred, value: v } });
+            out.push({
+                field: "relations",
+                op: "property-member-add",
+                value: { key: pred, value: v },
+            });
         }
     }
     for (const pred of Object.keys(b)) {
         if (a[pred]) continue;
         for (const v of relationValues(b[pred])) {
-            out.push({ field: "relations", op: "property-member-add", value: { key: pred, value: v } });
+            out.push({
+                field: "relations",
+                op: "property-member-add",
+                value: { key: pred, value: v },
+            });
         }
     }
     return out;
@@ -297,7 +330,11 @@ function htmlDiff(field: string, a: string, b = ""): Change | undefined {
  * The changes that turn `a` into `b`. Tags, collections and relations are
  * diffed member by member; creators as a whole (order matters).
  */
-export function diff(a: ObjectJSON, b: ObjectJSON, ignoreFields: readonly string[] = []): Change[] {
+export function diff(
+    a: ObjectJSON,
+    b: ObjectJSON,
+    ignoreFields: readonly string[] = [],
+): Change[] {
     let out: Change[] = [];
     const skip = new Set(["key", "version", ...ignoreFields]);
 
@@ -310,16 +347,30 @@ export function diff(a: ObjectJSON, b: ObjectJSON, ignoreFields: readonly string
 
         switch (field) {
             case "creators":
-                out = out.concat(creatorsDiff(v1 as unknown[], v2 as unknown[] | undefined));
+                out = out.concat(
+                    creatorsDiff(v1 as unknown[], v2 as unknown[] | undefined),
+                );
                 break;
             case "collections":
-                out = out.concat(collectionsDiff((v1 ?? []) as string[], v2 as string[] | undefined));
+                out = out.concat(
+                    collectionsDiff(
+                        (v1 ?? []) as string[],
+                        v2 as string[] | undefined,
+                    ),
+                );
                 break;
             case "relations":
-                out = out.concat(relationsDiff((v1 ?? {}) as Relations, v2 as Relations | undefined));
+                out = out.concat(
+                    relationsDiff(
+                        (v1 ?? {}) as Relations,
+                        v2 as Relations | undefined,
+                    ),
+                );
                 break;
             case "tags":
-                out = out.concat(tagsDiff((v1 ?? []) as Tag[], v2 as Tag[] | undefined));
+                out = out.concat(
+                    tagsDiff((v1 ?? []) as Tag[], v2 as Tag[] | undefined),
+                );
                 break;
             case "note": {
                 const c = htmlDiff(field, str(v1), str(v2));
@@ -330,8 +381,10 @@ export function diff(a: ObjectJSON, b: ObjectJSON, ignoreFields: readonly string
                 if (v1 === v2) break;
                 // The server answers `deleted: 1`; a local trash writes `true`.
                 if (field === "deleted" && !!v1 === !!v2) break;
-                if (hasValue(v1) && !hasValue(v2)) out.push({ field, op: "delete" });
-                else if (!hasValue(v1) && hasValue(v2)) out.push({ field, op: "add", value: v2 });
+                if (hasValue(v1) && !hasValue(v2))
+                    out.push({ field, op: "delete" });
+                else if (!hasValue(v1) && hasValue(v2))
+                    out.push({ field, op: "add", value: v2 });
                 else out.push({ field, op: "modify", value: v2 });
         }
     }
@@ -341,10 +394,19 @@ export function diff(a: ObjectJSON, b: ObjectJSON, ignoreFields: readonly string
         const v = b[field];
         // A member field absent from `a` is an empty one: diffed member by
         // member, so the same addition on two sides is recognised as such.
-        if (field === "tags" || field === "collections" || field === "relations") {
-            if (field === "tags") out = out.concat(tagsDiff([], v as Tag[] | undefined));
-            else if (field === "collections") out = out.concat(collectionsDiff([], v as string[] | undefined));
-            else out = out.concat(relationsDiff({}, v as Relations | undefined));
+        if (
+            field === "tags" ||
+            field === "collections" ||
+            field === "relations"
+        ) {
+            if (field === "tags")
+                out = out.concat(tagsDiff([], v as Tag[] | undefined));
+            else if (field === "collections")
+                out = out.concat(
+                    collectionsDiff([], v as string[] | undefined),
+                );
+            else
+                out = out.concat(relationsDiff({}, v as Relations | undefined));
             continue;
         }
         if (
@@ -366,7 +428,10 @@ export function diff(a: ObjectJSON, b: ObjectJSON, ignoreFields: readonly string
 /* ------------------------------------------------------------------ */
 
 /** A copy of `json` with `changes` (from `diff`) applied. */
-export function applyChanges(json: ObjectJSON, changes: readonly Change[]): ObjectJSON {
+export function applyChanges(
+    json: ObjectJSON,
+    changes: readonly Change[],
+): ObjectJSON {
     const out = structuredClone(json);
     for (const c of changes) {
         switch (c.op) {
@@ -380,7 +445,8 @@ export function applyChanges(json: ObjectJSON, changes: readonly Change[]): Obje
             case "member-add": {
                 if (c.field === "collections") {
                     const list = (out.collections ??= []) as string[];
-                    if (!list.includes(c.value as string)) list.push(c.value as string);
+                    if (!list.includes(c.value as string))
+                        list.push(c.value as string);
                 } else if (c.field === "tags") {
                     const list = (out.tags ??= []) as Tag[];
                     if (!list.some((t) => tagsEqual(t, c.value as Tag))) {
@@ -398,7 +464,9 @@ export function applyChanges(json: ObjectJSON, changes: readonly Change[]): Obje
                     if (pos !== -1) list.splice(pos, 1);
                 } else if (c.field === "tags") {
                     const list = (out.tags ?? []) as Tag[];
-                    const pos = list.findIndex((t) => tagsEqual(t, c.value as Tag));
+                    const pos = list.findIndex((t) =>
+                        tagsEqual(t, c.value as Tag),
+                    );
                     if (pos !== -1) list.splice(pos, 1);
                 } else {
                     throw new Error(`Unexpected field '${c.field}'`);
@@ -406,8 +474,12 @@ export function applyChanges(json: ObjectJSON, changes: readonly Change[]): Obje
                 break;
             }
             case "property-member-add": {
-                if (c.field !== "relations") throw new Error(`Unexpected field '${c.field}'`);
-                const { key, value } = c.value as { key: string; value: string };
+                if (c.field !== "relations")
+                    throw new Error(`Unexpected field '${c.field}'`);
+                const { key, value } = c.value as {
+                    key: string;
+                    value: string;
+                };
                 const rel = (out.relations ??= {}) as Relations;
                 const vals = relationValues(rel[key]).slice();
                 if (!vals.includes(value)) vals.push(value);
@@ -415,8 +487,12 @@ export function applyChanges(json: ObjectJSON, changes: readonly Change[]): Obje
                 break;
             }
             case "property-member-remove": {
-                if (c.field !== "relations") throw new Error(`Unexpected field '${c.field}'`);
-                const { key, value } = c.value as { key: string; value: string };
+                if (c.field !== "relations")
+                    throw new Error(`Unexpected field '${c.field}'`);
+                const { key, value } = c.value as {
+                    key: string;
+                    value: string;
+                };
                 const rel = out.relations as Relations | undefined;
                 const current = rel?.[key];
                 if (!rel || current === undefined) break;
@@ -441,12 +517,28 @@ export function applyChanges(json: ObjectJSON, changes: readonly Change[]): Obje
 
 /** Decodes the entities an HTML serializer must emit, plus numeric ones. */
 function decodeEntities(text: string): string {
-    const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-    return text.replace(/&(#[0-9]+|#x[0-9a-f]+|[a-z]+);/gi, (whole, body: string) => {
-        if (!body.startsWith("#")) return named[body.toLowerCase()] ?? whole;
-        const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
-        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    });
+    const named: Record<string, string> = {
+        amp: "&",
+        lt: "<",
+        gt: ">",
+        quot: '"',
+        apos: "'",
+        nbsp: " ",
+    };
+    return text.replace(
+        /&(#[0-9]+|#x[0-9a-f]+|[a-z]+);/gi,
+        (whole, body: string) => {
+            if (!body.startsWith("#"))
+                return named[body.toLowerCase()] ?? whole;
+            const code =
+                body[1] === "x" || body[1] === "X"
+                    ? parseInt(body.slice(2), 16)
+                    : parseInt(body.slice(1), 10);
+            return code > 0 && code <= 0x10ffff
+                ? String.fromCodePoint(code)
+                : whole;
+        },
+    );
 }
 
 /**
@@ -510,26 +602,45 @@ export function reconcile3(
             if (c1.field !== c2.field) continue;
 
             if (c1.op.startsWith("member-") && c2.op.startsWith("member-")) {
-                if (c1.field === "collections" && c1.value !== c2.value) continue;
-                if (c1.field === "tags" && !tagsEqual(c1.value as Tag, c2.value as Tag)) {
+                if (c1.field === "collections" && c1.value !== c2.value)
+                    continue;
+                if (
+                    c1.field === "tags" &&
+                    !tagsEqual(c1.value as Tag, c2.value as Tag)
+                ) {
                     // The same tag added with different types: treat as a
                     // modify to the remote type.
                     const t1 = c1.value as Tag;
                     const t2 = c2.value as Tag;
-                    if (c1.op === "member-add" && c2.op === "member-add" && t1.tag === t2.tag) {
+                    if (
+                        c1.op === "member-add" &&
+                        c2.op === "member-add" &&
+                        t1.tag === t2.tag
+                    ) {
                         changeset1.splice(i--, 1);
                         if (i < 0) i = 0;
                         changeset2.splice(j--, 1);
                         if ((t1.type ?? 0) > 0) {
-                            changeset2.push({ field: "tags", op: "member-remove", value: t1 });
-                            changeset2.push({ field: "tags", op: "member-add", value: t2 });
+                            changeset2.push({
+                                field: "tags",
+                                op: "member-remove",
+                                value: t1,
+                            });
+                            changeset2.push({
+                                field: "tags",
+                                op: "member-add",
+                                value: t2,
+                            });
                         }
                     }
                     continue;
                 }
             }
 
-            if (c1.op.startsWith("property-member-") && c2.op.startsWith("property-member-")) {
+            if (
+                c1.op.startsWith("property-member-") &&
+                c2.op.startsWith("property-member-")
+            ) {
                 const v1 = c1.value as { key: string; value: string };
                 const v2 = c2.value as { key: string; value: string };
                 if (v1.key !== v2.key || v1.value !== v2.value) continue;
@@ -537,10 +648,17 @@ export function reconcile3(
 
             // Equal or in conflict from here on.
 
-            if (c1.field === "creators" && c1.op === "modify" && c2.op === "modify") {
+            if (
+                c1.field === "creators" &&
+                c1.op === "modify" &&
+                c2.op === "modify"
+            ) {
                 const a = c1.value as unknown[];
                 const b = c2.value as unknown[];
-                if (a.length === b.length && a.every((c, n) => creatorsEqual(c, b[n]))) {
+                if (
+                    a.length === b.length &&
+                    a.every((c, n) => creatorsEqual(c, b[n]))
+                ) {
                     matchedLocal.add(i);
                     changeset2.splice(j--, 1);
                     continue;
@@ -549,8 +667,11 @@ export function reconcile3(
 
             const same =
                 (c1.op === "delete" && c2.op === "delete") ||
-                (c1.op === c2.op && /^(property-)?member-(add|remove)$/.test(c1.op)) ||
-                (c1.op !== "delete" && c2.op !== "delete" && !fieldChanged(c1.field, c1.value, c2.value));
+                (c1.op === c2.op &&
+                    /^(property-)?member-(add|remove)$/.test(c1.op)) ||
+                (c1.op !== "delete" &&
+                    c2.op !== "delete" &&
+                    !fieldChanged(c1.field, c1.value, c2.value));
             if (same) {
                 matchedLocal.add(i);
                 changeset2.splice(j--, 1);
@@ -586,7 +707,10 @@ export function reconcile2(
 
     for (const c2 of diff(local, remote, ignoreFields)) {
         if (c2.op.endsWith("-remove")) continue;
-        if (c2.op.startsWith("member-") || c2.op.startsWith("property-member-")) {
+        if (
+            c2.op.startsWith("member-") ||
+            c2.op.startsWith("property-member-")
+        ) {
             changes.push(c2);
             continue;
         }
@@ -594,15 +718,20 @@ export function reconcile2(
             changes.push(c2);
             continue;
         }
-        const remoteSide: Change = c2.op === "modify" ? { ...c2, op: "add" } : c2;
+        const remoteSide: Change =
+            c2.op === "modify" ? { ...c2, op: "add" } : c2;
         const val = local[c2.field];
         const localSide: Change =
-            val !== undefined ? { field: c2.field, op: "add", value: val } : { field: c2.field, op: "delete" };
+            val !== undefined
+                ? { field: c2.field, op: "add", value: val }
+                : { field: c2.field, op: "delete" };
         conflicts.push([localSide, remoteSide]);
     }
 
     // Local member additions the remote lacks are still to be uploaded.
-    const localChanged = diff(remote, local, ignoreFields).some((c) => c.op.endsWith("-add"));
+    const localChanged = diff(remote, local, ignoreFields).some((c) =>
+        c.op.endsWith("-add"),
+    );
     return settleNoteMarkup({ changes, conflicts, localChanged });
 }
 
@@ -610,7 +739,13 @@ export function reconcile2(
 /*  Content equality                                                  */
 /* ------------------------------------------------------------------ */
 
-const EQUALITY_IGNORED = new Set(["key", "version", "dateModified", "dateAdded", "annotationIsExternal"]);
+const EQUALITY_IGNORED = new Set([
+    "key",
+    "version",
+    "dateModified",
+    "dateAdded",
+    "annotationIsExternal",
+]);
 
 function isEmpty(v: unknown): boolean {
     return (
@@ -619,7 +754,9 @@ function isEmpty(v: unknown): boolean {
         v === "" ||
         v === false ||
         (Array.isArray(v) && v.length === 0) ||
-        (typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 0)
+        (typeof v === "object" &&
+            !Array.isArray(v) &&
+            Object.keys(v).length === 0)
     );
 }
 
@@ -650,9 +787,18 @@ function comparable(data: ObjectJSON): Record<string, unknown> {
             }
         }
         if (k === "tags" && Array.isArray(v)) {
-            v = (v as Tag[]).map(cleanTag).sort((a, b) => (a.tag === b.tag ? (a.type ?? 0) - (b.type ?? 0) : a.tag < b.tag ? -1 : 1));
+            v = (v as Tag[])
+                .map(cleanTag)
+                .sort((a, b) =>
+                    a.tag === b.tag
+                        ? (a.type ?? 0) - (b.type ?? 0)
+                        : a.tag < b.tag
+                          ? -1
+                          : 1,
+                );
         }
-        if (k === "collections" && Array.isArray(v)) v = [...(v as string[])].sort();
+        if (k === "collections" && Array.isArray(v))
+            v = [...(v as string[])].sort();
         if (k === "deleted") v = !!v;
         out[k] = canonical(v);
     }

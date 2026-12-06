@@ -37,7 +37,8 @@ export type ConnectionApi = Record<never, never>;
  * worker to wire each facade to the current layer, the main thread to add
  * the generation to each call.
  */
-export const CONNECTION_FACADES = [] as const satisfies readonly (keyof ConnectionApi)[];
+export const CONNECTION_FACADES =
+    [] as const satisfies readonly (keyof ConnectionApi)[];
 
 /** Fails to compile while a key of `ConnectionApi` is missing from the list. */
 export const CONNECTION_FACADES_COMPLETE: [

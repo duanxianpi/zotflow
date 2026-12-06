@@ -195,8 +195,8 @@ function describeOpaque(value: unknown): string {
     if (typeof value === "symbol") return value.toString();
     if (typeof value === "function") return `[function ${value.name}]`;
     if (typeof value === "object" && value !== null) {
-        const name = (value as { constructor?: { name?: unknown } })
-            .constructor?.name;
+        const name = (value as { constructor?: { name?: unknown } }).constructor
+            ?.name;
         return `[${typeof name === "string" ? name : "object"}]`;
     }
     return typeof value;

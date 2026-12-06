@@ -74,9 +74,7 @@ export class WorkerRuntime<G extends object, C extends object> {
     static async start<G extends object, C extends object>(
         options: RuntimeOptions<G, C>,
     ): Promise<WorkerRuntime<G, C>> {
-        const global = await options.buildGlobal(
-            makeScope(options.host, null),
-        );
+        const global = await options.buildGlobal(makeScope(options.host, null));
         const runtime = new WorkerRuntime(options, global);
         try {
             await runtime.switchConnection();
@@ -187,9 +185,10 @@ export class WorkerRuntime<G extends object, C extends object> {
                                 `${name}.${method} is not a method`,
                             );
                         }
-                        return await (
-                            fn as (...a: unknown[]) => unknown
-                        ).apply(facade, args);
+                        return await (fn as (...a: unknown[]) => unknown).apply(
+                            facade,
+                            args,
+                        );
                     };
                 },
             },

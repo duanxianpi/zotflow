@@ -36,7 +36,13 @@ function deps(features: Feature[]) {
         fake,
         log,
         start: () =>
-            startAppMain({ plugin, worker: fake.worker, log, notify, features }),
+            startAppMain({
+                plugin,
+                worker: fake.worker,
+                log,
+                notify,
+                features,
+            }),
     };
 }
 

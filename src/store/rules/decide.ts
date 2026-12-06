@@ -16,7 +16,13 @@
  */
 import { normalizeItem, toZoteroDate } from "store/rules/normalize";
 import { withLocalFields } from "store/rules/model";
-import { applyChanges, patch, reconcile2, reconcile3, sameContent } from "store/rules/reconcile";
+import {
+    applyChanges,
+    patch,
+    reconcile2,
+    reconcile3,
+    sameContent,
+} from "store/rules/reconcile";
 
 import type { KeyState } from "store/rules/model";
 import type {
@@ -35,8 +41,15 @@ function dataOf(row: AnyIDBZoteroItem): ItemDataJSON {
 }
 
 /** A clean row built from server JSON, keeping the device-local fields. */
-export function fromServer(remote: AnyZoteroItem, libraryID: number, prev?: AnyIDBZoteroItem): AnyIDBZoteroItem {
-    const row = withLocalFields(normalizeItem(structuredClone(remote), libraryID), prev);
+export function fromServer(
+    remote: AnyZoteroItem,
+    libraryID: number,
+    prev?: AnyIDBZoteroItem,
+): AnyIDBZoteroItem {
+    const row = withLocalFields(
+        normalizeItem(structuredClone(remote), libraryID),
+        prev,
+    );
     row.synced = 1;
     delete row.localOnly;
     if (prev?.csljson && !row.csljson) row.csljson = prev.csljson;
@@ -44,7 +57,12 @@ export function fromServer(remote: AnyZoteroItem, libraryID: number, prev?: AnyI
 }
 
 /** `row` with its data replaced, keeping the envelope and local fields. */
-function withData(row: AnyIDBZoteroItem, data: ItemDataJSON, version: number, synced: 0 | 1): AnyIDBZoteroItem {
+function withData(
+    row: AnyIDBZoteroItem,
+    data: ItemDataJSON,
+    version: number,
+    synced: 0 | 1,
+): AnyIDBZoteroItem {
     return {
         ...row,
         version,
@@ -53,13 +71,21 @@ function withData(row: AnyIDBZoteroItem, data: ItemDataJSON, version: number, sy
     } as unknown as AnyIDBZoteroItem;
 }
 
-function conflictFields(conflicts: ReturnType<typeof reconcile3>["conflicts"]): string[] {
+function conflictFields(
+    conflicts: ReturnType<typeof reconcile3>["conflicts"],
+): string[] {
     return [...new Set(conflicts.map(([c]) => c.field))];
 }
 
 /** The fields that differ between two versions, for a conflict listing. */
-export function differingFields(local: ItemDataJSON, remote: ItemDataJSON, base?: ItemDataJSON): string[] {
-    const r = base ? reconcile3(base, local, remote) : reconcile2(local, remote);
+export function differingFields(
+    local: ItemDataJSON,
+    remote: ItemDataJSON,
+    base?: ItemDataJSON,
+): string[] {
+    const r = base
+        ? reconcile3(base, local, remote)
+        : reconcile2(local, remote);
     return conflictFields(r.conflicts);
 }
 
@@ -98,7 +124,11 @@ export interface RemoteContext {
 }
 
 /** Processes one object from a download (§4.3). */
-export function onRemoteObject(state: KeyState, remote: AnyZoteroItem, ctx: RemoteContext): RemoteResult {
+export function onRemoteObject(
+    state: KeyState,
+    remote: AnyZoteroItem,
+    ctx: RemoteContext,
+): RemoteResult {
     const { row, cache, deleteLog, journal, conflict } = state;
     const data = remote.data as unknown as ItemDataJSON;
     const ignored: RemoteResult = { next: state, outcome: "ignored" };
@@ -187,7 +217,9 @@ export function onRemoteObject(state: KeyState, remote: AnyZoteroItem, ctx: Remo
                     ...differingFields(
                         local,
                         data,
-                        row.version === 0 || conflict.kind === "remote-deleted" ? undefined : cache?.data,
+                        row.version === 0 || conflict.kind === "remote-deleted"
+                            ? undefined
+                            : cache?.data,
                     ),
                 ]),
             ],
@@ -204,7 +236,12 @@ export function onRemoteObject(state: KeyState, remote: AnyZoteroItem, ctx: Remo
     let base = row.version === 0 ? undefined : cache?.data;
     if (ownWrite) {
         base = data;
-        next.cache = { libraryID: ctx.libraryID, key: remote.key, version: remote.version, data: structuredClone(data) };
+        next.cache = {
+            libraryID: ctx.libraryID,
+            key: remote.key,
+            version: remote.version,
+            data: structuredClone(data),
+        };
     }
     const r = base ? reconcile3(base, local, data) : reconcile2(local, data);
 
@@ -225,9 +262,21 @@ export function onRemoteObject(state: KeyState, remote: AnyZoteroItem, ctx: Remo
             }
         }
         const changesOf = (changes: typeof r.changes, field: string) =>
-            JSON.stringify(changes.filter((c) => c.field === field).map((c) => [c.op, c.value]).sort());
-        for (const field of new Set([...r.changes, ...fromSent.changes].map((c) => c.field))) {
-            if (listed.has(field) || changesOf(r.changes, field) === changesOf(fromSent.changes, field)) continue;
+            JSON.stringify(
+                changes
+                    .filter((c) => c.field === field)
+                    .map((c) => [c.op, c.value])
+                    .sort(),
+            );
+        for (const field of new Set(
+            [...r.changes, ...fromSent.changes].map((c) => c.field),
+        )) {
+            if (
+                listed.has(field) ||
+                changesOf(r.changes, field) ===
+                    changesOf(fromSent.changes, field)
+            )
+                continue;
             listed.add(field);
             r.conflicts.push([
                 { field, op: "modify", value: local[field] },
@@ -260,7 +309,12 @@ export function onRemoteObject(state: KeyState, remote: AnyZoteroItem, ctx: Remo
     // becomes the base the next patch is computed against.
     next.row = withData(row, merged, remote.version, 0);
     if (remote.csljson) next.row.csljson = remote.csljson;
-    next.cache = { libraryID: ctx.libraryID, key: remote.key, version: remote.version, data: structuredClone(data) };
+    next.cache = {
+        libraryID: ctx.libraryID,
+        key: remote.key,
+        version: remote.version,
+        data: structuredClone(data),
+    };
     return { next, outcome: ownWrite ? "own-write" : "merged" };
 }
 
@@ -271,7 +325,12 @@ export function onRemoteObject(state: KeyState, remote: AnyZoteroItem, ctx: Remo
 export function isLocalRecreation(state: KeyState): boolean {
     // In conflict, the server's object under this key has been seen: its
     // deletion is news.
-    return !!state.row && state.row.version === 0 && !state.journal && !state.conflict;
+    return (
+        !!state.row &&
+        state.row.version === 0 &&
+        !state.journal &&
+        !state.conflict
+    );
 }
 
 /** Whether a row holds something of the user's that a remote deletion must not drop. */
@@ -285,7 +344,13 @@ export function hasPendingChanges(state: KeyState): boolean {
 }
 
 /** A member of a remote-deletion group (§5.4). */
-export function joinGroup(state: KeyState, libraryID: number, key: string, group: string, now: string): KeyState {
+export function joinGroup(
+    state: KeyState,
+    libraryID: number,
+    key: string,
+    group: string,
+    now: string,
+): KeyState {
     return {
         ...state,
         journal: undefined,
@@ -308,12 +373,18 @@ export function settleJournal(state: KeyState): KeyState {
     // A create that never landed and was trashed or deleted since: there is
     // nothing left to send — also inside a remote-deletion group, which says
     // only that its parent is gone.
-    if (row && row.version === 0 && dataOf(row).deleted && (!state.conflict || state.conflict.kind === "remote-deleted")) {
+    if (
+        row &&
+        row.version === 0 &&
+        dataOf(row).deleted &&
+        (!state.conflict || state.conflict.kind === "remote-deleted")
+    ) {
         next.row = undefined;
         next.cache = undefined;
         next.conflict = undefined;
     }
-    if (!row && deleteLog && deleteLog.version === 0 && !state.conflict) next.deleteLog = undefined;
+    if (!row && deleteLog && deleteLog.version === 0 && !state.conflict)
+        next.deleteLog = undefined;
     return next;
 }
 
@@ -330,7 +401,11 @@ export type WriteObject = ItemDataJSON & { key: string; version: number };
  * is refused (412) instead of silently merged into that item; a row with a
  * merge base sends only the fields that differ from it.
  */
-export function beforeSend(state: KeyState, key: string, now: string): { next: KeyState; payload: WriteObject } {
+export function beforeSend(
+    state: KeyState,
+    key: string,
+    now: string,
+): { next: KeyState; payload: WriteObject } {
     const row = state.row!;
     const data = dataOf(row);
     let body: ItemDataJSON;
@@ -374,7 +449,8 @@ export type WriteResult =
     | { type: "failed"; code: number; message: string };
 
 /** What the sync loop must do after a write's result. */
-export type FollowUp = "none" | "full-sync" | "missing-parent" | "refused" | "retry-later";
+export type FollowUp =
+    "none" | "full-sync" | "missing-parent" | "refused" | "retry-later";
 
 /** Applies one object's write result (§4.6). `sent` is the state as it was sent. */
 export function afterWrite(
@@ -389,8 +465,12 @@ export function afterWrite(
 
     if (result.type === "failed") {
         const { code, message } = result;
-        if (code === 404 || code === 412) return { next, followUp: "full-sync" };
-        if ((code === 400 || code === 409) && /parent|collection/i.test(message)) {
+        if (code === 404 || code === 412)
+            return { next, followUp: "full-sync" };
+        if (
+            (code === 400 || code === 409) &&
+            /parent|collection/i.test(message)
+        ) {
             return { next, followUp: "missing-parent" };
         }
         if (code >= 400 && code < 500 && row) {
@@ -412,12 +492,16 @@ export function afterWrite(
         // Deleted while the write was in flight: the delete is still to be
         // sent, against the version the write produced.
         if (state.deleteLog && result.type === "success") {
-            next.deleteLog = { ...state.deleteLog, version: result.echo.version };
+            next.deleteLog = {
+                ...state.deleteLog,
+                version: result.echo.version,
+            };
         }
         return { next, followUp: "none" };
     }
 
-    const unchangedSince = (row.localRevision ?? 0) === sent.revision && !state.conflict;
+    const unchangedSince =
+        (row.localRevision ?? 0) === sent.revision && !state.conflict;
     if (result.type === "unchanged") {
         if (row.synced === 1) return { next, followUp: "none" };
         if (unchangedSince) {
@@ -425,7 +509,12 @@ export function afterWrite(
             next.cache = undefined;
         } else if (row.version > 0) {
             // The server holds what was sent; later edits go on top of it.
-            next.cache = { libraryID, key: row.key, version: row.version, data: structuredClone(sent.data) };
+            next.cache = {
+                libraryID,
+                key: row.key,
+                version: row.version,
+                data: structuredClone(sent.data),
+            };
         }
         return { next, followUp: "none" };
     }
@@ -438,7 +527,12 @@ export function afterWrite(
         // Edited (or trashed) while the write was in flight: keep the edit,
         // based on what the server now holds.
         next.row = { ...row, version: echo.version, synced: 0 };
-        next.cache = { libraryID, key: row.key, version: echo.version, data: structuredClone(echo.data as unknown as ItemDataJSON) };
+        next.cache = {
+            libraryID,
+            key: row.key,
+            version: echo.version,
+            data: structuredClone(echo.data as unknown as ItemDataJSON),
+        };
     }
     return { next, followUp: "none" };
 }
@@ -462,11 +556,25 @@ export function markForRecreation(state: KeyState): KeyState {
  * the first edit of a clean row keeps the server copy it started from as
  * the merge base.
  */
-export function afterLocalEdit(state: KeyState, edited: AnyIDBZoteroItem): KeyState {
+export function afterLocalEdit(
+    state: KeyState,
+    edited: AnyIDBZoteroItem,
+): KeyState {
     const { row } = state;
     const next: KeyState = { ...state, row: edited };
-    if (row && row.synced === 1 && !row.localOnly && row.version > 0 && !state.cache) {
-        next.cache = { libraryID: row.libraryID, key: row.key, version: row.version, data: structuredClone(dataOf(row)) };
+    if (
+        row &&
+        row.synced === 1 &&
+        !row.localOnly &&
+        row.version > 0 &&
+        !state.cache
+    ) {
+        next.cache = {
+            libraryID: row.libraryID,
+            key: row.key,
+            version: row.version,
+            data: structuredClone(dataOf(row)),
+        };
     }
     return next;
 }
@@ -476,17 +584,26 @@ export function afterLocalEdit(state: KeyState, edited: AnyIDBZoteroItem): KeySt
  * The row goes at once; what the server still has to learn goes to the
  * delete log.
  */
-export function afterLocalDelete(state: KeyState, now: string): { next: KeyState; leftGroup?: string } {
+export function afterLocalDelete(
+    state: KeyState,
+    now: string,
+): { next: KeyState; leftGroup?: string } {
     const { row, journal, conflict } = state;
     if (!row) return { next: state };
     if (row.localOnly) return { next: {} };
 
-    const leftGroup = conflict?.kind === "remote-deleted" ? conflict.group : undefined;
+    const leftGroup =
+        conflict?.kind === "remote-deleted" ? conflict.group : undefined;
     // Never sent and nothing of the server's under this key: nothing to
     // delete there. (A refused write is answered by the delete.)
     // A merge base on a new row means the key existed on the server (a
     // Keep Local re-creation): the server may have it again, so log it.
-    if (row.version === 0 && !journal && !state.cache && conflict?.kind !== "changed") {
+    if (
+        row.version === 0 &&
+        !journal &&
+        !state.cache &&
+        conflict?.kind !== "changed"
+    ) {
         return { next: {}, leftGroup };
     }
 
@@ -505,7 +622,9 @@ export function afterLocalDelete(state: KeyState, now: string): { next: KeyState
     };
     // Still in conflict with a remote copy: now with the local side deleted.
     const nextConflict: IDBSyncConflict | undefined =
-        conflict?.kind === "changed" && conflict.remote ? { ...conflict, kind: "local-deleted", fields: [] } : undefined;
+        conflict?.kind === "changed" && conflict.remote
+            ? { ...conflict, kind: "local-deleted", fields: [] }
+            : undefined;
     return { next: { deleteLog, journal, conflict: nextConflict }, leftGroup };
 }
 
@@ -537,10 +656,20 @@ export function acceptRemoteBlocked(state: KeyState): string | undefined {
  * fields the conflict listed keep their local value even if a later local
  * edit set one back to the base value (the user saw local vs remote there).
  */
-function keptLocal(local: ItemDataJSON, remote: ItemDataJSON, base: ItemDataJSON | undefined, listed: string[]): ItemDataJSON {
-    const r = base ? reconcile3(base, local, remote) : reconcile2(local, remote);
+function keptLocal(
+    local: ItemDataJSON,
+    remote: ItemDataJSON,
+    base: ItemDataJSON | undefined,
+    listed: string[],
+): ItemDataJSON {
+    const r = base
+        ? reconcile3(base, local, remote)
+        : reconcile2(local, remote);
     const own = new Set([...listed, ...r.conflicts.map(([c]) => c.field)]);
-    return applyChanges(local, r.changes.filter((c) => !own.has(c.field)));
+    return applyChanges(
+        local,
+        r.changes.filter((c) => !own.has(c.field)),
+    );
 }
 
 /** The merge base of a `changed` conflict: none for a row never on the server. */
@@ -559,8 +688,12 @@ export function mergeConflictFields(state: KeyState): string[] {
     const { row, conflict } = state;
     if (conflict?.kind !== "changed" || !row || !conflict.remote) return [];
     const base = mergeBase(state);
-    const r = base ? reconcile3(base, dataOf(row), conflict.remote) : reconcile2(dataOf(row), conflict.remote);
-    return [...new Set([...conflict.fields, ...r.conflicts.map(([c]) => c.field)])];
+    const r = base
+        ? reconcile3(base, dataOf(row), conflict.remote)
+        : reconcile2(dataOf(row), conflict.remote);
+    return [
+        ...new Set([...conflict.fields, ...r.conflicts.map(([c]) => c.field)]),
+    ];
 }
 
 /**
@@ -569,9 +702,13 @@ export function mergeConflictFields(state: KeyState): string[] {
  * conflicting field unless `choices` names the remote side. Undefined for
  * any other conflict.
  */
-export function mergedData(state: KeyState, choices: Record<string, FieldChoice> = {}): ItemDataJSON | undefined {
+export function mergedData(
+    state: KeyState,
+    choices: Record<string, FieldChoice> = {},
+): ItemDataJSON | undefined {
     const { row, conflict } = state;
-    if (conflict?.kind !== "changed" || !row || !conflict.remote) return undefined;
+    if (conflict?.kind !== "changed" || !row || !conflict.remote)
+        return undefined;
     const local = dataOf(row);
     const remote = conflict.remote;
     const data = keptLocal(local, remote, mergeBase(state), conflict.fields);
@@ -590,12 +727,18 @@ export function mergedData(state: KeyState, choices: Record<string, FieldChoice>
  */
 export function acceptRemoteCopy(state: KeyState): KeyState {
     const { row, conflict } = state;
-    if (conflict?.kind !== "changed" || !row || !conflict.remote) return acceptRemote(state);
+    if (conflict?.kind !== "changed" || !row || !conflict.remote)
+        return acceptRemote(state);
     return {
         ...state,
         conflict: undefined,
         cache: undefined,
-        row: withData(row, conflict.remote, conflict.remoteVersion || row.version, 1),
+        row: withData(
+            row,
+            conflict.remote,
+            conflict.remoteVersion || row.version,
+            1,
+        ),
     };
 }
 
@@ -614,7 +757,14 @@ export function keepLocal(state: KeyState, merged?: ItemDataJSON): KeyState {
             if (!row || !remote) return next;
             // By default: the local side of every conflicting field, plus
             // the remote changes that did not conflict.
-            const data = merged ?? keptLocal(dataOf(row), remote, mergeBase(state), conflict.fields);
+            const data =
+                merged ??
+                keptLocal(
+                    dataOf(row),
+                    remote,
+                    mergeBase(state),
+                    conflict.fields,
+                );
             if (sameContent(data, remote)) {
                 next.row = withData(row, remote, conflict.remoteVersion, 1);
                 next.cache = undefined;
@@ -636,7 +786,11 @@ export function keepLocal(state: KeyState, merged?: ItemDataJSON): KeyState {
             return next;
         }
         case "local-deleted":
-            if (next.deleteLog) next.deleteLog = { ...next.deleteLog, version: conflict.remoteVersion };
+            if (next.deleteLog)
+                next.deleteLog = {
+                    ...next.deleteLog,
+                    version: conflict.remoteVersion,
+                };
             return next;
         case "refused":
             if (conflict.orphan) return keepOrphan(state);
@@ -682,8 +836,18 @@ export function acceptRemote(state: KeyState): KeyState {
 
     // Changed on both sides: the remote side of each conflicting field; the
     // changes that did not conflict merge as they would have without one.
-    if (conflict.kind === "changed" && row && conflict.remote && !conflict.orphan) {
-        const remoteSide = Object.fromEntries(mergeConflictFields(state).map((f): [string, FieldChoice] => [f, "remote"]));
+    if (
+        conflict.kind === "changed" &&
+        row &&
+        conflict.remote &&
+        !conflict.orphan
+    ) {
+        const remoteSide = Object.fromEntries(
+            mergeConflictFields(state).map((f): [string, FieldChoice] => [
+                f,
+                "remote",
+            ]),
+        );
         return keepLocal(state, mergedData(state, remoteSide));
     }
 
@@ -694,18 +858,30 @@ export function acceptRemote(state: KeyState): KeyState {
             // An orphan's server copy went with its parent: discard it.
             if (conflict.orphan) return {};
             if (conflict.remote) {
-                next.row = withData(row, conflict.remote, conflict.remoteVersion || row.version, 1);
+                next.row = withData(
+                    row,
+                    conflict.remote,
+                    conflict.remoteVersion || row.version,
+                    1,
+                );
                 next.cache = undefined;
                 return next;
             }
             if (row.version === 0) return {};
-            throw new Error(acceptRemoteBlocked(state) ?? "No remote copy to accept");
+            throw new Error(
+                acceptRemoteBlocked(state) ?? "No remote copy to accept",
+            );
         }
         case "local-deleted": {
             const snapshot = state.deleteLog?.snapshot;
             next.deleteLog = undefined;
             if (snapshot && conflict.remote) {
-                next.row = withData({ ...snapshot, synced: 1 }, conflict.remote, conflict.remoteVersion, 1);
+                next.row = withData(
+                    { ...snapshot, synced: 1 },
+                    conflict.remote,
+                    conflict.remoteVersion,
+                    1,
+                );
                 next.cache = undefined;
             }
             return next;
@@ -728,7 +904,12 @@ export function groupKeepLocal(state: KeyState): KeyState {
     const base =
         state.cache ??
         (row.synced === 1 && row.version > 0
-            ? { libraryID: row.libraryID, key: row.key, version: row.version, data: structuredClone(dataOf(row)) }
+            ? {
+                  libraryID: row.libraryID,
+                  key: row.key,
+                  version: row.version,
+                  data: structuredClone(dataOf(row)),
+              }
             : undefined);
     return {
         ...state,

@@ -33,9 +33,7 @@ export function createWorkerClient(
     return new Proxy({} as WorkerClient, {
         get(_target, name) {
             if (typeof name !== "string" || name === "then") return undefined;
-            const facade = (remote as unknown as Record<string, unknown>)[
-                name
-            ];
+            const facade = (remote as unknown as Record<string, unknown>)[name];
             if (!connection.has(name)) return facade;
             let client = wired.get(name);
             if (client === undefined) {

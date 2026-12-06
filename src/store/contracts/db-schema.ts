@@ -5,7 +5,10 @@ import type {
     ZoteroKey,
     ZoteroLibrary,
 } from "shared/zotero/api";
-import type { ZoteroItemData, ZoteroItemDataTypeMap } from "shared/zotero/item-data";
+import type {
+    ZoteroItemData,
+    ZoteroItemDataTypeMap,
+} from "shared/zotero/item-data";
 
 /** Key-value cache entry for the CSL renderer (styles, locales, index). */
 export interface IDBCslCacheEntry {
@@ -58,7 +61,8 @@ export interface IDBZoteroCollection {
 }
 
 /** An item's sync state as the tree view and counts see it (derived). */
-export type ItemSyncStatus = "synced" | "created" | "updated" | "ignore" | "conflict";
+export type ItemSyncStatus =
+    "synced" | "created" | "updated" | "ignore" | "conflict";
 
 /** Internal stored Zotero item with indexed fields and sync state. */
 interface _IDBZoteroItem<T extends ZoteroItemData> {
@@ -178,7 +182,8 @@ export interface IDBSyncDeleteLog {
  * - `remote-deleted`: changed here (or holds changed descendants), deleted on the server;
  * - `refused`: the server rejected the write (a 4xx other than 404/412).
  */
-export type SyncConflictKind = "changed" | "local-deleted" | "remote-deleted" | "refused";
+export type SyncConflictKind =
+    "changed" | "local-deleted" | "remote-deleted" | "refused";
 
 /** A conflict the user has to resolve. Rows in conflict are not uploaded. */
 export interface IDBSyncConflict {

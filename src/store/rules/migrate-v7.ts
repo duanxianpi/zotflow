@@ -51,7 +51,10 @@ export type V6Row = Omit<AnyIDBZoteroItem, "synced" | "syncStatus"> & {
 };
 
 /** What the plan needs of every v6 row (the rest is read only for the few rows below). */
-export type V6Index = Pick<V6Row, "libraryID" | "key" | "parentItem" | "syncStatus" | "syncError"> & {
+export type V6Index = Pick<
+    V6Row,
+    "libraryID" | "key" | "parentItem" | "syncStatus" | "syncError"
+> & {
     /** Deleted on this device and not yet deleted on the server (see `isLocalDelete`). */
     localDelete: boolean;
 };
@@ -76,7 +79,9 @@ const isBlockedV6 = (row: Pick<V6Row, "syncStatus" | "syncError">): boolean =>
  * message must match exactly: a successful upload cleared the message but
  * kept a stale server copy on the row.
  */
-const isHiddenConflictV6 = (row: Pick<V6Row, "syncStatus" | "syncError">): boolean =>
+const isHiddenConflictV6 = (
+    row: Pick<V6Row, "syncStatus" | "syncError">,
+): boolean =>
     row.syncStatus === "updated" && row.syncError === REMOTE_UPDATE_CONFLICT;
 
 /**
@@ -95,9 +100,14 @@ const isHiddenConflictV6 = (row: Pick<V6Row, "syncStatus" | "syncError">): boole
  * numbers distinct. So `true` is a delete made here, whatever the status;
  * `1` is the server's trash, kept as it is.
  */
-export function isLocalDelete(row: Pick<V6Row, "syncStatus" | "itemType" | "raw">): boolean {
+export function isLocalDelete(
+    row: Pick<V6Row, "syncStatus" | "itemType" | "raw">,
+): boolean {
     if (row.syncStatus === "deleted") return true;
-    return row.itemType === "annotation" && (row.raw?.data as { deleted?: unknown } | undefined)?.deleted === true;
+    return (
+        row.itemType === "annotation" &&
+        (row.raw?.data as { deleted?: unknown } | undefined)?.deleted === true
+    );
 }
 
 /** The index entry of a v6 row. */
@@ -117,7 +127,11 @@ export function toV6Index(row: V6Row): V6Index {
  * snapshot, and a conflict compares its data with the server copy.
  */
 export function needsWholeRow(row: V6Index): boolean {
-    return row.localDelete || row.syncStatus === "conflict" || isHiddenConflictV6(row);
+    return (
+        row.localDelete ||
+        row.syncStatus === "conflict" ||
+        isHiddenConflictV6(row)
+    );
 }
 
 export interface V7Plan {
@@ -146,8 +160,14 @@ function descendants(byParent: Map<string, V6Index[]>, key: string): V6Index[] {
  * Rewrites one row as v7 stores it, in place (it runs inside Dexie's
  * `modify`, row by row). `conflict` is the row's planned conflict, if any.
  */
-export function migrateRowV7(row: V6Row, conflict: IDBSyncConflict | undefined): AnyIDBZoteroItem {
-    const out = row as unknown as AnyIDBZoteroItem & { syncError?: unknown; serverCopyRaw?: unknown };
+export function migrateRowV7(
+    row: V6Row,
+    conflict: IDBSyncConflict | undefined,
+): AnyIDBZoteroItem {
+    const out = row as unknown as AnyIDBZoteroItem & {
+        syncError?: unknown;
+        serverCopyRaw?: unknown;
+    };
     const status = row.syncStatus;
     delete out.syncError;
     delete out.serverCopyRaw;
@@ -178,8 +198,17 @@ export function migrateRowV7(row: V6Row, conflict: IDBSyncConflict | undefined):
  * Plans the migration from a light index of every row plus the whole rows
  * `needsWholeRow` asks for, so the migration never holds the whole table.
  */
-export function planV7Migration(index: V6Index[], whole: V6Row[], now: string): V7Plan {
-    const plan: V7Plan = { removed: [], deleteLog: [], conflicts: [], groups: [] };
+export function planV7Migration(
+    index: V6Index[],
+    whole: V6Row[],
+    now: string,
+): V7Plan {
+    const plan: V7Plan = {
+        removed: [],
+        deleteLog: [],
+        conflicts: [],
+        groups: [],
+    };
     const wholeOf = new Map(whole.map((r) => [`${r.libraryID}/${r.key}`, r]));
     const libraries = new Map<number, V6Index[]>();
     for (const r of index) {
@@ -204,11 +233,19 @@ export function planV7Migration(index: V6Index[], whole: V6Row[], now: string): 
         // one remote deletion (a parent, its attachment, its annotations)
         // left a mark on each of them. They are one group: the topmost
         // marked ancestor's.
-        const blocked = new Set(rows.filter((r) => !r.localDelete && isBlockedV6(r)).map((r) => r.key));
+        const blocked = new Set(
+            rows
+                .filter((r) => !r.localDelete && isBlockedV6(r))
+                .map((r) => r.key),
+        );
         const groupRoot = (key: string): string => {
             let root = key;
             const seen = new Set([key]);
-            for (let p = byKey.get(key)?.parentItem; p && !seen.has(p); p = byKey.get(p)?.parentItem) {
+            for (
+                let p = byKey.get(key)?.parentItem;
+                p && !seen.has(p);
+                p = byKey.get(p)?.parentItem
+            ) {
                 seen.add(p);
                 if (blocked.has(p)) root = p;
             }
@@ -228,18 +265,29 @@ export function planV7Migration(index: V6Index[], whole: V6Row[], now: string): 
             allChildren.set(r.parentItem, list);
         }
         const ownChange = (r: V6Index) =>
-            !r.localDelete && !blocked.has(r.key) && r.syncStatus !== "synced" && r.syncStatus !== "ignore";
+            !r.localDelete &&
+            !blocked.has(r.key) &&
+            r.syncStatus !== "synced" &&
+            r.syncStatus !== "ignore";
         const explainedBelow = (key: string) =>
-            descendants(allChildren, key).some((d) => d.localDelete || blocked.has(d.key) || ownChange(d));
+            descendants(allChildren, key).some(
+                (d) => d.localDelete || blocked.has(d.key) || ownChange(d),
+            );
         const holdsChange = (members: string[]) =>
             members.some((k) => {
                 const r = byKey.get(k);
-                return !!r && (ownChange(r) || (blocked.has(k) && !explainedBelow(k)));
+                return (
+                    !!r &&
+                    (ownChange(r) || (blocked.has(k) && !explainedBelow(k)))
+                );
             });
 
         const conflicts = new Map<string, IDBSyncConflict>();
         for (const root of new Set([...blocked].map(groupRoot))) {
-            const members = [root, ...descendants(byParent, root).map((d) => d.key)];
+            const members = [
+                root,
+                ...descendants(byParent, root).map((d) => d.key),
+            ];
             if (!holdsChange(members)) {
                 // Only local deletes under it (each handled below): the
                 // remote deletion applies, nothing to ask about.
@@ -248,7 +296,15 @@ export function planV7Migration(index: V6Index[], whole: V6Row[], now: string): 
             }
             plan.groups.push({ libraryID, id: root, root, members });
             for (const m of members) {
-                conflicts.set(m, { libraryID, key: m, fields: [], createdAt: now, kind: "remote-deleted", remoteVersion: 0, group: root });
+                conflicts.set(m, {
+                    libraryID,
+                    key: m,
+                    fields: [],
+                    createdAt: now,
+                    kind: "remote-deleted",
+                    remoteVersion: 0,
+                    group: root,
+                });
             }
         }
 
@@ -274,7 +330,12 @@ export function planV7Migration(index: V6Index[], whole: V6Row[], now: string): 
                 // Changed on the server since: deleted here, changed there.
                 const remote = full.serverCopyRaw;
                 if (r.syncStatus === "conflict" && remote?.data) {
-                    conflicts.set(r.key, { ...base, kind: "local-deleted", remote: remote.data, remoteVersion: remote.version });
+                    conflicts.set(r.key, {
+                        ...base,
+                        kind: "local-deleted",
+                        remote: remote.data,
+                        remoteVersion: remote.version,
+                    });
                 }
                 continue;
             }
@@ -307,10 +368,17 @@ export function planV7Migration(index: V6Index[], whole: V6Row[], now: string): 
                     kind: "changed",
                     remote: serverCopyRaw.data,
                     remoteVersion: serverCopyRaw.version,
-                    fields: reconcile2(local, serverCopyRaw.data).conflicts.map(([c]) => c.field),
+                    fields: reconcile2(local, serverCopyRaw.data).conflicts.map(
+                        ([c]) => c.field,
+                    ),
                 });
             } else if (r.syncError && /^\d{3}:/.test(r.syncError)) {
-                conflicts.set(r.key, { ...base, kind: "refused", remoteVersion: 0, error: r.syncError });
+                conflicts.set(r.key, {
+                    ...base,
+                    kind: "refused",
+                    remoteVersion: 0,
+                    error: r.syncError,
+                });
             }
         }
         plan.conflicts.push(...conflicts.values());

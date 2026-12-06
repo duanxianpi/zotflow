@@ -1,4 +1,7 @@
-import type { IDBZoteroCollection, AnyIDBZoteroItem } from "store/contracts/db-schema";
+import type {
+    IDBZoteroCollection,
+    AnyIDBZoteroItem,
+} from "store/contracts/db-schema";
 import type { ZoteroCollection, AnyZoteroItem } from "shared/zotero/api";
 import { getField } from "shared/zotero/fields";
 
@@ -162,7 +165,9 @@ export type ItemIndexFields = Pick<
  * note edited in ZotFlow gets the same title it would get from a pull, and a
  * tag change is visible to tag search immediately.
  */
-export function deriveIndexFields(data: AnyZoteroItem["data"]): ItemIndexFields {
+export function deriveIndexFields(
+    data: AnyZoteroItem["data"],
+): ItemIndexFields {
     // Flatten creators for search
     const searchCreators: string[] = [];
     let creators: ZoteroCreator[] = [];

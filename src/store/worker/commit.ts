@@ -40,12 +40,19 @@ export function syncTables(db: ZotFlowDB): Table[] {
 }
 
 /** Runs `fn` in one read-write transaction over the sync tables. */
-export function syncTransaction<T>(db: ZotFlowDB, fn: () => Promise<T>): Promise<T> {
+export function syncTransaction<T>(
+    db: ZotFlowDB,
+    fn: () => Promise<T>,
+): Promise<T> {
     return db.transaction("rw", syncTables(db), fn);
 }
 
 /** Reads everything sync records about one object. */
-export async function readKey(db: ZotFlowDB, libraryID: number, key: string): Promise<KeyState> {
+export async function readKey(
+    db: ZotFlowDB,
+    libraryID: number,
+    key: string,
+): Promise<KeyState> {
     const id: [number, string] = [libraryID, key];
     const [row, cache, deleteLog, journal, conflict] = await Promise.all([
         db.items.get(id),
@@ -58,7 +65,10 @@ export async function readKey(db: ZotFlowDB, libraryID: number, key: string): Pr
 }
 
 /** A row as it is stored: derived columns recomputed, legacy fields gone. */
-function finalizeRow(row: AnyIDBZoteroItem, conflict: IDBSyncConflict | undefined): AnyIDBZoteroItem {
+function finalizeRow(
+    row: AnyIDBZoteroItem,
+    conflict: IDBSyncConflict | undefined,
+): AnyIDBZoteroItem {
     const out = structuredClone(row) as AnyIDBZoteroItem & {
         syncError?: unknown;
         serverCopyRaw?: unknown;
@@ -89,7 +99,11 @@ async function writeKey(
     next: KeyState,
 ): Promise<void> {
     const id: [number, string] = [libraryID, key];
-    const put = async <T>(table: Table<T, [number, string]>, before: T | undefined, after: T | undefined) => {
+    const put = async <T>(
+        table: Table<T, [number, string]>,
+        before: T | undefined,
+        after: T | undefined,
+    ) => {
         if (before === after) return;
         if (after === undefined) await table.delete(id);
         else await table.put(structuredClone(after));
@@ -119,7 +133,10 @@ export class SyncWriter {
     }
 
     /** Reads the current state of `key`, applies `decide`, commits the result. */
-    async update(key: string, decide: (state: KeyState) => KeyState): Promise<KeyState> {
+    async update(
+        key: string,
+        decide: (state: KeyState) => KeyState,
+    ): Promise<KeyState> {
         const prev = await readKey(this.db, this.libraryID, key);
         const next = decide(prev);
         await this.commit(key, prev, next);
@@ -128,7 +145,11 @@ export class SyncWriter {
 }
 
 /** Every local descendant of `key` (children, their children, …). */
-export async function getDescendants(db: ZotFlowDB, libraryID: number, key: string): Promise<AnyIDBZoteroItem[]> {
+export async function getDescendants(
+    db: ZotFlowDB,
+    libraryID: number,
+    key: string,
+): Promise<AnyIDBZoteroItem[]> {
     const out: AnyIDBZoteroItem[] = [];
     const seen = new Set([key]);
     let frontier = [key];
@@ -155,33 +176,59 @@ export async function getDescendants(db: ZotFlowDB, libraryID: number, key: stri
  * undefined for a child or a missing item. Computed when a source note is
  * checked or rendered, never stored: nothing on the write paths keeps it.
  */
-export async function itemTreeFingerprint(db: ZotFlowDB, libraryID: number, key: string): Promise<string | undefined> {
+export async function itemTreeFingerprint(
+    db: ZotFlowDB,
+    libraryID: number,
+    key: string,
+): Promise<string | undefined> {
     const top = await db.items.get([libraryID, key]);
     if (!top || top.parentItem) return undefined;
-    return treeFingerprint([top, ...(await getDescendants(db, libraryID, key))]);
+    return treeFingerprint([
+        top,
+        ...(await getDescendants(db, libraryID, key)),
+    ]);
 }
 
 /* ------------------------------------------------------------------ */
 /*  Groups, queue, library flags                                      */
 /* ------------------------------------------------------------------ */
 
-export async function putGroup(db: ZotFlowDB, group: IDBSyncGroup): Promise<void> {
-    if (group.members.length === 0) await db.syncGroups.delete([group.libraryID, group.id]);
+export async function putGroup(
+    db: ZotFlowDB,
+    group: IDBSyncGroup,
+): Promise<void> {
+    if (group.members.length === 0)
+        await db.syncGroups.delete([group.libraryID, group.id]);
     else await db.syncGroups.put(structuredClone(group));
 }
 
-export async function deleteGroup(db: ZotFlowDB, libraryID: number, id: string): Promise<void> {
+export async function deleteGroup(
+    db: ZotFlowDB,
+    libraryID: number,
+    id: string,
+): Promise<void> {
     await db.syncGroups.delete([libraryID, id]);
 }
 
-export async function putQueueEntry(db: ZotFlowDB, entry: IDBSyncQueueEntry): Promise<void> {
+export async function putQueueEntry(
+    db: ZotFlowDB,
+    entry: IDBSyncQueueEntry,
+): Promise<void> {
     await db.syncQueue.put({ ...entry });
 }
 
-export async function deleteQueueEntry(db: ZotFlowDB, libraryID: number, key: string): Promise<void> {
+export async function deleteQueueEntry(
+    db: ZotFlowDB,
+    libraryID: number,
+    key: string,
+): Promise<void> {
     await db.syncQueue.delete([libraryID, key]);
 }
 
-export async function setNeedsFullSync(db: ZotFlowDB, libraryID: number, value: boolean): Promise<void> {
+export async function setNeedsFullSync(
+    db: ZotFlowDB,
+    libraryID: number,
+    value: boolean,
+): Promise<void> {
     await db.libraries.update(libraryID, { needsFullSync: value });
 }

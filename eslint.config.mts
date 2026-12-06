@@ -17,7 +17,9 @@ const NOT_MODULES = new Set(["shared", "ui-kit"]);
 const MODULES = fs.existsSync(SRC)
     ? fs
           .readdirSync(SRC, { withFileTypes: true })
-          .filter((entry) => entry.isDirectory() && !NOT_MODULES.has(entry.name))
+          .filter(
+              (entry) => entry.isDirectory() && !NOT_MODULES.has(entry.name),
+          )
           .map((entry) => entry.name)
     : [];
 
@@ -43,7 +45,11 @@ const OBSIDIAN_RESTRICTED_PATHS: unknown[] = (() => {
 
 // Pattern regexes are case-insensitive unless told otherwise, which would
 // make `Main` match `main`.
-const restrict = (regex: string, message: string, allowTypeImports = false) => ({
+const restrict = (
+    regex: string,
+    message: string,
+    allowTypeImports = false,
+) => ({
     regex,
     message,
     caseSensitive: true,

@@ -227,8 +227,9 @@ describe("normalizeItem: title", () => {
         ["uppercase &AMP;", "Tea &AMP; Coffee", "Tea & Coffee"],
         ["mixed-case &Quot;", "say &Quot;hi&Quot;", 'say "hi"'],
     ])("decodes %s in note titles", (_label, body, expected) => {
-        expect(normalizeItem(note({ note: `<p>${body}</p>` }), LIBRARY_ID).title)
-            .toBe(expected);
+        expect(
+            normalizeItem(note({ note: `<p>${body}</p>` }), LIBRARY_ID).title,
+        ).toBe(expected);
     });
 
     test("&nbsp; is decoded and then folded into a normal space", () => {
@@ -264,8 +265,9 @@ describe("normalizeItem: title", () => {
         ["a null hex code point", "&#x0;x", "&#x0;x"],
         ["a bare ampersand", "AT&T", "AT&T"],
     ])("leaves %s untouched", (_label, body, expected) => {
-        expect(normalizeItem(note({ note: `<p>${body}</p>` }), LIBRARY_ID).title)
-            .toBe(expected);
+        expect(
+            normalizeItem(note({ note: `<p>${body}</p>` }), LIBRARY_ID).title,
+        ).toBe(expected);
     });
 
     test("a numeric newline reference collapses instead of truncating", () => {
@@ -282,10 +284,7 @@ describe("normalizeItem: title", () => {
     });
 
     test("regular item uses its title field", () => {
-        const out = normalizeItem(
-            article({ title: "On Widgets" }),
-            LIBRARY_ID,
-        );
+        const out = normalizeItem(article({ title: "On Widgets" }), LIBRARY_ID);
         expect(out.title).toBe("On Widgets");
     });
 
@@ -339,7 +338,11 @@ describe("normalizeItem: searchCreators", () => {
         const out = normalizeItem(
             article({
                 creators: [
-                    { creatorType: "author", firstName: "Ada", lastName: "Lovelace" },
+                    {
+                        creatorType: "author",
+                        firstName: "Ada",
+                        lastName: "Lovelace",
+                    },
                 ],
             }),
             LIBRARY_ID,
@@ -425,7 +428,10 @@ describe("normalizeItem: searchTags", () => {
     test("entries without a `tag` are skipped", () => {
         const out = normalizeItem(
             article({
-                tags: [{ tag: "" }, { tag: "kept" }] as ZoteroItemDataTypeMap["journalArticle"]["tags"],
+                tags: [
+                    { tag: "" },
+                    { tag: "kept" },
+                ] as ZoteroItemDataTypeMap["journalArticle"]["tags"],
             }),
             LIBRARY_ID,
         );
@@ -470,7 +476,10 @@ describe("normalizeItem: citationKey", () => {
 
     test("the explicit field wins over extra", () => {
         const out = normalizeItem(
-            article({ citationKey: "explicit", extra: "Citation Key: fromExtra" }),
+            article({
+                citationKey: "explicit",
+                extra: "Citation Key: fromExtra",
+            }),
             LIBRARY_ID,
         );
         expect(out.citationKey).toBe("explicit");
@@ -590,8 +599,12 @@ describe("normalizeItem: scalar fields", () => {
     });
 
     test("deleted maps to trashed 1, otherwise 0", () => {
-        expect(normalizeItem(article({ deleted: true }), LIBRARY_ID).trashed).toBe(1);
-        expect(normalizeItem(article({ deleted: false }), LIBRARY_ID).trashed).toBe(0);
+        expect(
+            normalizeItem(article({ deleted: true }), LIBRARY_ID).trashed,
+        ).toBe(1);
+        expect(
+            normalizeItem(article({ deleted: false }), LIBRARY_ID).trashed,
+        ).toBe(0);
     });
 
     test("parentItem defaults to an empty string", () => {
@@ -676,8 +689,10 @@ describe("normalizeCollection", () => {
 
     test("a `false` parentCollection becomes an empty string", () => {
         expect(
-            normalizeCollection(collection({ parentCollection: false }), LIBRARY_ID)
-                .parentCollection,
+            normalizeCollection(
+                collection({ parentCollection: false }),
+                LIBRARY_ID,
+            ).parentCollection,
         ).toBe("");
     });
 
@@ -692,7 +707,8 @@ describe("normalizeCollection", () => {
 
     test("deleted maps to trashed 1", () => {
         expect(
-            normalizeCollection(collection({ deleted: true }), LIBRARY_ID).trashed,
+            normalizeCollection(collection({ deleted: true }), LIBRARY_ID)
+                .trashed,
         ).toBe(1);
     });
 

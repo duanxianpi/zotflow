@@ -22,7 +22,12 @@ describe("LogBuffer", () => {
                 details,
             })),
         ).toEqual([
-            { level: "warn", message: "three", context: "C", details: undefined },
+            {
+                level: "warn",
+                message: "three",
+                context: "C",
+                details: undefined,
+            },
             { level: "debug", message: "two", context: "B", details: { n: 2 } },
         ]);
         expect(new Set(buffer.entries.map((e) => e.id)).size).toBe(2);

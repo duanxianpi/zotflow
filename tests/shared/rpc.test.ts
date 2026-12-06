@@ -83,8 +83,9 @@ describe("installErrorTransfer over a real MessageChannel", () => {
             throw new Error("expected deserialize to throw");
         };
 
-        expect(thrown(wire({ code: "NOPE", context: "x", message: "y" })))
-            .not.toBeInstanceOf(ZotFlowError);
+        expect(
+            thrown(wire({ code: "NOPE", context: "x", message: "y" })),
+        ).not.toBeInstanceOf(ZotFlowError);
         expect(thrown(wire({ code: "TIMEOUT" }))).not.toBeInstanceOf(
             ZotFlowError,
         );

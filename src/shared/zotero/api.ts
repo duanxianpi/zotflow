@@ -1,4 +1,7 @@
-import type { ZoteroItemData, ZoteroItemDataTypeMap } from "shared/zotero/item-data";
+import type {
+    ZoteroItemData,
+    ZoteroItemDataTypeMap,
+} from "shared/zotero/item-data";
 
 /** Permission structure returned by the Zotero API key verification endpoint. */
 export interface ZoteroKeyAccess {
@@ -111,7 +114,8 @@ export type AnyZoteroItem = {
 
 declare module "shared/zotero/item-data" {
     interface AttachmentData {
-        linkMode: "imported_file" | "linked_file" | "imported_url" | "linked_url";
+        linkMode:
+            "imported_file" | "linked_file" | "imported_url" | "linked_url";
         contentType: string;
         filename: string;
         md5?: string;

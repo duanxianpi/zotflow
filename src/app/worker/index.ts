@@ -34,9 +34,7 @@ function buildConnection(): Part<ConnectionApi> {
  */
 export function createAppWorker(): AppWorkerEntry {
     installErrorTransfer();
-    let runtime:
-        | WorkerRuntime<BuiltGlobalApi, ConnectionApi>
-        | undefined;
+    let runtime: WorkerRuntime<BuiltGlobalApi, ConnectionApi> | undefined;
 
     return {
         async start(host: HostApi) {

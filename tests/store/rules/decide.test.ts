@@ -32,7 +32,11 @@ import { sameContent } from "store/rules/reconcile";
 
 import type { KeyState } from "store/rules/model";
 import type { WriteResult } from "store/rules/decide";
-import type { AnyIDBZoteroItem, IDBSyncConflict, ItemDataJSON } from "store/contracts/db-schema";
+import type {
+    AnyIDBZoteroItem,
+    IDBSyncConflict,
+    ItemDataJSON,
+} from "store/contracts/db-schema";
 import type { AnyZoteroItem } from "shared/zotero/api";
 
 const LIB = 1;
@@ -45,8 +49,21 @@ const DEPTH = Number(process.env.ZF_DECIDE_DEPTH ?? 6);
 /* ------------------------------------------------------------------ */
 
 /** Item data with the two fields the tests change: `a` (edited here) and `b`. */
-function data(a: string, b: string, version: number, extra: Record<string, unknown> = {}): ItemDataJSON {
-    return { key: KEY, version, itemType: "annotation", a, b, tags: [], ...extra };
+function data(
+    a: string,
+    b: string,
+    version: number,
+    extra: Record<string, unknown> = {},
+): ItemDataJSON {
+    return {
+        key: KEY,
+        version,
+        itemType: "annotation",
+        a,
+        b,
+        tags: [],
+        ...extra,
+    };
 }
 
 function remoteObject(version: number, d: ItemDataJSON): AnyZoteroItem {
@@ -60,7 +77,12 @@ function remoteObject(version: number, d: ItemDataJSON): AnyZoteroItem {
     } as unknown as AnyZoteroItem;
 }
 
-function row(d: ItemDataJSON, version: number, synced: 0 | 1, localRevision = 0): AnyIDBZoteroItem {
+function row(
+    d: ItemDataJSON,
+    version: number,
+    synced: 0 | 1,
+    localRevision = 0,
+): AnyIDBZoteroItem {
     return {
         libraryID: LIB,
         key: KEY,
@@ -82,7 +104,8 @@ function row(d: ItemDataJSON, version: number, synced: 0 | 1, localRevision = 0)
     } as unknown as AnyIDBZoteroItem;
 }
 
-const dataOf = (s: KeyState) => s.row?.raw.data as unknown as ItemDataJSON | undefined;
+const dataOf = (s: KeyState) =>
+    s.row?.raw.data as unknown as ItemDataJSON | undefined;
 
 function deepFreeze<T>(o: T): T {
     if (o && typeof o === "object" && !Object.isFrozen(o)) {
@@ -99,9 +122,12 @@ function deepFreeze<T>(o: T): T {
 function wellFormed(s: KeyState): string | undefined {
     const { row, cache, deleteLog, conflict } = s;
     if (row && deleteLog) return "a row and a pending delete at once";
-    if (row && row.synced === 1 && cache) return "a clean row with a merge base";
-    if (conflict?.kind === "local-deleted" && (row || !deleteLog)) return "local-deleted without its delete log";
-    if (conflict && conflict.kind !== "local-deleted" && !row) return `${conflict.kind} conflict without a row`;
+    if (row && row.synced === 1 && cache)
+        return "a clean row with a merge base";
+    if (conflict?.kind === "local-deleted" && (row || !deleteLog))
+        return "local-deleted without its delete log";
+    if (conflict && conflict.kind !== "local-deleted" && !row)
+        return `${conflict.kind} conflict without a row`;
     if (!row && cache) return "a merge base without a row";
     return undefined;
 }
@@ -130,7 +156,13 @@ function abstractStates(): Named<KeyState>[] {
         group: kind === "remote-deleted" ? KEY : undefined,
         createdAt: NOW,
     });
-    const kinds = [undefined, "changed", "local-deleted", "remote-deleted", "refused"] as const;
+    const kinds = [
+        undefined,
+        "changed",
+        "local-deleted",
+        "remote-deleted",
+        "refused",
+    ] as const;
 
     for (const present of [true, false]) {
         for (const synced of [0, 1] as const) {
@@ -140,9 +172,29 @@ function abstractStates(): Named<KeyState>[] {
                         for (const hasLog of [false, true]) {
                             for (const kind of kinds) {
                                 const s: KeyState = {};
-                                if (present) s.row = row(synced ? base : local, version, synced, synced ? 0 : 1);
-                                if (hasCache) s.cache = { libraryID: LIB, key: KEY, version: 5, data: base };
-                                if (hasJournal) s.journal = { libraryID: LIB, key: KEY, sent: local, baseVersion: version, revision: 1, sentAt: NOW };
+                                if (present)
+                                    s.row = row(
+                                        synced ? base : local,
+                                        version,
+                                        synced,
+                                        synced ? 0 : 1,
+                                    );
+                                if (hasCache)
+                                    s.cache = {
+                                        libraryID: LIB,
+                                        key: KEY,
+                                        version: 5,
+                                        data: base,
+                                    };
+                                if (hasJournal)
+                                    s.journal = {
+                                        libraryID: LIB,
+                                        key: KEY,
+                                        sent: local,
+                                        baseVersion: version,
+                                        revision: 1,
+                                        sentAt: NOW,
+                                    };
                                 if (hasLog) {
                                     s.deleteLog = {
                                         libraryID: LIB,
@@ -157,13 +209,23 @@ function abstractStates(): Named<KeyState>[] {
                                 if (kind) s.conflict = conflictOf(kind);
                                 if (wellFormed(s)) continue;
                                 // Facts the model never produces together.
-                                if (!present && (synced === 1 || hasCache)) continue;
-                                if (present && synced === 1 && (hasJournal || (kind && kind !== "remote-deleted"))) continue;
-                                if (!present && !hasLog && (hasJournal || kind)) continue;
+                                if (!present && (synced === 1 || hasCache))
+                                    continue;
+                                if (
+                                    present &&
+                                    synced === 1 &&
+                                    (hasJournal ||
+                                        (kind && kind !== "remote-deleted"))
+                                )
+                                    continue;
+                                if (!present && !hasLog && (hasJournal || kind))
+                                    continue;
                                 if (kind === "refused" && hasJournal) continue;
                                 out.push({
                                     name: [
-                                        present ? `row(v${version},${synced ? "synced" : "dirty"})` : "no row",
+                                        present
+                                            ? `row(v${version},${synced ? "synced" : "dirty"})`
+                                            : "no row",
                                         hasCache && "cache",
                                         hasJournal && "journal",
                                         hasLog && "deleteLog",
@@ -186,25 +248,74 @@ function abstractStates(): Named<KeyState>[] {
 /** Every event, as a function of the state (undefined: not applicable). */
 function events(): Named<(s: KeyState) => KeyState | undefined>[] {
     const remote = (version: number, d: ItemDataJSON) => (s: KeyState) =>
-        onRemoteObject(s, remoteObject(version, d), { libraryID: LIB, parentExists: true, now: NOW }).next;
-    const sentOf = (s: KeyState) => ({ revision: s.journal?.revision ?? 1, data: s.journal?.sent ?? data("L1", "B0", 5) });
-    const write = (result: WriteResult) => (s: KeyState) => afterWrite(s, sentOf(s), result, LIB, NOW).next;
-    const echo = (d: ItemDataJSON, v: number) => ({ type: "success", echo: remoteObject(v, d) }) as WriteResult;
+        onRemoteObject(s, remoteObject(version, d), {
+            libraryID: LIB,
+            parentExists: true,
+            now: NOW,
+        }).next;
+    const sentOf = (s: KeyState) => ({
+        revision: s.journal?.revision ?? 1,
+        data: s.journal?.sent ?? data("L1", "B0", 5),
+    });
+    const write = (result: WriteResult) => (s: KeyState) =>
+        afterWrite(s, sentOf(s), result, LIB, NOW).next;
+    const echo = (d: ItemDataJSON, v: number) =>
+        ({ type: "success", echo: remoteObject(v, d) }) as WriteResult;
     return [
-        { name: "remote: same version", value: (s) => remote(s.row?.version ?? 5, data("A0", "B0", 5))(s) },
-        { name: "remote: newer, same content as local", value: (s) => remote(9, dataOf(s) ?? data("L1", "B0", 9))(s) },
-        { name: "remote: newer, equal to what was sent", value: remote(9, data("L1", "B0", 9)) },
-        { name: "remote: newer, same field changed", value: remote(9, data("R2", "B0", 9)) },
-        { name: "remote: newer, other field changed", value: remote(9, data("A0", "B9", 9)) },
+        {
+            name: "remote: same version",
+            value: (s) => remote(s.row?.version ?? 5, data("A0", "B0", 5))(s),
+        },
+        {
+            name: "remote: newer, same content as local",
+            value: (s) => remote(9, dataOf(s) ?? data("L1", "B0", 9))(s),
+        },
+        {
+            name: "remote: newer, equal to what was sent",
+            value: remote(9, data("L1", "B0", 9)),
+        },
+        {
+            name: "remote: newer, same field changed",
+            value: remote(9, data("R2", "B0", 9)),
+        },
+        {
+            name: "remote: newer, other field changed",
+            value: remote(9, data("A0", "B9", 9)),
+        },
         { name: "upload: success", value: write(echo(data("L1", "B0", 9), 9)) },
         { name: "upload: unchanged", value: write({ type: "unchanged" }) },
-        { name: "upload: 404", value: write({ type: "failed", code: 404, message: "Not found" }) },
-        { name: "upload: 412", value: write({ type: "failed", code: 412, message: "Stale" }) },
-        { name: "upload: 400 missing parent", value: write({ type: "failed", code: 400, message: "Parent item X not found" }) },
-        { name: "upload: 413", value: write({ type: "failed", code: 413, message: "Too long" }) },
-        { name: "upload: 500", value: write({ type: "failed", code: 500, message: "Oops" }) },
-        { name: "journal settled", value: (s) => (s.journal ? settleJournal(s) : undefined) },
-        { name: "keep local", value: (s) => (s.conflict ? keepLocal(s) : undefined) },
+        {
+            name: "upload: 404",
+            value: write({ type: "failed", code: 404, message: "Not found" }),
+        },
+        {
+            name: "upload: 412",
+            value: write({ type: "failed", code: 412, message: "Stale" }),
+        },
+        {
+            name: "upload: 400 missing parent",
+            value: write({
+                type: "failed",
+                code: 400,
+                message: "Parent item X not found",
+            }),
+        },
+        {
+            name: "upload: 413",
+            value: write({ type: "failed", code: 413, message: "Too long" }),
+        },
+        {
+            name: "upload: 500",
+            value: write({ type: "failed", code: 500, message: "Oops" }),
+        },
+        {
+            name: "journal settled",
+            value: (s) => (s.journal ? settleJournal(s) : undefined),
+        },
+        {
+            name: "keep local",
+            value: (s) => (s.conflict ? keepLocal(s) : undefined),
+        },
         {
             name: "accept remote",
             value: (s) => {
@@ -220,12 +331,26 @@ function events(): Named<(s: KeyState) => KeyState | undefined>[] {
             name: "local edit",
             value: (s) => {
                 if (!s.row) return undefined;
-                const edited = { ...s.row, synced: 0, localRevision: (s.row.localRevision ?? 0) + 1, raw: { ...s.row.raw, data: { ...s.row.raw.data, a: "L9" } } } as unknown as AnyIDBZoteroItem;
+                const edited = {
+                    ...s.row,
+                    synced: 0,
+                    localRevision: (s.row.localRevision ?? 0) + 1,
+                    raw: { ...s.row.raw, data: { ...s.row.raw.data, a: "L9" } },
+                } as unknown as AnyIDBZoteroItem;
                 return afterLocalEdit(s, edited);
             },
         },
-        { name: "local delete", value: (s) => (s.row ? afterLocalDelete(s, NOW).next : undefined) },
-        { name: "joins a deletion group", value: (s) => (s.row && !s.conflict ? joinGroup(s, LIB, KEY, "PARENT01", NOW) : undefined) },
+        {
+            name: "local delete",
+            value: (s) => (s.row ? afterLocalDelete(s, NOW).next : undefined),
+        },
+        {
+            name: "joins a deletion group",
+            value: (s) =>
+                s.row && !s.conflict
+                    ? joinGroup(s, LIB, KEY, "PARENT01", NOW)
+                    : undefined,
+        },
     ];
 }
 
@@ -245,29 +370,49 @@ describe("every state × every event", () => {
                 const next = ev.value(frozen);
                 expect(frozen, `${name}: input modified`).toEqual(before);
                 if (!next) continue;
-                expect(wellFormed(next), `${name} → ${ev.name}`).toBeUndefined();
+                expect(
+                    wellFormed(next),
+                    `${name} → ${ev.name}`,
+                ).toBeUndefined();
 
                 // Only the user ends a conflict — or both sides came to hold
                 // the same thing (deleted on both; equal content; a held
                 // member restored remotely).
                 const ended = value.conflict && !next.conflict;
-                const byUser = ev.name === "keep local" || ev.name === "accept remote";
+                const byUser =
+                    ev.name === "keep local" || ev.name === "accept remote";
                 if (ended && !byUser) {
                     const same =
                         // A local delete answers a refusal, and meets a
                         // remote deletion (logged, so a re-creation still
                         // surfaces).
-                        (ev.name === "local delete" && ["remote-deleted", "refused"].includes(value.conflict!.kind)) ||
-                        (next.row?.synced === 1 && ev.name.startsWith("remote"));
-                    expect(same, `${name} → ${ev.name}: conflict ended without the user`).toBe(true);
+                        (ev.name === "local delete" &&
+                            ["remote-deleted", "refused"].includes(
+                                value.conflict!.kind,
+                            )) ||
+                        (next.row?.synced === 1 &&
+                            ev.name.startsWith("remote"));
+                    expect(
+                        same,
+                        `${name} → ${ev.name}: conflict ended without the user`,
+                    ).toBe(true);
                 }
 
                 // A pending local change survives everything but a resolution
                 // or a remote copy holding the same content.
                 const local = dataOf(value);
-                if (local && value.row!.synced === 0 && !byUser && ev.name !== "local edit" && ev.name !== "local delete") {
+                if (
+                    local &&
+                    value.row!.synced === 0 &&
+                    !byUser &&
+                    ev.name !== "local edit" &&
+                    ev.name !== "local delete"
+                ) {
                     if (next.row) {
-                        expect(dataOf(next)!.a, `${name} → ${ev.name}: local change lost`).toBe(local.a);
+                        expect(
+                            dataOf(next)!.a,
+                            `${name} → ${ev.name}: local change lost`,
+                        ).toBe(local.a);
                     }
                 }
             }
@@ -313,7 +458,9 @@ class Violation extends Error {}
 const flip = (prev: string, x: string, y: string) => (prev === x ? y : x);
 
 function remoteVersionOf(server: Server) {
-    return server.item ? remoteObject(server.item.version, server.item.data) : undefined;
+    return server.item
+        ? remoteObject(server.item.version, server.item.data)
+        : undefined;
 }
 
 /** One sync, built from the decision functions only. `fault` drops the first write's answer or the request. */
@@ -324,7 +471,13 @@ function sync(w: World, fault?: "lost" | "not-sent"): void {
         // Upload.
         let conflict412 = false;
         const s = client.s;
-        if (s.row && s.row.synced === 0 && !s.conflict && !s.journal && !s.row.localOnly) {
+        if (
+            s.row &&
+            s.row.synced === 0 &&
+            !s.conflict &&
+            !s.journal &&
+            !s.row.localOnly
+        ) {
             const { next, payload } = beforeSend(s, KEY, NOW);
             client.s = next;
             if (fault && !faulted) {
@@ -340,22 +493,50 @@ function sync(w: World, fault?: "lost" | "not-sent"): void {
                 result = { type: "failed", code: 412, message: "exists" };
             } else if (payload.version > 0 && !server.item) {
                 result = { type: "failed", code: 404, message: "missing" };
-            } else if (payload.version > 0 && payload.version < server.item!.version) {
+            } else if (
+                payload.version > 0 &&
+                payload.version < server.item!.version
+            ) {
                 result = { type: "failed", code: 412, message: "stale" };
             } else {
                 const { key: _k, version: _v, ...fields } = payload;
                 const v = ++server.version;
-                server.item = { version: v, data: { ...(server.item?.data ?? {}), ...fields, key: KEY, version: v } };
+                server.item = {
+                    version: v,
+                    data: {
+                        ...(server.item?.data ?? {}),
+                        ...fields,
+                        key: KEY,
+                        version: v,
+                    },
+                };
                 server.deletedAt = 0;
-                result = { type: "success", echo: remoteObject(v, server.item.data) };
+                result = {
+                    type: "success",
+                    echo: remoteObject(v, server.item.data),
+                };
             }
-            if (fault === "lost" && faulted && result.type === "success" && !conflict412) {
+            if (
+                fault === "lost" &&
+                faulted &&
+                result.type === "success" &&
+                !conflict412
+            ) {
                 // Applied; the answer never arrives.
                 throw new Error("answer lost");
             }
             if (!conflict412) {
-                const sent = { revision: next.journal!.revision, data: next.journal!.sent };
-                const { next: after, followUp } = afterWrite(client.s, sent, result, LIB, NOW);
+                const sent = {
+                    revision: next.journal!.revision,
+                    data: next.journal!.sent,
+                };
+                const { next: after, followUp } = afterWrite(
+                    client.s,
+                    sent,
+                    result,
+                    LIB,
+                    NOW,
+                );
                 client.s = after;
                 if (result.type === "success") client.cursor = server.version;
                 if (followUp === "full-sync") client.cursor = 0;
@@ -386,7 +567,11 @@ function sync(w: World, fault?: "lost" | "not-sent"): void {
             let returned = false;
             if (remote && remote.version > client.cursor) {
                 returned = true;
-                client.s = onRemoteObject(client.s, remote, { libraryID: LIB, parentExists: true, now: NOW }).next;
+                client.s = onRemoteObject(client.s, remote, {
+                    libraryID: LIB,
+                    parentExists: true,
+                    now: NOW,
+                }).next;
             }
             if (!remote && server.deletedAt > client.cursor) {
                 returned = true;
@@ -394,17 +579,21 @@ function sync(w: World, fault?: "lost" | "not-sent"): void {
                 if (!st.row) client.s = {};
                 else if (isLocalRecreation(st)) {
                     // Ours to recreate.
-                } else if (hasPendingChanges(st)) client.s = joinGroup(st, LIB, KEY, KEY, NOW);
+                } else if (hasPendingChanges(st))
+                    client.s = joinGroup(st, LIB, KEY, KEY, NOW);
                 else client.s = {};
             }
-            if (!returned && client.s.journal) client.s = settleJournal(client.s);
+            if (!returned && client.s.journal)
+                client.s = settleJournal(client.s);
             client.cursor = server.version;
         } else if (client.s.journal) {
             client.s = settleJournal(client.s);
         }
 
         const st = client.s;
-        const more = (st.row && st.row.synced === 0 && !st.conflict) || (!st.row && st.deleteLog && !st.conflict);
+        const more =
+            (st.row && st.row.synced === 0 && !st.conflict) ||
+            (!st.row && st.deleteLog && !st.conflict);
         if (!more && !conflict412) return;
     }
 }
@@ -415,7 +604,10 @@ function resolve(w: World, action: "keep" | "accept"): void {
         // Keeping the local side of a field the conflict listed is the
         // user's choice over the remote value there.
         if (c.fields.includes("b")) delete w.intent.b;
-        w.client.s = c.kind === "remote-deleted" ? groupKeepLocal(w.client.s) : keepLocal(w.client.s);
+        w.client.s =
+            c.kind === "remote-deleted"
+                ? groupKeepLocal(w.client.s)
+                : keepLocal(w.client.s);
         return;
     }
     w.client.s = acceptRemote(w.client.s);
@@ -450,7 +642,9 @@ function steps(w: World): Step[] {
                 // conflict's remote side, else the merge base): a merge cannot
                 // tell that from no change (ABA), so a later remote value wins.
                 const st = x.client.s;
-                const known = st.conflict ? st.conflict.remote?.a : st.cache?.data.a;
+                const known = st.conflict
+                    ? st.conflict.remote?.a
+                    : st.cache?.data.a;
                 if (known !== undefined && known === v) delete x.intent.a;
                 else x.intent.a = v;
             },
@@ -473,14 +667,27 @@ function steps(w: World): Step[] {
                 x.intent.lastR = v;
                 // The user's value already reached the server: this later
                 // change of another client's supersedes it.
-                if (x.intent.a !== undefined && x.intent.a === x.server.item!.data.a) delete x.intent.a;
+                if (
+                    x.intent.a !== undefined &&
+                    x.intent.a === x.server.item!.data.a
+                )
+                    delete x.intent.a;
                 const ver = ++x.server.version;
-                x.server.item = { version: ver, data: { ...x.server.item!.data, a: v, version: ver } };
+                x.server.item = {
+                    version: ver,
+                    data: { ...x.server.item!.data, a: v, version: ver },
+                };
                 // With nothing pending here on `a` — a clean row, or edits
                 // that came back to the base value — the remote change wins.
                 const st = x.client.s;
                 const netChange =
-                    !!st.row && st.row.synced === 0 && !(st.cache && !st.conflict && st.cache.data.a === dataOf(st)!.a);
+                    !!st.row &&
+                    st.row.synced === 0 &&
+                    !(
+                        st.cache &&
+                        !st.conflict &&
+                        st.cache.data.a === dataOf(st)!.a
+                    );
                 if (!st.row || (!netChange && !st.conflict)) {
                     if (x.intent.a !== "deleted") delete x.intent.a;
                 }
@@ -492,7 +699,10 @@ function steps(w: World): Step[] {
                 const v = `O${Number(x.intent.lastO.slice(1) || 0) + 1}`;
                 x.intent.lastO = v;
                 const ver = ++x.server.version;
-                x.server.item = { version: ver, data: { ...x.server.item!.data, b: v, version: ver } };
+                x.server.item = {
+                    version: ver,
+                    data: { ...x.server.item!.data, b: v, version: ver },
+                };
                 x.intent.b = v;
             },
         });
@@ -500,12 +710,17 @@ function steps(w: World): Step[] {
             label: "remote delete",
             run: (x) => {
                 // A user value already on the server is superseded.
-                if (x.intent.a !== undefined && x.intent.a === x.server.item!.data.a) delete x.intent.a;
+                if (
+                    x.intent.a !== undefined &&
+                    x.intent.a === x.server.item!.data.a
+                )
+                    delete x.intent.a;
                 x.server.item = undefined;
                 x.server.deletedAt = ++x.server.version;
                 delete x.intent.b;
                 const st = x.client.s;
-                if (!st.row || (st.row.synced === 1 && !st.conflict)) delete x.intent.a;
+                if (!st.row || (st.row.synced === 1 && !st.conflict))
+                    delete x.intent.a;
             },
         });
     } else if (!server.item && server.deletedAt) {
@@ -529,7 +744,10 @@ function steps(w: World): Step[] {
         out.push({ label: "keep local", run: (x) => resolve(x, "keep") });
         try {
             acceptRemote(s);
-            out.push({ label: "accept remote", run: (x) => resolve(x, "accept") });
+            out.push({
+                label: "accept remote",
+                run: (x) => resolve(x, "accept"),
+            });
         } catch {
             // blocked
         }
@@ -543,10 +761,20 @@ function checkStep(w: World, prev: World, label: string): void {
     if (bad) throw new Violation(bad);
     const ended = prev.client.s.conflict && !w.client.s.conflict;
     // The user ends a conflict by resolving it, or by deleting the item.
-    if (ended && label !== "keep local" && label !== "accept remote" && label !== "local delete") {
+    if (
+        ended &&
+        label !== "keep local" &&
+        label !== "accept remote" &&
+        label !== "local delete"
+    ) {
         const satisfied =
             (w.intent.a === "deleted" && !w.server.item) ||
-            (w.client.s.row && w.server.item && sameContent(w.client.s.row.raw.data as unknown as ItemDataJSON, w.server.item.data)) ||
+            (w.client.s.row &&
+                w.server.item &&
+                sameContent(
+                    w.client.s.row.raw.data as unknown as ItemDataJSON,
+                    w.server.item.data,
+                )) ||
             w.intent.a === undefined;
         if (!satisfied) throw new Violation("conflict ended without the user");
     }
@@ -558,31 +786,62 @@ function checkSettles(start: World): void {
         if (w.client.s.conflict) resolve(w, "keep");
         sync(w);
         const s = w.client.s;
-        const clean = !s.conflict && (!s.row || s.row.synced === 1) && !s.deleteLog && !s.journal;
+        const clean =
+            !s.conflict &&
+            (!s.row || s.row.synced === 1) &&
+            !s.deleteLog &&
+            !s.journal;
         if (clean) break;
-        if (round === 5) throw new Violation(`does not settle: ${JSON.stringify({ conflict: s.conflict?.kind, synced: s.row?.synced, log: !!s.deleteLog })}`);
+        if (round === 5)
+            throw new Violation(
+                `does not settle: ${JSON.stringify({ conflict: s.conflict?.kind, synced: s.row?.synced, log: !!s.deleteLog })}`,
+            );
     }
     const local = w.client.s.row;
     const remote = w.server.item;
-    if (!!local !== !!remote) throw new Violation(`sides disagree: local ${local ? "has" : "lacks"} it, server ${remote ? "has" : "lacks"} it`);
+    if (!!local !== !!remote)
+        throw new Violation(
+            `sides disagree: local ${local ? "has" : "lacks"} it, server ${remote ? "has" : "lacks"} it`,
+        );
     if (local && remote) {
-        if (local.version !== remote.version) throw new Violation(`version ${local.version} here, ${remote.version} there`);
-        if (!sameContent(local.raw.data as unknown as ItemDataJSON, remote.data)) throw new Violation("contents differ");
+        if (local.version !== remote.version)
+            throw new Violation(
+                `version ${local.version} here, ${remote.version} there`,
+            );
+        if (
+            !sameContent(local.raw.data as unknown as ItemDataJSON, remote.data)
+        )
+            throw new Violation("contents differ");
     }
     const a = w.intent.a;
-    if (a === "deleted" && remote) throw new Violation("the user's delete was lost");
-    if (a && a !== "deleted" && remote?.data.a !== a) throw new Violation(`the user's change ${a} was lost (server has ${String(remote?.data.a)})`);
-    if (w.intent.b && remote && remote.data.b !== w.intent.b) throw new Violation(`another client's change ${w.intent.b} was overwritten`);
+    if (a === "deleted" && remote)
+        throw new Violation("the user's delete was lost");
+    if (a && a !== "deleted" && remote?.data.a !== a)
+        throw new Violation(
+            `the user's change ${a} was lost (server has ${String(remote?.data.a)})`,
+        );
+    if (w.intent.b && remote && remote.data.b !== w.intent.b)
+        throw new Violation(
+            `another client's change ${w.intent.b} was overwritten`,
+        );
 }
 
 function hash(w: World): string {
-    return JSON.stringify({ c: w.client, s: w.server, i: { ...w.intent, lastL: 0 } });
+    return JSON.stringify({
+        c: w.client,
+        s: w.server,
+        i: { ...w.intent, lastL: 0 },
+    });
 }
 
 describe(`every event sequence up to length ${DEPTH} against a minimal server`, () => {
     test("invariants after every step; every state settles with the user's changes kept", () => {
         const start: World = {
-            server: { version: 5, item: { version: 5, data: data("A0", "B0", 5) }, deletedAt: 0 },
+            server: {
+                version: 5,
+                item: { version: 5, data: data("A0", "B0", 5) },
+                deletedAt: 0,
+            },
             client: { s: { row: row(data("A0", "B0", 5), 5, 1) }, cursor: 5 },
             intent: { lastL: "", lastR: "", lastO: "" },
         };
@@ -593,7 +852,9 @@ describe(`every event sequence up to length ${DEPTH} against a minimal server`, 
                 checkSettles(w);
             } catch (e) {
                 if (!(e instanceof Violation)) throw e;
-                failures.push(`${e.message} — after ${path.join(" → ") || "(start)"}`);
+                failures.push(
+                    `${e.message} — after ${path.join(" → ") || "(start)"}`,
+                );
             }
             if (depth === 0 || failures.length > 0) return;
             for (const step of steps(w)) {
@@ -601,7 +862,10 @@ describe(`every event sequence up to length ${DEPTH} against a minimal server`, 
                 try {
                     step.run(next);
                 } catch (e) {
-                    if (e instanceof Error && /answer lost|not sent/.test(e.message)) {
+                    if (
+                        e instanceof Error &&
+                        /answer lost|not sent/.test(e.message)
+                    ) {
                         // A failed sync stops where it failed.
                     } else throw e;
                 }
@@ -609,7 +873,9 @@ describe(`every event sequence up to length ${DEPTH} against a minimal server`, 
                     checkStep(next, w, step.label);
                 } catch (e) {
                     if (!(e instanceof Violation)) throw e;
-                    failures.push(`${e.message} — after ${[...path, step.label].join(" → ")}`);
+                    failures.push(
+                        `${e.message} — after ${[...path, step.label].join(" → ")}`,
+                    );
                     return;
                 }
                 const id = hash(next);
