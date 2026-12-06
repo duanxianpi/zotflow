@@ -29,7 +29,7 @@ src/
 - `core/` holds the model and the pure rules the module owns (sync state
   machine, conflict merge, migration planning), not details of one
   implementation: Dexie tables, indexes and running a migration belong in
-  `store/worker/`. `core/` never imports `protocol/`.
+  `store/worker/`. `core/` never imports `protocol/` (see below).
 - Name files by role: `rpc.ts`, `events.ts`, `settings.ts`, `schema.ts`.
 - Another module's `protocol/` and `core/` may be imported directly; its
   `main/` or `worker/` only through that folder's `index.ts`.
@@ -40,6 +40,26 @@ src/
   ESLint (`eslint.config.mts`), the bundle check
   (`tests/app/bundle-boundaries.test.ts`) and the layout test
   (`tests/app/layout.test.ts`: every file in place, no cycle between modules).
+
+### `protocol/` imports `core/`, never the reverse
+
+`core/` defines what exists in the domain and how its rules work.
+`protocol/` decides which of it crosses threads, and in what shape.
+
+Sync conflicts, for example: `core/` defines the conflict and the merge
+rules; `protocol/` defines the request and the result of
+`resolveConflict(...)`.
+
+- A domain type that can be transferred as it is: `protocol/` imports it.
+- A transfer format that combines fields, trims data or needs validation:
+  the facade in `worker/` turns the request into the input `core/` takes,
+  and the result back into the protocol type.
+
+The rule covers `import type` too. When `core/` seems to need a type from
+`protocol/`, ask who owns its meaning: move a domain concept to `core/`;
+leave a shape made for communication in `protocol/` and convert it on the
+calling side. RPC signatures and event formats can then change without
+touching the domain rules. ESLint enforces the direction.
 
 ## Working rule
 
