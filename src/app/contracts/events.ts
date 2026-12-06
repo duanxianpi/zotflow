@@ -1,4 +1,6 @@
 import type { Gen } from "app/contracts/connection";
+import type { SyncEvents } from "sync/contracts/events";
+import type { TasksEvents } from "tasks/contracts/events";
 
 /**
  * Events the worker raises for the main thread (architecture decision 6).
@@ -10,7 +12,7 @@ import type { Gen } from "app/contracts/connection";
  * and unordered: a subscriber re-queries instead of trusting the payload as
  * the latest state.
  */
-export interface AppEvents {
+export interface AppEvents extends SyncEvents, TasksEvents {
     /** The worker now serves connection generation `gen`. */
     "app.connectionChanged": { gen: Gen };
 }

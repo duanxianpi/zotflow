@@ -12,8 +12,7 @@
  * replaced by its remote version.
  */
 import { describe, test, expect, afterEach } from "vitest";
-import { deleteLocalItems, mutateItem } from "db/mutate";
-import { ConflictService } from "worker/services/conflict";
+import { deleteLocalItems, mutateItem } from "store/worker";
 import { db, seedItem } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
@@ -49,7 +48,7 @@ async function row(key = KEY) {
 }
 
 function setTags(tag: string) {
-    return mutateItem(USER_ID, KEY, (d) => {
+    return mutateItem(db, USER_ID, KEY, (d) => {
         d.tags = [{ tag }];
     });
 }
@@ -82,7 +81,7 @@ describe("an edit made while its upload is in flight", () => {
         const lib = await syncedItem();
         await setTags("first");
         onceDuring("POST", () =>
-            mutateItem(USER_ID, KEY, (d: any) => {
+            mutateItem(db, USER_ID, KEY, (d: any) => {
                 d.extra = "second";
             }),
         );
@@ -129,7 +128,7 @@ describe("a created item changed while its create is in flight", () => {
 
     test("deleting it sends a delete for the copy the server now has", async () => {
         const lib = await createdItem();
-        onceDuring("POST", () => deleteLocalItems(USER_ID, [KEY]));
+        onceDuring("POST", () => deleteLocalItems(db, USER_ID, [KEY]));
 
         await h.sync.startSync();
 
@@ -173,7 +172,7 @@ describe("a later batch, after rows changed while an earlier batch was sent", ()
 
     test("a draft deleted meanwhile is not sent", async () => {
         const { lib, last } = await twoBatches();
-        onPosts(() => deleteLocalItems(USER_ID, [last]), false);
+        onPosts(() => deleteLocalItems(db, USER_ID, [last]), false);
 
         await h.sync.startSync();
 
@@ -183,7 +182,7 @@ describe("a later batch, after rows changed while an earlier batch was sent", ()
 
     test("nor resurrected when that batch's answer is lost", async () => {
         const { lib, last } = await twoBatches();
-        onPosts(() => deleteLocalItems(USER_ID, [last]), true);
+        onPosts(() => deleteLocalItems(db, USER_ID, [last]), true);
         await h.sync.startSync();
         restoreFetch?.();
 
@@ -197,7 +196,7 @@ describe("a later batch, after rows changed while an earlier batch was sent", ()
         const { lib, last } = await twoBatches();
         onPosts(
             () =>
-                mutateItem(USER_ID, last, "note", (d) => {
+                mutateItem(db, USER_ID, last, "note", (d) => {
                     d.note = "<p>edited before its batch</p>";
                 }),
             false,
@@ -214,7 +213,7 @@ describe("a delete made while an update is in flight", () => {
     test("is sent against the new version, in the same sync", async () => {
         const lib = await syncedItem();
         await setTags("first");
-        onceDuring("POST", () => deleteLocalItems(USER_ID, [KEY]));
+        onceDuring("POST", () => deleteLocalItems(db, USER_ID, [KEY]));
 
         await h.sync.startSync();
 
@@ -260,13 +259,13 @@ describe("local-only fields", () => {
         const lib = await syncedItem();
         // Tags would merge as a set; a scalar field changed on both sides
         // is a real conflict.
-        await mutateItem(USER_ID, KEY, (d: any) => (d.title = "mine"));
+        await mutateItem(db, USER_ID, KEY, (d: any) => (d.title = "mine"));
         lib.updateItem(KEY, { title: "theirs" });
         await h.sync.startSync();
         expect((await row())!.syncStatus).toBe("conflict");
         await db.items.update([USER_ID, KEY], local);
 
-        await new ConflictService(h.host).resolveItemConflict(USER_ID, KEY, "accept-remote");
+        await h.conflicts.resolveItemConflict(USER_ID, KEY, "accept-remote");
 
         expect(await row()).toMatchObject({ title: "theirs", ...local });
     });

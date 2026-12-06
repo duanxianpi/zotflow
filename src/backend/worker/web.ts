@@ -136,7 +136,7 @@ export class WebBackend implements Backend {
             signal,
         );
         return {
-            version: response.getVersion() ?? 0,
+            version: response.getVersion(),
             objects: response.raw as AnyZoteroItem[],
         };
     }
@@ -159,7 +159,7 @@ export class WebBackend implements Backend {
             signal,
         );
         return {
-            version: response.getVersion() ?? 0,
+            version: response.getVersion(),
             objects: response.raw as ZoteroCollection[],
         };
     }
@@ -179,7 +179,7 @@ export class WebBackend implements Backend {
             collections?: string[];
         };
         return {
-            version: response.getVersion() ?? 0,
+            version: response.getVersion(),
             items: data.items ?? [],
             collections: data.collections ?? [],
         };
@@ -190,7 +190,7 @@ export class WebBackend implements Backend {
         objects: unknown[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number; response: WriteResponse }> {
+    ): Promise<{ version: number | null; response: WriteResponse }> {
         const response = await this.request(
             (c) =>
                 c
@@ -201,7 +201,7 @@ export class WebBackend implements Backend {
             signal,
         );
         return {
-            version: response.getVersion() ?? ifUnmodifiedSinceVersion,
+            version: response.getVersion(),
             response: response.raw as WriteResponse,
         };
     }
@@ -211,7 +211,7 @@ export class WebBackend implements Backend {
         keys: string[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number }> {
+    ): Promise<{ version: number | null }> {
         const response = await this.request(
             (c) =>
                 c
@@ -221,9 +221,7 @@ export class WebBackend implements Backend {
             "Deleting items",
             signal,
         );
-        return {
-            version: response.getVersion() ?? ifUnmodifiedSinceVersion,
-        };
+        return { version: response.getVersion() };
     }
 
     private async listing(

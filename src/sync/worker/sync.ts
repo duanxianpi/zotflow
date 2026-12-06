@@ -1,18 +1,6 @@
 import Dexie from "dexie";
 
-import { db } from "db/db";
-import { normalizeCollection } from "db/normalize";
-import {
-
-    deleteQueueEntry,
-    getDescendants,
-    putGroup,
-    putQueueEntry,
-    readKey,
-    setNeedsFullSync,
-    syncTransaction,
-    SyncWriter,
-} from "db/sync/commit";
+import { backendStatus } from "backend/worker";
 import {
     afterWrite,
     beforeSend,
@@ -23,25 +11,29 @@ import {
     markForRecreation,
     onRemoteObject,
     settleJournal,
-} from "db/sync/decide";
-import { workerClearTimeout, workerSetTimeout } from "worker/timers";
-import { deleteRemovedItemFiles } from "worker/services/removed-items";
+} from "store/rules/decide";
+import { normalizeCollection } from "store/rules/normalize";
 import {
-    errorMessage,
-    errorStatus,
-    ZotFlowError,
-    ZotFlowErrorCode,
-} from "utils/error";
+    deleteQueueEntry,
+    getDescendants,
+    putGroup,
+    putQueueEntry,
+    readKey,
+    setNeedsFullSync,
+    syncTransaction,
+    SyncWriter,
+} from "store/worker";
+import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import { abortableSleep } from "shared/timers";
 
-import type { ZoteroAPIService } from "./zotero";
-import type { LibraryService } from "./library";
-import type { ZotFlowSettings, LibrarySyncMode } from "settings/types";
-import type { IParentProxy } from "bridge/types";
-import type { ItemIdentifier } from "worker/tasks/impl/batch-extract-images-task";
-import type { AnyZoteroItem, ZoteroCollection } from "types/zotero";
-import type { AnyIDBZoteroItem, IDBZoteroCollection, ItemDataJSON } from "types/db-schema";
-import type { FollowUp, WriteObject, WriteResult } from "db/sync/decide";
-import type { KeyState } from "db/sync/model";
+import type { Backend, LibraryRef } from "backend/worker";
+import type { AnyIDBZoteroItem, IDBZoteroCollection, ItemDataJSON } from "store/contracts/db-schema";
+import type { FollowUp, WriteObject, WriteResult } from "store/rules/decide";
+import type { KeyState } from "store/rules/model";
+import type { ZotFlowDB } from "store/worker";
+import type { AnyZoteroItem } from "shared/zotero/api";
+import type { ItemIdentifier, LibrarySyncMode, SyncResult } from "sync/contracts/sync";
+import type { LibraryModes } from "sync/worker/library";
 
 /* ================================================================ */
 /*  Constants (docs/sync-architecture.md §7.5)                       */
@@ -59,48 +51,40 @@ const MAX_SYNC_ATTEMPTS = 5;
 const CONFLICT_DELAYS_S = [10, 20, 40, 60, 120, 240, 300];
 /** Restarts of a download whose library changed mid-way before the library's sync fails. */
 const MAX_DOWNLOAD_RESTARTS = 3;
-/** Waits after a 429, in seconds (Zotero's `rateDelayIntervals`). */
-const RATE_DELAYS_S = [30, 60, 300];
 /** Retry intervals for queued objects, in hours (Zotero's `_syncQueueIntervals`). */
 const QUEUE_INTERVALS_H = [0.5, 1, 4, 16, 16, 16, 16, 16, 16, 16, 64];
 
 /** How an upload pass ended (§4.1). */
 type UploadOutcome = "success" | "nothing" | "library-conflict" | "object-conflict" | "restart";
 
-/** Zotero's multi-write response body, keyed by the object's index in the request. */
-interface WriteResponse {
-    successful?: Record<string, AnyZoteroItem>;
-    unchanged?: Record<string, unknown>;
-    failed?: Record<string, { code?: number; message?: string }>;
-}
-
 /** The library changed while a download was reading it: start the download again. */
 class DownloadRestart extends Error {}
 
+export type SyncLog = (
+    level: "debug" | "info" | "warn" | "error",
+    message: string,
+    details?: Record<string, unknown>,
+) => void;
+
+/** What the engine works with; one engine serves one connection. */
+export interface SyncEngineDeps {
+    store: ZotFlowDB;
+    backend: Backend;
+    libraries: LibraryModes;
+    log: SyncLog;
+    /**
+     * Rows a download removed, after the transaction that removed them:
+     * the files that go with them (annotation images) are someone else's.
+     */
+    onItemsRemoved?: (libraryID: number, rows: AnyIDBZoteroItem[]) => Promise<void>;
+}
+
 /** Options a test may override. */
-export interface SyncServiceOptions {
+export interface SyncEngineOptions {
     /** Waits `ms`, rejecting if `signal` aborts. Tests pass a no-op. */
     sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
     /** The clock (epoch ms), for the retry queue. */
     now?: () => number;
-}
-
-function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-        if (signal?.aborted) {
-            reject(new Error("Aborted"));
-            return;
-        }
-        const timer = workerSetTimeout(() => {
-            signal?.removeEventListener("abort", onAbort);
-            resolve();
-        }, ms);
-        const onAbort = () => {
-            workerClearTimeout(timer);
-            reject(new Error("Aborted"));
-        };
-        signal?.addEventListener("abort", onAbort, { once: true });
-    });
 }
 
 function chunk<T>(array: T[], size: number): T[][] {
@@ -129,6 +113,21 @@ function sortParentsFirst(objects: AnyZoteroItem[]): AnyZoteroItem[] {
     return [...objects].sort((a, b) => depth(a) - depth(b));
 }
 
+/**
+ * `error` with what the engine was doing in front of its message. A
+ * backend's ZotFlowError keeps its code and data (the HTTP status); the
+ * engine's own passes through as it is; any other error becomes `code`.
+ */
+function inContext(error: unknown, code: ZotFlowErrorCode, message: string): ZotFlowError {
+    if (error instanceof ZotFlowError && error.context !== "SyncEngine") {
+        return new ZotFlowError(error.code, "SyncEngine", `${message}: ${error.message}`, {
+            ...error.data,
+            cause: error,
+        });
+    }
+    return ZotFlowError.wrap(error, code, "SyncEngine", message);
+}
+
 function libraryRange(libraryID: number): [[number, unknown], [number, unknown]] {
     return [
         [libraryID, Dexie.minKey],
@@ -136,16 +135,26 @@ function libraryRange(libraryID: number): [[number, unknown], [number, unknown]]
     ];
 }
 
+function ref(libraryType: "user" | "group", libraryID: number): LibraryRef {
+    return { type: libraryType, id: libraryID };
+}
+
 /**
  * Bidirectional sync engine, after Zotero's (docs/sync-architecture.md §4):
  * per library, upload first and download after; a download is consistent
  * (one library version throughout) and moves the cursor only when complete;
- * every decision is a pure function in `db/sync/decide.ts`, applied in a
- * Dexie transaction that re-reads the object's state first.
+ * every decision is a pure function in `store/rules/decide.ts`, applied in a
+ * Dexie transaction that re-reads the object's state first. It reads and
+ * writes Zotero only through its backend.
  */
-export class SyncService {
-    private sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
-    private now: () => number;
+export class SyncEngine {
+    private readonly store: ZotFlowDB;
+    private readonly backend: Backend;
+    private readonly libraries: LibraryModes;
+    private readonly log: SyncLog;
+    private readonly onItemsRemoved: NonNullable<SyncEngineDeps["onItemsRemoved"]>;
+    private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
+    private readonly now: () => number;
     /**
      * The sync running on each library. Two sync tasks may overlap (one for
      * all libraries, one for a single library); a library is synced by one
@@ -155,100 +164,73 @@ export class SyncService {
     /** Progress of the running download (objects fetched of those listed), while `startSync` runs. */
     private reportDownload?: (done: number, total: number) => void;
 
-    constructor(
-        private zotero: ZoteroAPIService,
-        private settings: ZotFlowSettings,
-        private parentHost: IParentProxy,
-        private library: LibraryService,
-        options: SyncServiceOptions = {},
-    ) {
+    constructor(deps: SyncEngineDeps, options: SyncEngineOptions = {}) {
+        this.store = deps.store;
+        this.backend = deps.backend;
+        this.libraries = deps.libraries;
+        this.log = deps.log;
+        this.onItemsRemoved = deps.onItemsRemoved ?? (() => Promise.resolve());
         this.sleep = options.sleep ?? abortableSleep;
         this.now = options.now ?? (() => Date.now());
     }
 
-    public updateSettings(settings: ZotFlowSettings) {
-        this.settings = settings;
-    }
-
     /**
-     * Start the synchronization process.
-     * This is the main entry point for the worker sync task.
+     * Syncs every library the account may use and the settings do not
+     * ignore, or only `libraryId`. A library that fails is reported in the
+     * result and the others go on; only an abort or a failure outside the
+     * libraries rejects.
      */
     async startSync(
         signal?: AbortSignal,
         onProgress?: (completed: number, total: number, message: string) => void,
         libraryId?: number,
-    ): Promise<{
-        successCount: number;
-        failCount: number;
-        changedItems: ItemIdentifier[];
-        syncedLibraryIDs: number[];
-    }> {
-        const nothing = { successCount: 0, failCount: 0, changedItems: [], syncedLibraryIDs: [] };
+    ): Promise<SyncResult> {
+        const nothing: SyncResult = {
+            successCount: 0,
+            failCount: 0,
+            failures: [],
+            changedItems: [],
+            syncedLibraryIDs: [],
+        };
         if (signal?.aborted) return nothing;
 
         if (!navigator.onLine) {
-            throw new ZotFlowError(ZotFlowErrorCode.NETWORK_ERROR, "SyncService", "Device is offline");
+            throw new ZotFlowError(ZotFlowErrorCode.NETWORK_ERROR, "SyncEngine", "Device is offline");
         }
 
-        const apiKey = this.settings.zoteroapikey;
-        const librariesConfig = this.settings.librariesConfig;
-
-        if (!apiKey) {
-            throw new ZotFlowError(ZotFlowErrorCode.CONFIG_MISSING, "SyncService", "API Key missing");
-        }
-
-        let keyInfo;
-        try {
-            keyInfo = await db.keys.get(apiKey);
-        } catch (e) {
-            throw ZotFlowError.wrap(e, ZotFlowErrorCode.DB_OPEN_FAILED, "SyncService", "Failed to query Key DB");
-        }
-
-        if (!keyInfo) {
-            throw new ZotFlowError(ZotFlowErrorCode.AUTH_INVALID, "SyncService", "API Key not found in local DB");
-        }
-
-        const libraries = [...(keyInfo.joinedGroups || [])];
-        libraries.unshift(keyInfo.userID);
-
-        if (!librariesConfig) {
-            this.parentHost.log("warn", "No libraries configured for sync.", "SyncService");
-            return nothing;
-        }
-
+        const libraries = await this.libraries.syncOrder();
+        const syncs = async (id: number) => {
+            const mode = this.libraries.mode(id);
+            return mode !== undefined && mode !== "ignored" && (await this.store.libraries.get(id)) !== undefined;
+        };
         const activeLibraries: number[] = [];
         if (libraryId !== undefined) {
-            const libConfig = librariesConfig[libraryId];
-            const lib = await db.libraries.get(libraryId);
-            if (lib && libConfig && libConfig.mode !== "ignored") {
+            if (await syncs(libraryId)) {
                 activeLibraries.push(libraryId);
             } else {
-                this.parentHost.log("warn", `Library ${libraryId} is ignored or not found.`, "SyncService");
+                this.log("warn", `Library ${libraryId} is ignored or not found.`);
                 return nothing;
             }
         } else {
-            for (const libKey of libraries) {
-                const libConfig = librariesConfig[libKey];
-                const lib = await db.libraries.get(libKey);
-                if (lib && libConfig && libConfig.mode !== "ignored") activeLibraries.push(libKey);
+            for (const id of libraries) {
+                if (await syncs(id)) activeLibraries.push(id);
             }
         }
 
         let successCount = 0;
-        let failCount = 0;
+        const failures: SyncResult["failures"] = [];
         const changedItems: ItemIdentifier[] = [];
 
-        this.parentHost.log("debug", "Starting sync", "SyncService");
+        this.log("debug", "Starting sync");
 
         try {
             const totalLibs = activeLibraries.length;
             for (let i = 0; i < activeLibraries.length; i++) {
                 const libKey = activeLibraries[i]!;
                 if (signal?.aborted) throw new Error("Aborted");
-                const libConfig = librariesConfig[libKey];
-                const lib = await db.libraries.get(libKey);
-                if (!lib || !libConfig || libConfig.mode === "ignored") continue;
+                const mode = this.libraries.mode(libKey);
+                const lib = await this.store.libraries.get(libKey);
+                if (!lib || mode === undefined || mode === "ignored") continue;
 
                 onProgress?.(i, totalLibs, `Syncing library: ${lib.name}`);
                 this.reportDownload = (done, total) =>
@@ -256,37 +238,34 @@ export class SyncService {
 
                 try {
                     await this.withLibraryLock(libKey, signal, () =>
-                        this.syncLibrary(lib.type, libKey, libConfig.mode, changedItems, signal),
+                        this.syncLibrary(lib.type, libKey, mode, changedItems, signal),
                     );
-                    await db.libraries.update(libKey, {
+                    await this.store.libraries.update(libKey, {
                         syncedAt: new Date().toISOString().split(".")[0] + "Z",
                     });
                     successCount++;
                 } catch (error: unknown) {
                     if (signal?.aborted) throw error;
-                    failCount++;
-                    const msg = errorMessage(error);
-                    this.parentHost.log("error", msg, "SyncService", error);
-                    this.parentHost.notify("error", `Library ${libKey} Sync Failed: ${msg}`);
+                    const message = errorMessage(error);
+                    failures.push({ libraryID: libKey, name: lib.name, message });
+                    this.log("error", `Library ${libKey} sync failed: ${message}`, { error });
                 }
             }
 
             onProgress?.(totalLibs, totalLibs, "Sync completed");
-
-            if (failCount === 0) {
-                this.parentHost.notify("success", "Sync completed successfully!");
-            } else {
-                this.parentHost.notify("info", `Sync finished with ${failCount} errors.`);
-            }
-
-            return { successCount, failCount, changedItems, syncedLibraryIDs: activeLibraries };
+            return {
+                successCount,
+                failCount: failures.length,
+                failures,
+                changedItems,
+                syncedLibraryIDs: activeLibraries,
+            };
         } catch (error) {
-            this.parentHost.log("error", errorMessage(error), "SyncService", error);
-            this.parentHost.notify("error", `Critical Sync Failure: ${errorMessage(error)}`);
+            this.log("error", errorMessage(error), { error });
             throw error;
         } finally {
             this.reportDownload = undefined;
-            this.parentHost.log("info", "Sync finished.", "SyncService");
+            this.log("info", "Sync finished.");
         }
     }
 
@@ -299,7 +278,7 @@ export class SyncService {
         this.libraryLocks.set(libraryID, tail);
         try {
             if (prev) {
-                this.parentHost.log("info", `Library ${libraryID} is already syncing; waiting for it to finish`, "SyncService");
+                this.log("info", `Library ${libraryID} is already syncing; waiting for it to finish`);
                 await prev;
             }
             if (signal?.aborted) throw new Error("Aborted");
@@ -329,8 +308,8 @@ export class SyncService {
         await this.pullCollections(libraryType, libraryID, signal);
         await this.fetchMissingServerCopies(libraryType, libraryID, signal);
 
-        const lib = await db.libraries.get(libraryID);
-        const hasLocalData = (await db.items.where("[libraryID+key]").between(...libraryRange(libraryID)).count()) > 0;
+        const lib = await this.store.libraries.get(libraryID);
+        const hasLocalData = (await this.store.items.where("[libraryID+key]").between(...libraryRange(libraryID)).count()) > 0;
         if (lib?.needsFullSync || (!lib?.itemVersion && hasLocalData)) {
             await this.fullSync(libraryType, libraryID, changedItems, signal);
         }
@@ -351,10 +330,7 @@ export class SyncService {
                     break;
                 }
                 case "library-conflict":
-                    this.parentHost.log(
-                        "info",
-                        `Library ${libraryID} changed during upload (412, attempt ${attempt + 1}/${MAX_SYNC_ATTEMPTS}); downloading before retrying`,
-                        "SyncService",
+                    this.log("info", `Library ${libraryID} changed during upload (412, attempt ${attempt + 1}/${MAX_SYNC_ATTEMPTS}); downloading before retrying`,
                     );
                     if (attempt > 0) await this.sleep(CONFLICT_DELAYS_S[attempt - 1]! * 1000, signal);
                     await this.download(libraryType, libraryID, changedItems, signal);
@@ -366,36 +342,8 @@ export class SyncService {
                     break;
             }
         }
-        this.parentHost.log(
-            "warn",
-            `Library ${libraryID}: changes still waiting after ${MAX_SYNC_ATTEMPTS} rounds; they will sync next time.`,
-            "SyncService",
+        this.log("warn", `Library ${libraryID}: changes still waiting after ${MAX_SYNC_ATTEMPTS} rounds; they will sync next time.`,
         );
-    }
-
-    /* ================================================================ */
-    /*  API helpers                                                     */
-    /* ================================================================ */
-
-    private lib(libraryType: "user" | "group", libraryID: number) {
-        return this.zotero.client.library(libraryType, libraryID);
-    }
-
-    /** Runs a request, waiting out 429s and 503s with the server's or Zotero's delays. */
-    private async request<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-        for (let attempt = 0; ; attempt++) {
-            try {
-                return await fn();
-            } catch (e) {
-                const status = errorStatus(e);
-                if ((status !== 429 && status !== 503) || attempt >= RATE_DELAYS_S.length) throw e;
-                const headers = (e as { response?: { headers?: Headers } }).response?.headers;
-                const retryAfter = Number(headers?.get?.("Retry-After") ?? headers?.get?.("Backoff") ?? NaN);
-                const wait = Number.isFinite(retryAfter) ? retryAfter : RATE_DELAYS_S[attempt]!;
-                this.parentHost.log("warn", `Zotero asked to slow down (${status}); waiting ${wait}s`, "SyncService");
-                await this.sleep(wait * 1000, signal);
-            }
-        }
     }
 
     private nowISO(): string {
@@ -408,58 +356,60 @@ export class SyncService {
 
     private async pullCollections(libraryType: "user" | "group", libraryID: number, signal?: AbortSignal) {
         try {
-            const libHandle = this.lib(libraryType, libraryID);
-            const libState = await db.libraries.get(libraryID);
+            const library = ref(libraryType, libraryID);
+            const libState = await this.store.libraries.get(libraryID);
             const localVersion = libState?.collectionVersion || 0;
 
-            this.parentHost.log("debug", `Pulling collections from v${localVersion}...`, "SyncService");
+            this.log("debug", `Pulling collections from v${localVersion}...`);
 
-            const response = await this.request(
-                () => libHandle.collections().get({ format: "versions", since: localVersion, includeTrashed: true }),
-                signal,
-            );
-            const versionsMap = (await (response.raw as Response).json()) as Record<string, number>;
-            const serverHeaderVersion = response.getVersion() || 0;
+            const listing = await this.backend.collectionVersions(library, localVersion, signal);
+            const serverHeaderVersion = listing.version;
 
             if (serverHeaderVersion <= localVersion) {
-                this.parentHost.log("debug", "Collections are up to date.", "SyncService");
+                this.log("debug", "Collections are up to date.");
                 return;
             }
 
-            const keysToFetch = Object.keys(versionsMap);
-            for (const slice of chunk(keysToFetch, FETCH_BULK_SIZE)) {
-                const batchRes = await this.request(
-                    () => libHandle.collections().get({ collectionKey: slice.join(","), includeTrashed: true }),
-                    signal,
-                );
-                const newCollections = batchRes.raw as ZoteroCollection[];
+            for (const slice of chunk(Object.keys(listing.versions), FETCH_BULK_SIZE)) {
+                const { objects: newCollections } = await this.backend.collections(library, slice, signal);
                 if (newCollections.length > 0) {
                     // Collections are pull-only: nothing in the plugin edits
                     // one locally, so the server copy always wins.
-                    await db.transaction("rw", db.collections, async () => {
-                        await db.collections.bulkPut(newCollections.map((c) => normalizeCollection(c, libraryID)));
+                    await this.store.transaction("rw", this.store.collections, async () => {
+                        await this.store.collections.bulkPut(newCollections.map((c) => normalizeCollection(c, libraryID)));
                     });
                 }
             }
 
             if (localVersion > 0) {
-                const delResponse = await this.request(() => libHandle.deleted(localVersion).get(), signal);
-                const deletedKeys = (delResponse.getData() as { collections: string[] }).collections;
+                const deletedKeys =
+                    this.backend.deleted === undefined
+                        ? // No record of deletions: whatever the complete
+                          // listing lacks is gone.
+                          await this.collectionsMissingFrom(library, libraryID, signal)
+                        : (await this.backend.deleted(library, localVersion, signal)).collections;
                 if (deletedKeys.length > 0) await this.deleteCollections(libraryID, deletedKeys);
             }
 
-            await db.libraries.update(libraryID, { collectionVersion: serverHeaderVersion });
+            await this.store.libraries.update(libraryID, { collectionVersion: serverHeaderVersion });
         } catch (e) {
-            throw ZotFlowError.wrap(e, ZotFlowErrorCode.NETWORK_ERROR, "SyncService", "Pull Collections failed");
+            throw inContext(e, ZotFlowErrorCode.NETWORK_ERROR, "Pull Collections failed");
         }
     }
 
+    /** Stored collections a complete listing of the server does not have. */
+    private async collectionsMissingFrom(library: LibraryRef, libraryID: number, signal?: AbortSignal): Promise<string[]> {
+        const all = await this.backend.collectionVersions(library, 0, signal);
+        const stored = await this.store.collections.where("[libraryID+key]").between(...libraryRange(libraryID)).primaryKeys();
+        return stored.map(([, key]) => key).filter((key) => !(key in all.versions));
+    }
+
     private async deleteCollections(libraryID: number, keys: string[]) {
-        await db.transaction("rw", db.collections, async () => {
+        await this.store.transaction("rw", this.store.collections, async () => {
             for (const key of keys) {
-                if (!(await db.collections.get([libraryID, key]))) continue;
+                if (!(await this.store.collections.get([libraryID, key]))) continue;
                 const family = [key, ...(await this.collectionDescendants(libraryID, key))];
-                await db.collections.bulkDelete(family.map((k) => [libraryID, k]));
+                await this.store.collections.bulkDelete(family.map((k) => [libraryID, k]));
             }
         });
     }
@@ -471,7 +421,7 @@ export class SyncService {
         while (frontier.length > 0) {
             const next: string[] = [];
             for (const parent of frontier) {
-                const children: IDBZoteroCollection[] = await db.collections
+                const children: IDBZoteroCollection[] = await this.store.collections
                     .where({ libraryID, parentCollection: parent })
                     .toArray();
                 for (const c of children) {
@@ -506,19 +456,16 @@ export class SyncService {
                 return await this.downloadOnce(libraryType, libraryID, changedItems, signal);
             } catch (e) {
                 if (!(e instanceof DownloadRestart)) {
-                    throw ZotFlowError.wrap(e, ZotFlowErrorCode.NETWORK_ERROR, "SyncService", "Pull Items failed");
+                    throw inContext(e, ZotFlowErrorCode.NETWORK_ERROR, "Pull Items failed");
                 }
                 if (restart >= MAX_DOWNLOAD_RESTARTS) {
                     throw new ZotFlowError(
                         ZotFlowErrorCode.NETWORK_ERROR,
-                        "SyncService",
+                        "SyncEngine",
                         `Library ${libraryID} kept changing during the download; try again later`,
                     );
                 }
-                this.parentHost.log(
-                    "info",
-                    `Library ${libraryID} changed during the download; restarting (${restart + 1}/${MAX_DOWNLOAD_RESTARTS})`,
-                    "SyncService",
+                this.log("info", `Library ${libraryID} changed during the download; restarting (${restart + 1}/${MAX_DOWNLOAD_RESTARTS})`,
                 );
                 await this.sleep(CONFLICT_DELAYS_S[restart]! * 1000, signal);
             }
@@ -531,37 +478,43 @@ export class SyncService {
         changedItems: ItemIdentifier[],
         signal?: AbortSignal,
     ): Promise<boolean> {
-        const libHandle = this.lib(libraryType, libraryID);
-        const since = (await db.libraries.get(libraryID))?.itemVersion || 0;
+        const library = ref(libraryType, libraryID);
+        const since = (await this.store.libraries.get(libraryID))?.itemVersion || 0;
 
-        this.parentHost.log("debug", `Pulling items from v${since}...`, "SyncService");
+        this.log("debug", `Pulling items from v${since}...`);
 
-        const response = await this.request(
-            () => libHandle.items().get({ format: "versions", since, includeTrashed: true }),
-            signal,
-        );
-        const versions = (await (response.raw as Response).json()) as Record<string, number>;
-        const v0 = response.getVersion() || 0;
+        const listing = await this.backend.itemVersions(library, since, signal);
+        const v0 = listing.version;
+
+        if (since > 0 && v0 > since && this.backend.deleted === undefined) {
+            // No record of deletions: a complete listing shows them, as a
+            // full sync reads it (Design canvas, Local API backend).
+            await this.fullSyncOnce(libraryType, libraryID, changedItems, signal);
+            return this.hasUploads(libraryID);
+        }
 
         const dueQueue = await this.dueQueueKeys(libraryID);
-        const keys = await this.keysToFetch(libraryID, versions);
+        const keys = await this.keysToFetch(libraryID, listing.versions);
         for (const k of dueQueue) if (!keys.includes(k)) keys.push(k);
 
-        this.parentHost.log("debug", `Found ${keys.length} items to update.`, "SyncService");
+        this.log("debug", `Found ${keys.length} items to update.`);
         const queued = await this.fetchAndProcess(libraryType, libraryID, keys, v0, changedItems, signal);
 
-        let deleted: string[] = [];
-        if (since > 0 && v0 > since) {
-            const delResponse = await this.request(() => libHandle.deleted(since).get(), signal);
-            if ((delResponse.getVersion() ?? v0) !== v0) throw new DownloadRestart();
-            deleted = (delResponse.getData() as { items?: string[] }).items ?? [];
-            await this.processDeletions(libraryID, deleted, changedItems);
+        if (since > 0 && v0 > since && this.backend.deleted !== undefined) {
+            const deletions = await this.backend.deleted(library, since, signal);
+            if ((deletions.version ?? v0) !== v0) throw new DownloadRestart();
+            await this.processDeletions(libraryID, deletions.items, changedItems);
         }
 
         await this.settleJournals(libraryID, queued);
-        await db.libraries.update(libraryID, { itemVersion: v0 });
-        this.parentHost.log("debug", `Item sync finished. New Version: ${v0}`, "SyncService");
+        await this.store.libraries.update(libraryID, { itemVersion: v0 });
+        this.log("debug", `Item sync finished. New Version: ${v0}`);
 
+        return this.hasUploads(libraryID);
+    }
+
+    /** Whether rows remain to upload. */
+    private async hasUploads(libraryID: number): Promise<boolean> {
         return (await this.uploadCandidates(libraryID)).length > 0 || (await this.pendingDeletes(libraryID)).length > 0;
     }
 
@@ -573,23 +526,35 @@ export class SyncService {
      */
     async countRemoteChanges(libraryType: "user" | "group", libraryID: number): Promise<number> {
         try {
-            const libHandle = this.lib(libraryType, libraryID);
-            const since = (await db.libraries.get(libraryID))?.itemVersion || 0;
-            const response = await this.request(() =>
-                libHandle.items().get({ format: "versions", since, includeTrashed: true }),
-            );
-            const versions = (await (response.raw as Response).json()) as Record<string, number>;
-            const v0 = response.getVersion() || 0;
-            let count = (await this.keysToFetch(libraryID, versions)).length;
-            if (since > 0 && v0 > since) {
-                const deleted = ((await this.request(() => libHandle.deleted(since).get())).getData() as { items?: string[] }).items ?? [];
-                const rows = await db.items.bulkGet(deleted.map((k): [number, string] => [libraryID, k]));
+            const library = ref(libraryType, libraryID);
+            const since = (await this.store.libraries.get(libraryID))?.itemVersion || 0;
+            const listing = await this.backend.itemVersions(library, since);
+            let count = (await this.keysToFetch(libraryID, listing.versions)).length;
+            if (since > 0 && listing.version > since) {
+                const deleted =
+                    this.backend.deleted === undefined
+                        ? await this.itemsMissingFrom(library, libraryID)
+                        : (await this.backend.deleted(library, since)).items;
+                const rows = await this.store.items.bulkGet(deleted.map((k): [number, string] => [libraryID, k]));
                 count += rows.filter(Boolean).length;
             }
             return count;
         } catch (e) {
-            throw ZotFlowError.wrap(e, ZotFlowErrorCode.NETWORK_ERROR, "SyncService", `Could not check library ${libraryID} for changes`);
+            throw inContext(e, ZotFlowErrorCode.NETWORK_ERROR, `Could not check library ${libraryID} for changes`);
         }
+    }
+
+    /** Synced rows a complete listing of the server does not have. */
+    private async itemsMissingFrom(library: LibraryRef, libraryID: number): Promise<string[]> {
+        const all = await this.backend.itemVersions(library, 0);
+        const missing: string[] = [];
+        await this.store.items
+            .where("[libraryID+key]")
+            .between(...libraryRange(libraryID))
+            .each((r) => {
+                if (!r.localOnly && r.version > 0 && !(r.key in all.versions)) missing.push(r.key);
+            });
+        return missing;
     }
 
     /** Keys from a versions listing whose newer version this device lacks. */
@@ -597,9 +562,9 @@ export class SyncService {
         const keys = Object.keys(versions);
         const ids = keys.map((k): [number, string] => [libraryID, k]);
         const [rows, logs, conflicts] = await Promise.all([
-            db.items.bulkGet(ids),
-            db.syncDeleteLog.bulkGet(ids),
-            db.syncConflicts.bulkGet(ids),
+            this.store.items.bulkGet(ids),
+            this.store.syncDeleteLog.bulkGet(ids),
+            this.store.syncConflicts.bulkGet(ids),
         ]);
         return keys.filter((key, i) => {
             const v = versions[key]!;
@@ -634,7 +599,7 @@ export class SyncService {
         changedItems: ItemIdentifier[],
         signal?: AbortSignal,
     ): Promise<Set<string>> {
-        const libHandle = this.lib(libraryType, libraryID);
+        const library = ref(libraryType, libraryID);
         const queued = new Set<string>();
         const now = this.nowISO();
         /** Children waiting for a parent, by the parent's key. */
@@ -642,21 +607,12 @@ export class SyncService {
         let done = 0;
         for (const slice of chunk(keys, FETCH_BULK_SIZE)) {
             if (signal?.aborted) throw new Error("Aborted");
-            const res = await this.request(
-                () =>
-                    libHandle.items().get({
-                        itemKey: slice.join(","),
-                        includeTrashed: true,
-                        // csljson: server-side CSL-JSON, stored for the
-                        // citation template filters.
-                        include: "data,csljson",
-                    }),
-                signal,
-            );
-            if ((res.getVersion() ?? v0) !== v0) throw new DownloadRestart();
+            // CSL-JSON from the server, stored for the citation template filters.
+            const res = await this.backend.items(library, slice, { csljson: true }, signal);
+            if ((res.version ?? v0) !== v0) throw new DownloadRestart();
             // Only what was asked for (see fetchServerCopies).
             const asked = new Set(slice);
-            let batch = (res.raw as AnyZoteroItem[]).filter((o) => asked.has(o.key));
+            let batch = res.objects.filter((o) => asked.has(o.key));
 
             // Each round commits what it can; the children of what it
             // stored, waiting from earlier requests, go in the next round.
@@ -679,10 +635,7 @@ export class SyncService {
             for (const remote of orphans) {
                 if (stored.has(remote.key)) continue;
                 queued.add(remote.key);
-                this.parentHost.log(
-                    "warn",
-                    `Item ${remote.key} arrived before its parent; it will be retried later.`,
-                    "SyncService",
+                this.log("warn", `Item ${remote.key} arrived before its parent; it will be retried later.`,
                 );
             }
         }
@@ -704,19 +657,19 @@ export class SyncService {
         changedItems: ItemIdentifier[],
         waiting: Map<string, AnyZoteroItem[]> | null,
     ): Promise<string[]> {
-        const outcomes = await syncTransaction(async () => {
-            const writer = new SyncWriter(libraryID);
+        const outcomes = await syncTransaction(this.store, async () => {
+            const writer = new SyncWriter(this.store, libraryID);
             const out: string[] = [];
             for (const remote of objects) {
-                const state = await readKey(libraryID, remote.key);
+                const state = await readKey(this.store, libraryID, remote.key);
                 const parent = remote.data.parentItem;
-                const parentExists = !parent || !!(await db.items.get([libraryID, parent]));
+                const parentExists = !parent || !!(await this.store.items.get([libraryID, parent]));
                 const result = onRemoteObject(state, remote, { libraryID, parentExists, now });
                 out.push(result.outcome);
-                const entry = await db.syncQueue.get([libraryID, remote.key]);
+                const entry = await this.store.syncQueue.get([libraryID, remote.key]);
                 if (result.outcome === "queue") {
                     if (waiting) continue;
-                    await putQueueEntry({
+                    await putQueueEntry(this.store, {
                         libraryID,
                         key: remote.key,
                         reason: "missing-parent",
@@ -727,7 +680,7 @@ export class SyncService {
                 }
                 await writer.commit(remote.key, state, result.next);
                 if (result.leftGroup) await this.leaveGroup(libraryID, result.leftGroup, remote.key);
-                if (entry) await deleteQueueEntry(libraryID, remote.key);
+                if (entry) await deleteQueueEntry(this.store, libraryID, remote.key);
             }
             return out;
         });
@@ -750,14 +703,14 @@ export class SyncService {
     }
 
     private async leaveGroup(libraryID: number, group: string, key: string) {
-        const record = await db.syncGroups.get([libraryID, group]);
-        if (record) await putGroup({ ...record, members: record.members.filter((m) => m !== key) });
+        const record = await this.store.syncGroups.get([libraryID, group]);
+        if (record) await putGroup(this.store, { ...record, members: record.members.filter((m) => m !== key) });
     }
 
     /** Queued download keys whose retry is due. */
     private async dueQueueKeys(libraryID: number): Promise<string[]> {
         const now = this.now();
-        const entries = await db.syncQueue.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
+        const entries = await this.store.syncQueue.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
         return entries
             .filter((e) => e.reason === "missing-parent" && this.isDue(e.tries, e.lastCheck, now))
             .map((e) => e.key);
@@ -779,19 +732,19 @@ export class SyncService {
         const removedRows: AnyIDBZoteroItem[] = [];
 
         // Keys with no row: only bookkeeping is left.
-        await syncTransaction(async () => {
-            const writer = new SyncWriter(libraryID);
+        await syncTransaction(this.store, async () => {
+            const writer = new SyncWriter(this.store, libraryID);
             for (const key of keys) {
-                const state = await readKey(libraryID, key);
+                const state = await readKey(this.store, libraryID, key);
                 if (state.row) continue;
                 if (state.cache || state.deleteLog || state.journal || state.conflict) {
                     await writer.commit(key, state, {});
                 }
-                await deleteQueueEntry(libraryID, key);
+                await deleteQueueEntry(this.store, libraryID, key);
             }
         });
 
-        const present = (await db.items.bulkGet(keys.map((k): [number, string] => [libraryID, k]))).filter(
+        const present = (await this.store.items.bulkGet(keys.map((k): [number, string] => [libraryID, k]))).filter(
             (r): r is AnyIDBZoteroItem => !!r,
         );
         const presentKeys = new Set(present.map((r) => r.key));
@@ -800,14 +753,14 @@ export class SyncService {
         for (const root of roots) {
             // The top-level item that survives, for its source note.
             const survivor = root.parentItem ? await this.topLevelAncestor(libraryID, root.parentItem) : undefined;
-            const removed = await syncTransaction(async () => {
-                const writer = new SyncWriter(libraryID);
-                const rootState = await readKey(libraryID, root.key);
+            const removed = await syncTransaction(this.store, async () => {
+                const writer = new SyncWriter(this.store, libraryID);
+                const rootState = await readKey(this.store, libraryID, root.key);
                 if (!rootState.row || isLocalRecreation(rootState)) return [];
 
-                const subtree = [rootState.row, ...(await getDescendants(libraryID, root.key))];
+                const subtree = [rootState.row, ...(await getDescendants(this.store, libraryID, root.key))];
                 const states = new Map<string, KeyState>();
-                for (const r of subtree) states.set(r.key, await readKey(libraryID, r.key));
+                for (const r of subtree) states.set(r.key, await readKey(this.store, libraryID, r.key));
                 const rowOf = new Map(subtree.map((r) => [r.key, r]));
 
                 const members = new Set<string>();
@@ -834,23 +787,20 @@ export class SyncService {
                     } else {
                         if (state.conflict?.group) await this.leaveGroup(libraryID, state.conflict.group, r.key);
                         await writer.commit(r.key, state, {});
-                        await deleteQueueEntry(libraryID, r.key);
+                        await deleteQueueEntry(this.store, libraryID, r.key);
                         gone.push(r);
                     }
                 }
 
                 if (members.size > 0) {
-                    const existing = await db.syncGroups.get([libraryID, root.key]);
-                    await putGroup({
+                    const existing = await this.store.syncGroups.get([libraryID, root.key]);
+                    await putGroup(this.store, {
                         libraryID,
                         id: root.key,
                         root: root.key,
                         members: [...new Set([...(existing?.members ?? []), ...members])],
                     });
-                    this.parentHost.log(
-                        "warn",
-                        `${root.key} was deleted in Zotero but holds local changes; kept as a conflict.`,
-                        "SyncService",
+                    this.log("warn", `${root.key} was deleted in Zotero but holds local changes; kept as a conflict.`,
                     );
                 }
                 return gone;
@@ -858,21 +808,28 @@ export class SyncService {
 
             removedRows.push(...removed);
             if (removed.length > 0) {
-                this.parentHost.log("debug", `Deleted ${root.key} and ${removed.length - 1} descendants.`, "SyncService");
+                this.log("debug", `Deleted ${root.key} and ${removed.length - 1} descendants.`);
                 if (survivor) changedItems.push({ libraryID, itemKey: survivor });
             }
         }
 
         // File I/O never runs inside a Dexie transaction.
-        await deleteRemovedItemFiles(this.parentHost, this.settings.annotationImageFolder, removedRows, "SyncService");
+        if (removedRows.length > 0) {
+            // What goes with the rows (image files) never fails the sync.
+            try {
+                await this.onItemsRemoved(libraryID, removedRows);
+            } catch (e) {
+                this.log("warn", `Cleaning up after ${removedRows.length} removed items failed`, { error: e });
+            }
+        }
     }
 
     private async topLevelAncestor(libraryID: number, key: string): Promise<string | undefined> {
         const seen = new Set<string>();
-        let row = await db.items.get([libraryID, key]);
+        let row = await this.store.items.get([libraryID, key]);
         while (row?.parentItem && !seen.has(row.key)) {
             seen.add(row.key);
-            row = await db.items.get([libraryID, row.parentItem]);
+            row = await this.store.items.get([libraryID, row.parentItem]);
         }
         return row?.key;
     }
@@ -882,13 +839,13 @@ export class SyncService {
      * if it had, the download would have returned its object (§4.5).
      */
     private async settleJournals(libraryID: number, skip: Set<string>) {
-        const journals = await db.uploadJournal.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
+        const journals = await this.store.uploadJournal.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
         if (journals.length === 0) return;
-        await syncTransaction(async () => {
-            const writer = new SyncWriter(libraryID);
+        await syncTransaction(this.store, async () => {
+            const writer = new SyncWriter(this.store, libraryID);
             for (const j of journals) {
                 if (skip.has(j.key)) continue;
-                const state = await readKey(libraryID, j.key);
+                const state = await readKey(this.store, libraryID, j.key);
                 if (!state.journal) continue;
                 const next = settleJournal(state);
                 await writer.commit(j.key, state, next);
@@ -918,12 +875,12 @@ export class SyncService {
                 return;
             } catch (e) {
                 if (!(e instanceof DownloadRestart)) {
-                    throw ZotFlowError.wrap(e, ZotFlowErrorCode.NETWORK_ERROR, "SyncService", "Full sync failed");
+                    throw inContext(e, ZotFlowErrorCode.NETWORK_ERROR, "Full sync failed");
                 }
                 if (restart >= MAX_DOWNLOAD_RESTARTS) {
                     throw new ZotFlowError(
                         ZotFlowErrorCode.NETWORK_ERROR,
-                        "SyncService",
+                        "SyncEngine",
                         `Library ${libraryID} kept changing during the full sync; try again later`,
                     );
                 }
@@ -938,14 +895,11 @@ export class SyncService {
         changedItems: ItemIdentifier[],
         signal?: AbortSignal,
     ) {
-        this.parentHost.log("info", `Full sync of library ${libraryID}`, "SyncService");
-        const libHandle = this.lib(libraryType, libraryID);
-        const response = await this.request(
-            () => libHandle.items().get({ format: "versions", includeTrashed: true }),
-            signal,
-        );
-        const versions = (await (response.raw as Response).json()) as Record<string, number>;
-        const v0 = response.getVersion() || 0;
+        this.log("info", `Full sync of library ${libraryID}`);
+        const library = ref(libraryType, libraryID);
+        const listing = await this.backend.itemVersions(library, 0, signal);
+        const versions = listing.versions;
+        const v0 = listing.version;
 
         const keys = await this.keysToFetch(libraryID, versions);
         const queued = await this.fetchAndProcess(libraryType, libraryID, keys, v0, changedItems, signal);
@@ -955,7 +909,7 @@ export class SyncService {
         // above them — to be created again.
         // Streamed: only the few fields needed are kept, not every row.
         const missing: Pick<AnyIDBZoteroItem, "key" | "parentItem" | "synced">[] = [];
-        await db.items
+        await this.store.items
             .where("[libraryID+key]")
             .between(...libraryRange(libraryID))
             .each((r) => {
@@ -967,37 +921,41 @@ export class SyncService {
         const recreate: string[] = [];
         const removed: string[] = [];
         for (const r of missing) {
-            const state = await readKey(libraryID, r.key);
+            const state = await readKey(this.store, libraryID, r.key);
             const underMissing = r.parentItem && missingKeys.has(r.parentItem);
             if (r.synced === 0 && !state.conflict && !underMissing) recreate.push(r.key);
             else removed.push(r.key);
         }
         if (recreate.length > 0) {
-            await syncTransaction(async () => {
-                const writer = new SyncWriter(libraryID);
+            await syncTransaction(this.store, async () => {
+                const writer = new SyncWriter(this.store, libraryID);
                 for (const key of recreate) await writer.update(key, markForRecreation);
             });
         }
         await this.processDeletions(libraryID, removed, changedItems);
 
-        // Pending deletes the server no longer has anything to apply to.
-        const deletedRes = await this.request(() => libHandle.deleted(0).get(), signal);
-        if ((deletedRes.getVersion() ?? v0) !== v0) throw new DownloadRestart();
-        const deletedRemotely = new Set((deletedRes.getData() as { items?: string[] }).items ?? []);
-        const logs = await db.syncDeleteLog.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
+        // Pending deletes the server no longer has anything to apply to. A
+        // server without a deletion record still shows them by their absence.
+        const deletedRemotely = new Set<string>();
+        if (this.backend.deleted !== undefined) {
+            const deletions = await this.backend.deleted(library, 0, signal);
+            if ((deletions.version ?? v0) !== v0) throw new DownloadRestart();
+            for (const key of deletions.items) deletedRemotely.add(key);
+        }
+        const logs = await this.store.syncDeleteLog.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
         const settled = logs.filter((l) => deletedRemotely.has(l.key) || !(l.key in versions));
         if (settled.length > 0) {
-            await syncTransaction(async () => {
-                const writer = new SyncWriter(libraryID);
+            await syncTransaction(this.store, async () => {
+                const writer = new SyncWriter(this.store, libraryID);
                 for (const l of settled) {
-                    const state = await readKey(libraryID, l.key);
+                    const state = await readKey(this.store, libraryID, l.key);
                     if (!state.row) await writer.commit(l.key, state, {});
                 }
             });
         }
 
         await this.settleJournals(libraryID, queued);
-        await db.libraries.update(libraryID, { itemVersion: v0, needsFullSync: false });
+        await this.store.libraries.update(libraryID, { itemVersion: v0, needsFullSync: false });
     }
 
     /* ================================================================ */
@@ -1010,7 +968,7 @@ export class SyncService {
      * item that cannot be created yet.
      */
     private async uploadCandidates(libraryID: number): Promise<AnyIDBZoteroItem[]> {
-        const dirty = await db.items
+        const dirty = await this.store.items
             .where("[libraryID+syncStatus]")
             .anyOf([
                 [libraryID, "created"],
@@ -1019,9 +977,9 @@ export class SyncService {
             .toArray();
         if (dirty.length === 0) return [];
 
-        const hasNotesAccess = await this.library.hasNotesAccess(libraryID);
+        const hasNotesAccess = await this.libraries.hasNotesAccess(libraryID);
         const ids = dirty.map((r): [number, string] => [libraryID, r.key]);
-        const [journals, queue] = await Promise.all([db.uploadJournal.bulkGet(ids), db.syncQueue.bulkGet(ids)]);
+        const [journals, queue] = await Promise.all([this.store.uploadJournal.bulkGet(ids), this.store.syncQueue.bulkGet(ids)]);
         const now = this.now();
         let heldNotes = 0;
         const eligible = dirty.filter((r, i) => {
@@ -1035,10 +993,7 @@ export class SyncService {
             return true;
         });
         if (heldNotes > 0) {
-            this.parentHost.log(
-                "warn",
-                `Skipping ${heldNotes} dirty note item(s) on push for library ${libraryID} (no notes permission).`,
-                "SyncService",
+            this.log("warn", `Skipping ${heldNotes} dirty note item(s) on push for library ${libraryID} (no notes permission).`,
             );
         }
 
@@ -1053,7 +1008,7 @@ export class SyncService {
             while (parentKey && !seen.has(parentKey)) {
                 seen.add(parentKey);
                 depth++;
-                const parent = await db.items.get([libraryID, parentKey]);
+                const parent = await this.store.items.get([libraryID, parentKey]);
                 if (!parent) break;
                 if (parent.version === 0 && !eligibleKeys.has(parent.key)) return true;
                 parentKey = parent.parentItem;
@@ -1067,46 +1022,43 @@ export class SyncService {
     }
 
     private async pendingDeletes(libraryID: number): Promise<string[]> {
-        const logs = await db.syncDeleteLog.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
+        const logs = await this.store.syncDeleteLog.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
         if (logs.length === 0) return [];
-        const conflicts = await db.syncConflicts.bulkGet(logs.map((l): [number, string] => [libraryID, l.key]));
+        const conflicts = await this.store.syncConflicts.bulkGet(logs.map((l): [number, string] => [libraryID, l.key]));
         return logs.filter((_, i) => !conflicts[i]).map((l) => l.key);
     }
 
     /** Uploads unsynced rows, then pending deletes, along one precondition chain. */
     async upload(libraryType: "user" | "group", libraryID: number, signal?: AbortSignal): Promise<UploadOutcome> {
-        if (!this.settings.zoteroapikey) {
-            throw new ZotFlowError(ZotFlowErrorCode.CONFIG_MISSING, "SyncService", "No API key found for push.");
+        if (!this.backend.capabilities.write) {
+            throw new ZotFlowError(ZotFlowErrorCode.CONFIG_MISSING, "SyncEngine", "This connection cannot upload changes.");
         }
         const candidates = await this.uploadCandidates(libraryID);
         const deletes = await this.pendingDeletes(libraryID);
         if (candidates.length === 0 && deletes.length === 0) return "nothing";
 
-        this.parentHost.log(
-            "debug",
-            `Pushing changes: ${deletes.length} deletions, ${candidates.length} upserts.`,
-            "SyncService",
+        this.log("debug", `Pushing changes: ${deletes.length} deletions, ${candidates.length} upserts.`,
         );
 
-        let version = (await db.libraries.get(libraryID))?.itemVersion || 0;
+        let version = (await this.store.libraries.get(libraryID))?.itemVersion || 0;
         let fullSyncNeeded = false;
         let restart = false;
-        const libHandle = this.lib(libraryType, libraryID);
+        const library = ref(libraryType, libraryID);
 
         for (const batch of chunk(candidates.map((r) => r.key), WRITE_BULK_SIZE)) {
             if (signal?.aborted) throw new Error("Aborted");
 
             // Built from the rows as they are now, not as they were listed.
             const now = this.nowISO();
-            const sent = await syncTransaction(async () => {
-                const writer = new SyncWriter(libraryID);
+            const sent = await syncTransaction(this.store, async () => {
+                const writer = new SyncWriter(this.store, libraryID);
                 const out: { key: string; payload: WriteObject; revision: number; data: ItemDataJSON }[] = [];
                 for (const key of batch) {
-                    const state = await readKey(libraryID, key);
+                    const state = await readKey(this.store, libraryID, key);
                     const row = state.row;
                     if (!row || row.synced === 1 || row.localOnly || state.conflict || state.journal) continue;
                     if (row.parentItem) {
-                        const parent = await db.items.get([libraryID, row.parentItem]);
+                        const parent = await this.store.items.get([libraryID, row.parentItem]);
                         if (parent?.version === 0 && !out.some((o) => o.key === parent.key)) continue;
                     }
                     const { next, payload } = beforeSend(state, key, now);
@@ -1117,31 +1069,33 @@ export class SyncService {
             });
             if (sent.length === 0) continue;
 
-            let response;
+            let written;
             try {
-                response = await this.request(
-                    () => libHandle.items().post(sent.map((s) => s.payload), { ifUnmodifiedSinceVersion: version }),
+                written = await this.backend.writeItems(
+                    library,
+                    sent.map((s) => s.payload),
+                    version,
                     signal,
                 );
             } catch (e) {
-                const status = errorStatus(e);
+                const status = backendStatus(e);
                 // An HTTP error answer means nothing in the request was
                 // applied; a dropped connection leaves it unknown, and the
                 // journal keeps the question for the next download.
                 if (status >= 400) await this.dropJournals(libraryID, sent.map((s) => s.key));
                 if (status === 412) {
-                    this.parentHost.log("warn", "Library modified during push (412). Retry needed.", "SyncService");
+                    this.log("warn", "Library modified during push (412). Retry needed.");
                     return "library-conflict";
                 }
                 throw e;
             }
 
-            version = response.getVersion() ?? version;
-            const body = response.raw as WriteResponse;
+            version = written.version ?? version;
+            const body = written.response;
             const followUps: { key: string; followUp: FollowUp }[] = [];
             const doneAt = this.nowISO();
-            await syncTransaction(async () => {
-                const writer = new SyncWriter(libraryID);
+            await syncTransaction(this.store, async () => {
+                const writer = new SyncWriter(this.store, libraryID);
                 for (let i = 0; i < sent.length; i++) {
                     const { key, revision, data } = sent[i]!;
                     const slot = String(i);
@@ -1156,21 +1110,21 @@ export class SyncService {
 
                     if (result.type === "success" && result.echo.key !== key) {
                         await this.adoptServerKey(writer, libraryID, key, result.echo);
-                        await deleteQueueEntry(libraryID, key);
+                        await deleteQueueEntry(this.store, libraryID, key);
                         continue;
                     }
-                    const state = await readKey(libraryID, key);
+                    const state = await readKey(this.store, libraryID, key);
                     const { next, followUp } = afterWrite(state, { revision, data }, result, libraryID, doneAt);
                     await writer.commit(key, state, next);
                     if (result.type === "failed") {
-                        this.parentHost.log("warn", `Item failed ${key}:`, "SyncService", result);
+                        this.log("warn", `Item failed ${key}:`, { error: result });
                     } else {
                         // Written: an earlier failure's retry entry is done.
-                        await deleteQueueEntry(libraryID, key);
+                        await deleteQueueEntry(this.store, libraryID, key);
                     }
                     if (followUp !== "none") followUps.push({ key, followUp });
                 }
-                await db.libraries.update(libraryID, { itemVersion: version });
+                await this.store.libraries.update(libraryID, { itemVersion: version });
             });
 
             const refused: string[] = [];
@@ -1186,9 +1140,9 @@ export class SyncService {
                         refused.push(key);
                         break;
                     case "retry-later": {
-                        const entry = await db.syncQueue.get([libraryID, key]);
-                        await syncTransaction(() =>
-                            putQueueEntry({
+                        const entry = await this.store.syncQueue.get([libraryID, key]);
+                        await syncTransaction(this.store, () =>
+                            putQueueEntry(this.store, {
                                 libraryID,
                                 key,
                                 reason: "server-error",
@@ -1204,7 +1158,7 @@ export class SyncService {
         }
 
         if (fullSyncNeeded) {
-            await syncTransaction(() => setNeedsFullSync(libraryID, true));
+            await syncTransaction(this.store, () => setNeedsFullSync(this.store, libraryID, true));
             return "object-conflict";
         }
         if (restart) return "restart";
@@ -1212,29 +1166,26 @@ export class SyncService {
         // Pending deletes, re-read now: some may have been resolved meanwhile.
         for (const batch of chunk(await this.pendingDeletes(libraryID), DELETE_BULK_SIZE)) {
             if (signal?.aborted) throw new Error("Aborted");
-            let response;
+            let deleted;
             try {
-                response = await this.request(
-                    () => libHandle.items().delete(batch, { ifUnmodifiedSinceVersion: version }),
-                    signal,
-                );
+                deleted = await this.backend.deleteItems(library, batch, version, signal);
             } catch (e) {
-                if (errorStatus(e) === 412) {
-                    this.parentHost.log("warn", "Library modified during delete (412). Retry needed.", "SyncService");
+                if (backendStatus(e) === 412) {
+                    this.log("warn", "Library modified during delete (412). Retry needed.");
                     return "library-conflict";
                 }
                 throw e;
             }
-            version = response.getVersion() ?? version;
-            await syncTransaction(async () => {
-                const writer = new SyncWriter(libraryID);
+            version = deleted.version ?? version;
+            await syncTransaction(this.store, async () => {
+                const writer = new SyncWriter(this.store, libraryID);
                 for (const key of batch) {
-                    const state = await readKey(libraryID, key);
+                    const state = await readKey(this.store, libraryID, key);
                     if (state.row || state.conflict) continue;
                     await writer.commit(key, state, {});
-                    this.parentHost.log("debug", `Successfully deleted: ${key}`, "SyncService");
+                    this.log("debug", `Successfully deleted: ${key}`);
                 }
-                await db.libraries.update(libraryID, { itemVersion: version });
+                await this.store.libraries.update(libraryID, { itemVersion: version });
             });
         }
 
@@ -1243,10 +1194,10 @@ export class SyncService {
 
     /** Clears the journal of writes known not to have been applied. */
     private async dropJournals(libraryID: number, keys: string[]) {
-        await syncTransaction(async () => {
-            const writer = new SyncWriter(libraryID);
+        await syncTransaction(this.store, async () => {
+            const writer = new SyncWriter(this.store, libraryID);
             for (const key of keys) {
-                const state = await readKey(libraryID, key);
+                const state = await readKey(this.store, libraryID, key);
                 if (state.journal) await writer.commit(key, state, { ...state, journal: undefined });
             }
         });
@@ -1254,9 +1205,9 @@ export class SyncService {
 
     /** The server stored a create under another key: move the row there. */
     private async adoptServerKey(writer: SyncWriter, libraryID: number, key: string, echo: AnyZoteroItem) {
-        const state = await readKey(libraryID, key);
+        const state = await readKey(this.store, libraryID, key);
         await writer.commit(key, state, {});
-        const target = await readKey(libraryID, echo.key);
+        const target = await readKey(this.store, libraryID, echo.key);
         await writer.commit(echo.key, target, { row: fromServer(echo, libraryID, state.row) });
     }
 
@@ -1266,18 +1217,18 @@ export class SyncService {
      * create it again (§4.6).
      */
     private async recreateMissingParent(libraryID: number, key: string): Promise<boolean> {
-        return syncTransaction(async () => {
-            const row = await db.items.get([libraryID, key]);
+        return syncTransaction(this.store, async () => {
+            const row = await this.store.items.get([libraryID, key]);
             if (!row?.parentItem) return false;
-            const state = await readKey(libraryID, row.parentItem);
+            const state = await readKey(this.store, libraryID, row.parentItem);
             if (!state.row && !state.deleteLog) {
                 // The parent exists nowhere (1.6.6 dropped only its row when
                 // it accepted a remote deletion): nothing to recreate it
                 // from. Without a conflict the write would be refused again
                 // on every upload round.
-                const child = await readKey(libraryID, key);
+                const child = await readKey(this.store, libraryID, key);
                 if (child.conflict) return false;
-                await new SyncWriter(libraryID).commit(key, child, {
+                await new SyncWriter(this.store, libraryID).commit(key, child, {
                     ...child,
                     conflict: {
                         libraryID,
@@ -1290,13 +1241,13 @@ export class SyncService {
                         createdAt: this.nowISO(),
                     },
                 });
-                this.parentHost.log("warn", `Parent ${row.parentItem} of ${key} exists nowhere; listed as a conflict.`, "SyncService");
+                this.log("warn", `Parent ${row.parentItem} of ${key} exists nowhere; listed as a conflict.`);
                 return false;
             }
             if (!state.row || state.row.synced === 0 || state.conflict) return false;
-            const writer = new SyncWriter(libraryID);
+            const writer = new SyncWriter(this.store, libraryID);
             await writer.commit(row.parentItem, state, markForRecreation(state));
-            this.parentHost.log("warn", `Parent ${row.parentItem} of ${key} is missing on the server; recreating it.`, "SyncService");
+            this.log("warn", `Parent ${row.parentItem} of ${key} is missing on the server; recreating it.`);
             return true;
         });
     }
@@ -1315,28 +1266,27 @@ export class SyncService {
         for (const slice of chunk(keys, FETCH_BULK_SIZE)) {
             let remotes: AnyZoteroItem[];
             try {
-                const res = await this.request(
-                    () =>
-                        this.lib(libraryType, libraryID)
-                            .items()
-                            .get({ itemKey: slice.join(","), includeTrashed: true }),
+                const res = await this.backend.items(
+                    ref(libraryType, libraryID),
+                    slice,
+                    { csljson: false },
                     signal,
                 );
                 // Only objects with a requested key: the server ignores an
                 // `itemKey` filter it cannot parse (an invalid key) and
                 // answers with other items (measured on api.zotero.org).
                 const asked = new Set(slice);
-                remotes = (res.raw as AnyZoteroItem[]).filter((o) => asked.has(o.key));
+                remotes = res.objects.filter((o) => asked.has(o.key));
             } catch (e) {
                 if (signal?.aborted) throw e;
-                this.parentHost.log("warn", `Could not fetch the server copy of ${slice.join(", ")}`, "SyncService", e);
+                this.log("warn", `Could not fetch the server copy of ${slice.join(", ")}`, { error: e });
                 continue;
             }
             if (remotes.length === 0) continue;
-            await syncTransaction(async () => {
-                const writer = new SyncWriter(libraryID);
+            await syncTransaction(this.store, async () => {
+                const writer = new SyncWriter(this.store, libraryID);
                 for (const remote of remotes) {
-                    const state = await readKey(libraryID, remote.key);
+                    const state = await readKey(this.store, libraryID, remote.key);
                     if (state.conflict?.kind !== "refused") continue;
                     await writer.commit(remote.key, state, {
                         ...state,
@@ -1357,10 +1307,10 @@ export class SyncService {
      * without it Accept Remote is unavailable.
      */
     private async fetchMissingServerCopies(libraryType: "user" | "group", libraryID: number, signal?: AbortSignal) {
-        const conflicts = await db.syncConflicts.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
+        const conflicts = await this.store.syncConflicts.where("[libraryID+key]").between(...libraryRange(libraryID)).toArray();
         const refused = conflicts.filter((c) => c.kind === "refused" && !c.remote && !c.orphan);
         if (refused.length === 0) return;
-        const rows = await db.items.bulkGet(refused.map((c): [number, string] => [libraryID, c.key]));
+        const rows = await this.store.items.bulkGet(refused.map((c): [number, string] => [libraryID, c.key]));
         // A create the server never had has no copy to fetch.
         const keys = refused.filter((_, i) => (rows[i]?.version ?? 0) > 0).map((c) => c.key);
         if (keys.length > 0) await this.fetchServerCopies(libraryType, libraryID, keys, signal);

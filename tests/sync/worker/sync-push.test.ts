@@ -6,7 +6,7 @@
  * and pending deletes sent as batch DELETEs.
  */
 import { describe, test, expect, afterEach } from "vitest";
-import { deleteLocalItems, mutateItem } from "db/mutate";
+import { deleteLocalItems, mutateItem } from "store/worker";
 import { db, seedItem } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
@@ -130,7 +130,7 @@ describe("request payload", () => {
         const lib = await syncedItem();
         const version = lib.items.get("AAAAAAAA")!.version;
 
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.extra = "local"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.extra = "local"));
         await h.sync.startSync();
 
         const [sent] = postedPayload(h);
@@ -241,7 +241,7 @@ describe("write response handling", () => {
         const lib = await syncedItem();
         const before = (await db.items.get([USER_ID, "AAAAAAAA"]))!.version;
 
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
         await h.sync.startSync();
 
         const stored = (await db.items.get([USER_ID, "AAAAAAAA"]))!;
@@ -254,7 +254,7 @@ describe("write response handling", () => {
     test("the server's echoed payload replaces the stored raw", async () => {
         const lib = await syncedItem();
 
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
         await h.sync.startSync();
 
         const stored = (await db.items.get([USER_ID, "AAAAAAAA"]))!;
@@ -264,13 +264,13 @@ describe("write response handling", () => {
 
     test("an edit made while the write was in flight survives, and goes up next", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "First"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "First"));
         const real = globalThis.fetch;
         let edited = false;
         globalThis.fetch = async (input, init) => {
             if (init?.method === "POST" && !edited) {
                 edited = true;
-                await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.extra = "second"));
+                await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.extra = "second"));
             }
             return real(input, init);
         };
@@ -322,7 +322,7 @@ describe("write response handling", () => {
         const lib = await syncedItem();
         const before = (await db.items.get([USER_ID, "AAAAAAAA"]))!.version;
 
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
         lib.treatAsUnchanged("AAAAAAAA");
         await h.sync.startSync();
 
@@ -345,7 +345,7 @@ describe("write response handling", () => {
 
     test("a refused edit keeps the server's copy for Accept Remote", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "x".repeat(10)));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "x".repeat(10)));
         lib.rejectWrite("AAAAAAAA", { code: 413, message: "Too long" });
 
         await h.sync.startSync();
@@ -359,7 +359,7 @@ describe("write response handling", () => {
         // Without it Accept Remote stays unavailable ("retry the sync first");
         // conflicts migrated from v6 never had one.
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "x".repeat(10)));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "x".repeat(10)));
         lib.rejectWrite("AAAAAAAA", { code: 413, message: "Too long" });
         let failed = false;
         const real = globalThis.fetch;
@@ -413,7 +413,7 @@ describe("write response handling", () => {
 
     test("a per-item 412 means local versions cannot be trusted: a full sync, then the retry lands", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
         lib.rejectWrite("AAAAAAAA", { code: 412, message: "Version mismatch" });
 
         await h.sync.startSync();
@@ -509,7 +509,7 @@ describe("deletions", () => {
 
     test("a local delete is sent as one batch DELETE and then forgotten", async () => {
         const lib = await syncedAnnotation();
-        await deleteLocalItems(USER_ID, ["ANNOAAAA", "ANNOBBBB"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOAAAA", "ANNOBBBB"]);
 
         await h.sync.startSync();
 
@@ -523,7 +523,7 @@ describe("deletions", () => {
     test("the DELETE carries the library's version as its precondition", async () => {
         await syncedAnnotation();
         const cursor = (await db.libraries.get(USER_ID))!.itemVersion;
-        await deleteLocalItems(USER_ID, ["ANNOAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOAAAA"]);
 
         await h.sync.startSync();
 
@@ -533,7 +533,7 @@ describe("deletions", () => {
 
     test("a 412 on DELETE downloads first, then deletes", async () => {
         const lib = await syncedAnnotation();
-        await deleteLocalItems(USER_ID, ["ANNOAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOAAAA"]);
         lib.updateItem("PARENT01", { title: "Remote edit elsewhere" });
 
         await h.sync.startSync();
@@ -545,7 +545,7 @@ describe("deletions", () => {
 
     test("a remote edit to a locally deleted item becomes a conflict; no DELETE is sent", async () => {
         const lib = await syncedAnnotation();
-        await deleteLocalItems(USER_ID, ["ANNOAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOAAAA"]);
         lib.updateItem("ANNOAAAA", { annotationComment: "Remote edit" });
 
         await h.sync.startSync();
@@ -557,7 +557,7 @@ describe("deletions", () => {
 
     test("an item the server deleted too is simply forgotten", async () => {
         const lib = await syncedAnnotation();
-        await deleteLocalItems(USER_ID, ["ANNOAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOAAAA"]);
         lib.deleteItem("ANNOAAAA");
 
         await h.sync.startSync();
@@ -568,7 +568,7 @@ describe("deletions", () => {
 
     test("an error answer fails the library and keeps the delete pending", async () => {
         await syncedAnnotation();
-        await deleteLocalItems(USER_ID, ["ANNOAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOAAAA"]);
         h.server.failNext({ status: 500, method: "DELETE" });
 
         const result = await h.sync.startSync();
@@ -579,7 +579,7 @@ describe("deletions", () => {
 
     test("a dropped connection mid-delete keeps it pending; the next sync settles it", async () => {
         const lib = await syncedAnnotation();
-        await deleteLocalItems(USER_ID, ["ANNOAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOAAAA"]);
         h.server.failNext({ networkError: true, method: "DELETE" });
 
         expect((await h.sync.startSync()).failCount).toBe(1);
@@ -592,7 +592,7 @@ describe("deletions", () => {
 
     test("deletions and writes travel in the same run", async () => {
         const lib = await syncedAnnotation();
-        await deleteLocalItems(USER_ID, ["ANNOAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOAAAA"]);
         await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
 
         await h.sync.startSync();
@@ -605,7 +605,7 @@ describe("deletions", () => {
 describe("retry queue", () => {
     test("a write that succeeds on retry clears its retry entry", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
         lib.rejectWrite("AAAAAAAA", { code: 500, message: "Server error" });
 
         await h.sync.startSync();

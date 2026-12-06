@@ -24,13 +24,11 @@
  */
 import { createHash } from "node:crypto";
 import { describe, test, expect } from "vitest";
-import { db } from "db/db";
-import { ItemNoteService } from "worker/services/item-note";
-import { ConvertService } from "worker/services/convert";
+import { db } from "../fakes/db";
+import { createChildNote } from "../fakes/local-edits";
 import { LIB, Violation, World } from "../fakes/sync-world";
 
 import type { Universe } from "../fakes/sync-world";
-import type { LibraryNoteService } from "worker/services/library-note";
 
 const DEPTH = Number(process.env.ZF_EXHAUSTIVE_DEPTH ?? 2);
 const ONLY = process.env.ZF_EXHAUSTIVE_UNIVERSE;
@@ -87,8 +85,6 @@ const UNIVERSES: Universe[] = [
         without: ["remote", "shortcut"],
         combos: true,
         prepare: async (w) => {
-            const sourceNotes = { triggerUpdate: () => Promise.resolve() } as unknown as LibraryNoteService;
-            const notes = new ItemNoteService(w.h.settings, w.h.host, new ConvertService(), sourceNotes);
             // createChildNote draws keys from Math.random: a seeded
             // mulberry32, so the drafts are the same on every run.
             const random = Math.random;
@@ -102,7 +98,7 @@ const UNIVERSES: Universe[] = [
             };
             const keys: string[] = [];
             try {
-                for (let n = 0; n < 51; n++) keys.push(await notes.createChildNote(LIB, "PARENT01"));
+                for (let n = 0; n < 51; n++) keys.push(await createChildNote(db, LIB, "PARENT01"));
             } finally {
                 Math.random = random;
             }

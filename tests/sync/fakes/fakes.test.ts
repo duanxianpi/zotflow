@@ -7,7 +7,7 @@
  */
 import { describe, test, expect, beforeEach, afterEach } from "vitest";
 import { db, resetDb, seedItem, seedLibrary } from "../fakes/db";
-import { createFakeParentHost } from "../fakes/parent-host";
+import { createFakeLog } from "../fakes/log";
 import { createFakeZoteroServer } from "../fakes/zotero-server";
 
 describe("resetDb", () => {
@@ -26,6 +26,7 @@ describe("resetDb", () => {
             "items",
             "keys",
             "libraries",
+            "meta",
             "syncCache",
             "syncConflicts",
             "syncDeleteLog",
@@ -65,54 +66,17 @@ describe("resetDb", () => {
     });
 });
 
-describe("fake parent host", () => {
-    test("records logs and notices", () => {
-        const host = createFakeParentHost();
-        host.log("error", "boom", "SyncService");
-        host.log("debug", "chatter");
-        host.notify("success", "done");
-
-        expect(host.logsAt("error")).toHaveLength(1);
-        expect(host.logsAt("error")[0]!.message).toBe("boom");
-        expect(host.notices).toEqual([{ type: "success", message: "done" }]);
-    });
-
-    test("backs file operations with an in-memory vault", async () => {
-        const host = createFakeParentHost({ files: { "a.md": "hello" } });
-
-        expect(await host.readTextFile("a.md")).toBe("hello");
-        expect(await host.readTextFile("missing.md")).toBeNull();
-        expect((await host.checkFile("a.md")).exists).toBe(true);
-
-        await host.writeTextFile("b.md", "world");
-        expect(host.vault.get("b.md")).toBe("world");
-
-        await host.deleteFile("a.md");
-        expect((await host.checkFile("a.md")).exists).toBe(false);
-    });
-
-    test("round-trips flat frontmatter YAML", async () => {
-        const host = createFakeParentHost();
-        const yaml = await host.stringifyYaml({
-            "zotero-key": "AAAAAAAA",
-            version: 3,
-            tags: ["one", "two"],
-        });
-        expect(await host.parseYaml(yaml)).toEqual({
-            "zotero-key": "AAAAAAAA",
-            version: 3,
-            tags: ["one", "two"],
-        });
-    });
-
-    test("throws on unconfigured capabilities rather than returning junk", async () => {
-        const host = createFakeParentHost();
-        await expect(host.readExternalBinaryFile("/tmp/x")).rejects.toThrow(
-            /readExternalBinaryFile/,
-        );
-        await expect(host.request({ url: "https://x" } as any)).rejects.toThrow(
-            /request/,
-        );
+describe("fake log", () => {
+    test("records every line and filters by level", () => {
+        const log = createFakeLog();
+        log.log("info", "one");
+        log.log("warn", "two", { n: 2 });
+        expect(log.logs).toHaveLength(2);
+        expect(log.logsAt("warn")).toEqual([
+            { level: "warn", message: "two", details: { n: 2 } },
+        ]);
+        log.clear();
+        expect(log.logs).toEqual([]);
     });
 });
 

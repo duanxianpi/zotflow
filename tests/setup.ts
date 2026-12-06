@@ -47,3 +47,17 @@ const originalContinue = IDBCursor.prototype.continue;
 IDBCursor.prototype.continue = function (key?: IDBValidKey) {
     return originalContinue.call(this, cloneArrayKeys(key));
 };
+
+/**
+ * Worker code assumes a browser-ish global. Node exposes `navigator` but
+ * without `onLine`, which `SyncEngine.startSync` reads as its offline guard;
+ * left undefined, every sync throws NETWORK_ERROR. Default to online; a test
+ * wanting the offline path overrides it.
+ */
+if (!("onLine" in globalThis.navigator)) {
+    Object.defineProperty(globalThis.navigator, "onLine", {
+        value: true,
+        configurable: true,
+        writable: true,
+    });
+}

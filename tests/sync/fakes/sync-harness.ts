@@ -1,23 +1,25 @@
 /**
- * One-call setup for a SyncService under test.
+ * One-call setup for a SyncEngine under test.
  *
- * Wires the real `SyncService`, `ZoteroAPIService`, `LibraryService` and Dexie
- * schema to the fake network and fake main thread. Only the two edges are
- * substituted; everything between them is production code.
+ * Wires the real `SyncEngine`, `WebBackend` (over zotero-api-client),
+ * `LibraryModes`, `ConflictResolver` and Dexie schema to the fake network.
+ * Only the edges are substituted (the network, the log, the removal hook);
+ * everything between them is production code.
  */
-import { SyncService } from "worker/services/sync";
-import { ZoteroAPIService } from "worker/services/zotero";
-import { LibraryService } from "worker/services/library";
-import { DEFAULT_SETTINGS } from "settings/types";
+import { WebBackend } from "backend/worker";
+import { ZoteroWebApi } from "connection/worker";
+import { ConflictResolver, LibraryModes, SyncEngine } from "sync/worker";
 
 import { db, resetDb, seedLibrary } from "./db";
-import { createFakeParentHost } from "./parent-host";
+import { createFakeLog } from "./log";
 import { createFakeZoteroServer } from "./zotero-server";
 
-import type { FakeParentHost, FakeParentHostOptions } from "./parent-host";
+import type { Converter } from "convert/worker";
+import type { AnyIDBZoteroItem } from "store/contracts/db-schema";
+import type { ZoteroKeyAccess } from "shared/zotero/api";
+import type { LibrarySyncMode } from "sync/contracts/sync";
+import type { FakeLog } from "./log";
 import type { FakeZoteroServer } from "./zotero-server";
-import type { LibrarySyncMode, ZotFlowSettings } from "settings/types";
-import type { ZoteroKeyAccess } from "types/zotero";
 
 export const API_KEY = "TESTKEY";
 export const USER_ID = 1;
@@ -29,24 +31,36 @@ export interface SyncHarnessOptions {
     groups?: { id: number; mode?: LibrarySyncMode; name?: string }[];
     /** Override the key's access block, e.g. to revoke notes permission. */
     access?: ZoteroKeyAccess;
-    /** Extra settings overrides. */
-    settings?: Partial<ZotFlowSettings>;
-    /** Options forwarded to the fake parent host. */
-    host?: FakeParentHostOptions;
     /** Seed the personal library row with these versions. */
     versions?: { itemVersion?: number; collectionVersion?: number };
-    /** Omit the personal library from `librariesConfig` entirely. */
+    /** Leave the personal library without a mode. */
     omitLibraryConfig?: boolean;
     /** Skip writing the key row, to exercise the AUTH_INVALID path. */
     omitKey?: boolean;
+    /** Shows note HTML as Markdown in conflicts. */
+    converter?: Converter;
+}
+
+/** Rows the engine or the resolver reported removed. */
+export interface RemovedReport {
+    libraryID: number;
+    keys: string[];
 }
 
 export interface SyncHarness {
-    sync: SyncService;
+    sync: SyncEngine;
     server: FakeZoteroServer;
-    host: FakeParentHost;
-    settings: ZotFlowSettings;
-    library: LibraryService;
+    /** The log every part writes to. */
+    host: FakeLog;
+    /** Each library's mode; change it in place. */
+    modes: Record<string, LibrarySyncMode>;
+    library: LibraryModes;
+    backend: WebBackend;
+    conflicts: ConflictResolver;
+    /** What `onItemsRemoved` was told, in order. */
+    removed: RemovedReport[];
+    /** Libraries the resolver reported changed. */
+    changed: number[];
     /** Tear down the fetch patch. Safe to call twice. */
     dispose(): void;
 }
@@ -69,9 +83,10 @@ export async function createSyncHarness(
     } = options;
 
     await resetDb();
+    const store = db;
 
     if (!omitKey) {
-        await db.keys.put({
+        await store.keys.put({
             key: API_KEY,
             userID: USER_ID,
             username: "test-user",
@@ -98,20 +113,11 @@ export async function createSyncHarness(
         });
     }
 
-    const librariesConfig: ZotFlowSettings["librariesConfig"] = {};
-    if (!omitLibraryConfig) librariesConfig[USER_ID] = { mode };
-    for (const g of groups) {
-        librariesConfig[g.id] = { mode: g.mode ?? "bidirectional" };
-    }
+    const modes: Record<string, LibrarySyncMode> = {};
+    if (!omitLibraryConfig) modes[USER_ID] = mode;
+    for (const g of groups) modes[g.id] = g.mode ?? "bidirectional";
 
-    const settings: ZotFlowSettings = {
-        ...DEFAULT_SETTINGS,
-        zoteroapikey: API_KEY,
-        librariesConfig,
-        ...options.settings,
-    };
-
-    const host = createFakeParentHost(options.host);
+    const host = createFakeLog();
     const server = createFakeZoteroServer({
         apiKey: API_KEY,
         userID: USER_ID,
@@ -119,23 +125,41 @@ export async function createSyncHarness(
     });
     server.install();
 
-    const library = new LibraryService(settings, host);
-    const sync = new SyncService(
-        new ZoteroAPIService(API_KEY),
-        settings,
-        host,
-        library,
-        // Backoff waits are real seconds; tests take them instantly.
-        { sleep: () => Promise.resolve() },
+    const removed: RemovedReport[] = [];
+    const onItemsRemoved = (libraryID: number, rows: AnyIDBZoteroItem[]) => {
+        removed.push({ libraryID, keys: rows.map((r) => r.key) });
+        return Promise.resolve();
+    };
+    const changed: number[] = [];
+
+    // Backoff waits are real seconds; tests take them instantly.
+    const sleep = () => Promise.resolve();
+    const web = new ZoteroWebApi(API_KEY);
+    const backend = new WebBackend({ client: () => web.client, log: host.log, sleep });
+    const library = new LibraryModes(modes, () => store.keys.get(API_KEY));
+    const sync = new SyncEngine(
+        { store, backend, libraries: library, log: host.log, onItemsRemoved },
+        { sleep },
     );
+    const conflicts = new ConflictResolver({
+        store,
+        log: host.log,
+        converter: options.converter,
+        onItemsRemoved,
+        onChanged: (libraryID) => changed.push(libraryID),
+    });
 
     let disposed = false;
     return {
         sync,
         server,
         host,
-        settings,
+        modes,
         library,
+        backend,
+        conflicts,
+        removed,
+        changed,
         dispose() {
             if (disposed) return;
             disposed = true;

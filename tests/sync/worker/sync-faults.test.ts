@@ -9,9 +9,9 @@
  * hardening, on the v7 model.)
  */
 import { describe, test, expect, afterEach } from "vitest";
-import { deleteLocalItems, mutateItem } from "db/mutate";
-import { ConflictService } from "worker/services/conflict";
+import { deleteLocalItems, mutateItem } from "store/worker";
 import { db, seedItem } from "../fakes/db";
+import { createChildNote, deleteItems } from "../fakes/local-edits";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
@@ -60,7 +60,7 @@ async function syncedItem() {
 }
 
 async function conflictKind(key: string) {
-    return (await new ConflictService(h.host).getItemConflicts()).find((c) => c.key === key)?.kind;
+    return (await h.conflicts.getItemConflicts()).find((c) => c.key === key)?.kind;
 }
 
 async function syncCleanly() {
@@ -72,7 +72,7 @@ async function syncCleanly() {
 describe("a push whose response is lost", () => {
     test("an update is recognised as already applied, not a conflict", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "mine" }];
         });
         failFirst("lost-response", "POST");
@@ -108,7 +108,7 @@ describe("a push whose response is lost", () => {
 
     test("a delete is completed by the next sync", async () => {
         const lib = await syncedItem();
-        await deleteLocalItems(USER_ID, ["DELETEME"]);
+        await deleteLocalItems(db, USER_ID, ["DELETEME"]);
         failFirst("lost-response", "DELETE");
         await h.sync.startSync();
         expect(lib.items.has("DELETEME")).toBe(false);
@@ -117,7 +117,7 @@ describe("a push whose response is lost", () => {
 
         expect(await row("DELETEME")).toBeUndefined();
         expect(await db.syncDeleteLog.count()).toBe(0);
-        expect(await new ConflictService(h.host).getItemConflicts()).toEqual([]);
+        expect(await h.conflicts.getItemConflicts()).toEqual([]);
     });
 });
 
@@ -136,7 +136,7 @@ describe("a lost answer followed by more local work", () => {
         await h.sync.startSync();
         expect(lib.items.has("NEWITEM1")).toBe(true);
 
-        await deleteLocalItems(USER_ID, ["NEWITEM1"]);
+        await deleteLocalItems(db, USER_ID, ["NEWITEM1"]);
         expect(await db.syncDeleteLog.get([USER_ID, "NEWITEM1"])).toBeDefined();
         await syncCleanly();
 
@@ -155,7 +155,7 @@ describe("a lost answer followed by more local work", () => {
         failFirst("not-sent", "POST");
         await h.sync.startSync();
 
-        await deleteLocalItems(USER_ID, ["NEWITEM1"]);
+        await deleteLocalItems(db, USER_ID, ["NEWITEM1"]);
         await syncCleanly();
 
         expect(lib.items.has("NEWITEM1")).toBe(false);
@@ -177,7 +177,7 @@ describe("a lost answer followed by more local work", () => {
         });
         failFirst("not-sent", "POST");
         await h.sync.startSync();
-        await deleteLocalItems(USER_ID, ["NEWNOTE1"]);
+        await deleteLocalItems(db, USER_ID, ["NEWNOTE1"]);
 
         await syncCleanly();
 
@@ -197,7 +197,7 @@ describe("a lost answer followed by more local work", () => {
         });
         failFirst("lost-response", "POST");
         await h.sync.startSync();
-        await mutateItem(USER_ID, "NEWITEM1", (d) => {
+        await mutateItem(db, USER_ID, "NEWITEM1", (d) => {
             d.tags = [{ tag: "edited after" }];
         });
         lib.deleteItem("NEWITEM1");
@@ -214,7 +214,7 @@ describe("a lost answer followed by more local work", () => {
         await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created", version: 0 });
         failFirst("lost-response", "POST");
         await h.sync.startSync();
-        await mutateItem(USER_ID, "NEWITEM1", (d) => {
+        await mutateItem(db, USER_ID, "NEWITEM1", (d) => {
             d.tags = [{ tag: "after the lost create" }];
         });
 
@@ -233,7 +233,7 @@ describe("a lost answer followed by more local work", () => {
         // would win; against what was sent (B) both changed it.
         const lib = await syncedItem();
         const setNote = (text: string) =>
-            mutateItem(USER_ID, "NOTEKEY1", "note", (d) => {
+            mutateItem(db, USER_ID, "NOTEKEY1", "note", (d) => {
                 d.note = `<p>${text}</p>`;
             });
         await setNote("A");
@@ -258,7 +258,7 @@ describe("a lost answer followed by more local work", () => {
         // client removed our tag; had it not, they never saw it. The two
         // readings merge differently, so the user decides.
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "ours" }];
         });
         failFirst("lost-response", "POST");
@@ -278,18 +278,13 @@ describe("a lost answer followed by more local work", () => {
         const lib = await syncedItem();
         lib.deleteItem("PARENT01");
         lib.deleteItem("NOTEKEY1");
-        const { ItemNoteService } = await import("worker/services/item-note");
-        const { ConvertService } = await import("worker/services/convert");
-        const notes = new ItemNoteService(h.settings, h.host, new ConvertService(), {
-            triggerUpdate: () => Promise.resolve(),
-        } as never);
-        const draft = await notes.createChildNote(USER_ID, "PARENT01");
+        const draft = await createChildNote(db, USER_ID, "PARENT01");
         failFirst("lost-response", "POST");
         await h.sync.startSync();
-        await notes.deleteNote(USER_ID, draft);
+        await deleteItems(db, USER_ID, [draft]);
 
         await syncCleanly();
-        await new ConflictService(h.host).resolveAllItemConflicts("keep-local");
+        await h.conflicts.resolveAllItemConflicts("keep-local");
         await syncCleanly();
 
         expect(lib.items.has(draft)).toBe(false);
@@ -298,12 +293,12 @@ describe("a lost answer followed by more local work", () => {
 
     test("a further edit is pushed as an update, not a conflict", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "first" }];
         });
         failFirst("lost-response", "POST");
         await h.sync.startSync();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "second" }];
         });
 
@@ -317,7 +312,7 @@ describe("a lost answer followed by more local work", () => {
         // The server copy is not what was sent, so it is merged against the
         // base the edit started from: ours is on both sides, theirs only there.
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "first" }];
         });
         failFirst("lost-response", "POST");
@@ -331,13 +326,13 @@ describe("a lost answer followed by more local work", () => {
 
     test("a remote edit of the same field after it is a conflict", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "first" }];
         });
         failFirst("lost-response", "POST");
         await h.sync.startSync();
         lib.updateItem("AAAAAAAA", { tags: [{ tag: "theirs" }] });
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => {
             d.title = "mine";
         });
         lib.updateItem("AAAAAAAA", { title: "theirs" });
@@ -351,7 +346,7 @@ describe("a lost answer followed by more local work", () => {
 describe("a push that never reaches the server", () => {
     test("stays pending and goes out on the next sync", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "mine" }];
         });
         failFirst("not-sent", "POST");
@@ -404,7 +399,7 @@ describe("another client writing while we push", () => {
         // another client's edit landing first refuses it (412); the edit is
         // downloaded, never skipped.
         const lib = await syncedItem();
-        await deleteLocalItems(USER_ID, ["DELETEME"]);
+        await deleteLocalItems(db, USER_ID, ["DELETEME"]);
         const real = globalThis.fetch;
         let fired = false;
         globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -424,10 +419,10 @@ describe("another client writing while we push", () => {
 
     test("a multi-item push, which moves the library by one per item, is still ours", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "one" }];
         });
-        await mutateItem(USER_ID, "PARENT01", (d) => {
+        await mutateItem(db, USER_ID, "PARENT01", (d) => {
             d.tags = [{ tag: "two" }];
         });
         await h.sync.startSync();
@@ -437,7 +432,7 @@ describe("another client writing while we push", () => {
 
     test("with no one else writing, our own writes are not pulled back", async () => {
         const lib = await syncedItem();
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d) => {
             d.tags = [{ tag: "mine" }];
         });
         await h.sync.startSync();

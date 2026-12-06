@@ -4,7 +4,7 @@
  * item or collection along with its descendants.
  */
 import { describe, test, expect, afterEach } from "vitest";
-import { deleteLocalItems, mutateItem } from "db/mutate";
+import { deleteLocalItems, mutateItem } from "store/worker";
 import { db, seedItem, seedCollection } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
@@ -127,7 +127,7 @@ describe("item pull conflicts", () => {
         lib.addItem({ key: "AAAAAAAA", data: { title: "Original" } });
         await h.sync.startSync();
 
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "My local title"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "My local title"));
         lib.updateItem("AAAAAAAA", { title: "Remote title" });
 
         await h.sync.startSync();
@@ -149,7 +149,7 @@ describe("item pull conflicts", () => {
         lib.addItem({ key: "AAAAAAAA", data: { title: "Original", extra: "" } });
         await h.sync.startSync();
 
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.extra = "local extra"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.extra = "local extra"));
         lib.updateItem("AAAAAAAA", { title: "Remote title" });
         h.server.clearRequests();
 
@@ -173,7 +173,7 @@ describe("item pull conflicts", () => {
         lib.addItem({ key: "ANNOTAT1", data: { itemType: "annotation", parentItem: "ATTACH01", annotationComment: "c" } });
         await h.sync.startSync();
 
-        await deleteLocalItems(USER_ID, ["ANNOTAT1"]);
+        await deleteLocalItems(db, USER_ID, ["ANNOTAT1"]);
         lib.updateItem("ANNOTAT1", { annotationComment: "remote" });
         await h.sync.startSync();
 
@@ -188,7 +188,7 @@ describe("item pull conflicts", () => {
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "AAAAAAAA", data: { title: "Original" } });
         await h.sync.startSync();
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "Local"));
+        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Local"));
         lib.updateItem("AAAAAAAA", { title: "Remote 1" });
         await h.sync.startSync();
 
@@ -338,74 +338,44 @@ describe("item pull deletions", () => {
         expect(await db.items.get([USER_ID, "ANNOTAT1"])).toBeUndefined();
     });
 
-    for (const annotationType of ["image", "ink"] as const) {
-        test(`deleting an ${annotationType} annotation removes its rendered image`, async () => {
-            h = await createSyncHarness({
-                settings: { annotationImageFolder: "ZotFlow/images" },
-                host: { files: { "ZotFlow/images/ANNOTAT1.png": "png bytes" } },
-            });
-            const lib = h.server.library(USER_ID);
-            lib.addItem({ key: "ANNOTAT1" });
-            await h.sync.startSync();
-
-            await db.items.update([USER_ID, "ANNOTAT1"], {
-                itemType: "annotation",
-                raw: { data: { annotationType } } as any,
-            });
-
-            lib.deleteItem("ANNOTAT1");
-            await h.sync.startSync();
-
-            expect(h.host.vault.has("ZotFlow/images/ANNOTAT1.png")).toBe(false);
-        });
-    }
-
-    test("a text annotation leaves no image behind to delete", async () => {
-        h = await createSyncHarness({
-            settings: { annotationImageFolder: "ZotFlow/images" },
-            host: { files: { "ZotFlow/images/ANNOTAT1.png": "unrelated" } },
-        });
+    // Which removed rows have files (image and ink annotations) and deleting
+    // them belongs to attachments (stage 6); sync reports the rows.
+    test("removed rows are reported after the download, with their descendants", async () => {
+        h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
-        lib.addItem({ key: "ANNOTAT1" });
-        await h.sync.startSync();
-
-        await db.items.update([USER_ID, "ANNOTAT1"], {
-            itemType: "annotation",
-            raw: { data: { annotationType: "highlight" } } as any,
+        lib.addItem({ key: "PARENT01" });
+        lib.addItem({ key: "ATTACH01", data: { itemType: "attachment", parentItem: "PARENT01", linkMode: "imported_file" } });
+        lib.addItem({
+            key: "ANNOTAT1",
+            data: { itemType: "annotation", parentItem: "ATTACH01", annotationType: "image" },
         });
+        lib.addItem({ key: "KEEPME01" });
+        await h.sync.startSync();
+        expect(h.removed).toEqual([]);
 
-        lib.deleteItem("ANNOTAT1");
+        lib.deleteItem("PARENT01");
         await h.sync.startSync();
 
-        expect(h.host.vault.has("ZotFlow/images/ANNOTAT1.png")).toBe(true);
+        expect(h.removed).toHaveLength(1);
+        expect(h.removed[0]!.libraryID).toBe(USER_ID);
+        expect([...h.removed[0]!.keys].sort()).toEqual(["ANNOTAT1", "ATTACH01", "PARENT01"]);
     });
 
-    test("a vault that refuses the image delete does not break the sync", async () => {
-        h = await createSyncHarness({
-            settings: { annotationImageFolder: "ZotFlow/images" },
-            host: { files: { "ZotFlow/images/ANNOTAT1.png": "png bytes" } },
-        });
+    test("a removal hook that fails does not break the sync", async () => {
+        h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "ANNOTAT1" });
         await h.sync.startSync();
-
-        await db.items.update([USER_ID, "ANNOTAT1"], {
-            itemType: "annotation",
-            raw: { data: { annotationType: "image" } } as any,
-        });
-        h.host.deleteFile = () => Promise.reject(new Error("EPERM"));
+        (h.sync as unknown as { onItemsRemoved: () => Promise<void> }).onItemsRemoved = () =>
+            Promise.reject(new Error("EPERM"));
 
         lib.deleteItem("ANNOTAT1");
         const result = await h.sync.startSync();
 
-        // The item is gone from the DB; only the leftover file remains.
+        // The item is gone from the DB; only what goes with it is left.
         expect(result.failCount).toBe(0);
         expect(await db.items.get([USER_ID, "ANNOTAT1"])).toBeUndefined();
-        expect(
-            h.host.logsAt("warn").some((l) =>
-                /Failed to delete annotation image ANNOTAT1/.test(l.message),
-            ),
-        ).toBe(true);
+        expect(h.host.logsAt("warn").some((l) => /Cleaning up after 1 removed items failed/.test(l.message))).toBe(true);
     });
 
     test("a cyclic parentItem does not stall the deletion cascade", async () => {

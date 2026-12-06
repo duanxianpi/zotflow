@@ -1,185 +1,121 @@
-import { db } from "db/db";
-import { ZotFlowError, ZotFlowErrorCode } from "utils/error";
-import { groupLibraryAccess, userLibraryAccess } from "utils/key-access";
+import { groupLibraryAccess, userLibraryAccess } from "connection/rules/key-access";
+import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 
-import type { IParentProxy } from "bridge/types";
-import type { IDBZoteroKey } from "types/db-schema";
-import type { LibrarySyncMode, ZotFlowSettings } from "settings/types";
+import type { LibraryAccess } from "connection/rules/key-access";
+import type { IDBZoteroKey } from "store/contracts/db-schema";
+import type { LibrarySnapshotEntry, LibrarySyncMode } from "sync/contracts/sync";
 
-/** Per-library capability + mode snapshot for the main-thread cache mirror. */
-export interface LibrarySnapshotEntry {
-    libraryID: number;
-    mode: LibrarySyncMode | undefined;
-    hasNotesAccess: boolean;
-    canWrite: boolean;
-    isGroup: boolean;
-}
+const NO_ACCESS: LibraryAccess = { library: false, write: false, notes: false };
 
 /**
- * Worker-side authoritative service for everything library-scoped:
- *   - sync-mode lookups (`getMode`, `isReadOnly`, `isIgnored`, `isBidirectional`)
- *   - API-key capability lookups (`hasNotesAccess`, `canWrite`)
- *   - composed gates (`canEditNotes`)
- *   - active-library resolution (`getActiveLibraryIDs`)
- *   - snapshot for the main-thread mirror (`getSnapshot`)
- *
- * The main thread keeps a synchronous mirror via `LibraryCache` that calls
- * `getSnapshot()` whenever settings change.
+ * Each library's sync mode and what the account may do there, for one
+ * connection. Modes come from the main thread's settings (the worker never
+ * reads settings, architecture decision 9); access comes from the account
+ * row the last account refresh stored. A library with no mode is ignored:
+ * the settings page gives each library its default mode when it lists it.
  */
-export class LibraryService {
-    // Cached key info to avoid repeated `db.keys.get()` calls within one task.
-    private keyInfoCache: IDBZoteroKey | undefined | null = null;
-
+export class LibraryModes {
     constructor(
-        private settings: ZotFlowSettings,
-        private parentHost: IParentProxy,
+        private modes: Readonly<Record<string, LibrarySyncMode>>,
+        private readonly account: () => Promise<IDBZoteroKey | undefined>,
     ) {}
 
-    updateSettings(settings: ZotFlowSettings) {
-        this.settings = settings;
-        // Invalidate the key-info cache: API key may have changed.
-        this.keyInfoCache = null;
+    /** Take the modes the main thread sent with a new config. */
+    setModes(modes: Readonly<Record<string, LibrarySyncMode>>): void {
+        this.modes = modes;
     }
 
-    /* ================================================================= */
-    /*            Sync-mode lookups (synchronous, settings-only)         */
-    /* ================================================================= */
-
-    // Resolve the configured sync mode for a library, or `undefined`.
-    getMode(libraryID: number): LibrarySyncMode | undefined {
-        return this.settings.librariesConfig[libraryID]?.mode;
+    mode(libraryID: number): LibrarySyncMode | undefined {
+        return this.modes[libraryID];
     }
 
-    isReadOnly(libraryID: number): boolean {
-        return this.getMode(libraryID) === "readonly";
+    /** What the account may do in a library; nothing when it is unknown. */
+    async access(libraryID: number): Promise<LibraryAccess> {
+        const key = await this.account();
+        if (key === undefined) return NO_ACCESS;
+        return accessOf(key, libraryID);
     }
 
-    isIgnored(libraryID: number): boolean {
-        const mode = this.getMode(libraryID);
-        return mode === "ignored" || mode === undefined;
-    }
-
-    isBidirectional(libraryID: number): boolean {
-        return this.getMode(libraryID) === "bidirectional";
-    }
-
-    /* ================================================================= */
-    /*            API key capability lookups (asynchronous, DB access)     */
-    /* ================================================================= */
-
-    /**
-     * Whether the configured API key grants notes-read access for a library.
-     * User libraries are gated by the explicit `notes` flag; group libraries
-     * inherit notes access from library access.
-     */
     async hasNotesAccess(libraryID: number): Promise<boolean> {
-        const keyInfo = await this.getKeyInfo();
-        if (!keyInfo) return false;
-
-        return libraryID === keyInfo.userID
-            ? userLibraryAccess(keyInfo).notes
-            : groupLibraryAccess(keyInfo, libraryID).notes;
+        return (await this.access(libraryID)).notes;
     }
 
-    /** Whether the configured API key grants write access for a library. */
     async canWrite(libraryID: number): Promise<boolean> {
-        const keyInfo = await this.getKeyInfo();
-        if (!keyInfo) return false;
-
-        return libraryID === keyInfo.userID
-            ? userLibraryAccess(keyInfo).write
-            : groupLibraryAccess(keyInfo, libraryID).write;
+        return (await this.access(libraryID)).write;
     }
-
-    /* ================================================================= */
-    /*            Composed gates                                         */
-    /* ================================================================= */
 
     /**
-     * Whether note + annotation **write** operations are allowed for this
-     * library. True only when the configured sync mode is `bidirectional`
-     * AND the API key grants notes + write access.
+     * Whether notes and annotations may be edited here: the library syncs
+     * both ways and the account may write notes.
      */
     async canEditNotes(libraryID: number): Promise<boolean> {
-        if (!this.isBidirectional(libraryID)) return false;
-        const [notes, write] = await Promise.all([
-            this.hasNotesAccess(libraryID),
-            this.canWrite(libraryID),
-        ]);
-        return notes && write;
+        if (this.mode(libraryID) !== "bidirectional") return false;
+        const access = await this.access(libraryID);
+        return access.notes && access.write;
     }
 
-    /* ================================================================= */
-    /*            Library set helpers                                    */
-    /* ================================================================= */
+    /**
+     * The account's libraries in the order a sync takes them: the user's
+     * library, then the groups (1.x). Rejects with DB_OPEN_FAILED when the
+     * account row cannot be read, AUTH_INVALID when none is stored yet.
+     */
+    async syncOrder(): Promise<number[]> {
+        let key: IDBZoteroKey | undefined;
+        try {
+            key = await this.account();
+        } catch (e) {
+            throw ZotFlowError.wrap(e, ZotFlowErrorCode.DB_OPEN_FAILED, "LibraryModes", "Failed to query Key DB");
+        }
+        if (key === undefined) {
+            throw new ZotFlowError(ZotFlowErrorCode.AUTH_INVALID, "LibraryModes", "API Key not found in local DB");
+        }
+        return [key.userID, ...(key.joinedGroups ?? [])];
+    }
 
     /**
-     * Return the set of library IDs that are configured for sync (mode is
-     * not `ignored`/unset) and visible to the current API key.
+     * The account's libraries that are not ignored. Rejects with
+     * AUTH_INVALID when no account refresh has stored the account yet.
      */
-    async getActiveLibraryIDs(): Promise<number[]> {
-        const keyInfo = await this.getKeyInfo();
-        if (!keyInfo) {
+    async activeLibraryIDs(): Promise<number[]> {
+        const key = await this.account();
+        if (key === undefined) {
             throw new ZotFlowError(
                 ZotFlowErrorCode.AUTH_INVALID,
-                "LibraryService",
-                "Invalid Zotero API key (not found in DB).",
-                { api_key: this.settings.zoteroapikey },
+                "LibraryModes",
+                "The Zotero account is not known yet; check the connection in settings",
             );
         }
-        return keyInfo.joinedGroups
-            .concat([keyInfo.userID])
-            .filter((id) => !this.isIgnored(id));
+        return libraryIDsOf(key).filter((id) => {
+            const mode = this.mode(id);
+            return mode !== undefined && mode !== "ignored";
+        });
     }
 
-    /**
-     * Build a snapshot of all visible libraries for the main-thread mirror.
-     * Returns an empty array when the API key is missing or unknown.
-     */
-    async getSnapshot(): Promise<LibrarySnapshotEntry[]> {
-        const keyInfo = await this.getKeyInfo();
-        if (!keyInfo) return [];
-
-        const libraryIDs = keyInfo.joinedGroups.concat([keyInfo.userID]);
-        const out: LibrarySnapshotEntry[] = [];
-        for (const id of libraryIDs) {
-            const [hasNotesAccess, canWrite] = await Promise.all([
-                this.hasNotesAccess(id),
-                this.canWrite(id),
-            ]);
-            out.push({
-                libraryID: id,
-                mode: this.getMode(id),
-                hasNotesAccess,
-                canWrite,
-                isGroup: id !== keyInfo.userID,
-            });
-        }
-        return out;
+    /** Every library of the account, for the main thread's mirror. */
+    async snapshot(): Promise<LibrarySnapshotEntry[]> {
+        const key = await this.account();
+        if (key === undefined) return [];
+        return libraryIDsOf(key).map((libraryID) => {
+            const access = accessOf(key, libraryID);
+            return {
+                libraryID,
+                mode: this.mode(libraryID),
+                hasNotesAccess: access.notes,
+                canWrite: access.write,
+                isGroup: libraryID !== key.userID,
+            };
+        });
     }
+}
 
-    /* ================================================================= */
-    /*            Internal                                               */
-    /* ================================================================= */
+function accessOf(key: IDBZoteroKey, libraryID: number): LibraryAccess {
+    return libraryID === key.userID
+        ? userLibraryAccess(key)
+        : groupLibraryAccess(key, libraryID);
+}
 
-    private async getKeyInfo(): Promise<IDBZoteroKey | undefined> {
-        if (this.keyInfoCache !== null) return this.keyInfoCache;
-        const apiKey = this.settings.zoteroapikey;
-        if (!apiKey) {
-            this.keyInfoCache = undefined;
-            return undefined;
-        }
-        try {
-            this.keyInfoCache = await db.keys.get(apiKey);
-        } catch (e) {
-            this.parentHost.log(
-                "warn",
-                "Failed to read key info",
-                "LibraryService",
-                e,
-            );
-            this.keyInfoCache = undefined;
-        }
-        return this.keyInfoCache;
-    }
+/** The groups, in the order the server listed them, then the user's library (1.x's sync order). */
+function libraryIDsOf(key: IDBZoteroKey): number[] {
+    // Rows from before `joinedGroups` existed lack it.
+    return [...(key.joinedGroups ?? []), key.userID];
 }

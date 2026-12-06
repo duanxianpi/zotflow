@@ -11,5 +11,6 @@ export type {
     VersionListing,
     WriteResponse,
 } from "backend/worker/backend";
+export { backendStatus } from "backend/worker/backend";
 export { WebBackend } from "backend/worker/web";
 export type { BackendLog, WebBackendOptions } from "backend/worker/web";

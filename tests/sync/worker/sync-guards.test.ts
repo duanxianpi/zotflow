@@ -26,12 +26,14 @@ describe("upload called directly", () => {
         expect(h.server.library(USER_ID).items.has("NEWITEM1")).toBe(true);
     });
 
-    test("refuses to upload without an API key", async () => {
+    test("refuses to upload on a connection that cannot write", async () => {
         h = await createSyncHarness();
-        h.settings.zoteroapikey = "";
+        Object.defineProperty(h.backend, "capabilities", {
+            value: { write: false, files: true, groups: true },
+        });
         await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
 
-        await expect(h.sync.upload("user", USER_ID)).rejects.toThrow(/No API key found for push/i);
+        await expect(h.sync.upload("user", USER_ID)).rejects.toThrow(/cannot upload changes/i);
         expect(h.server.requests).toHaveLength(0);
     });
 
@@ -89,8 +91,8 @@ describe("store failures", () => {
     });
 });
 
-describe("settings updates", () => {
-    test("updateSettings swaps the config a later run reads", async () => {
+describe("mode updates", () => {
+    test("new modes apply to the next run", async () => {
         h = await createSyncHarness({ mode: "bidirectional" });
         await seedItem({
             libraryID: USER_ID,
@@ -98,10 +100,7 @@ describe("settings updates", () => {
             syncStatus: "created",
         });
 
-        h.sync.updateSettings({
-            ...h.settings,
-            librariesConfig: { [USER_ID]: { mode: "readonly" } },
-        });
+        h.library.setModes({ [USER_ID]: "readonly" });
         await h.sync.startSync();
 
         // The new mode took effect: readonly libraries never push.

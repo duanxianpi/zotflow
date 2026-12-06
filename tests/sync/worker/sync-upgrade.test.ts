@@ -11,12 +11,11 @@
 import Dexie from "dexie";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { db } from "db/db";
-import { createLocalItems, newLocalItem } from "db/mutate";
-import { ConflictService } from "worker/services/conflict";
+import { db } from "../fakes/db";
+import { createLocalItems, newLocalItem } from "store/worker";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
-import type { AnyIDBZoteroItem } from "types/db-schema";
+import type { AnyIDBZoteroItem } from "store/contracts/db-schema";
 import type { SyncHarness } from "../fakes/sync-harness";
 
 let h: SyncHarness;
@@ -147,7 +146,7 @@ describe("the first sync after the upgrade", () => {
             const lib = await orphan();
             await h.sync.startSync();
 
-            const info = (await new ConflictService(h.host).getItemConflicts()).find((c) => c.key === "ORPHAN01");
+            const info = (await h.conflicts.getItemConflicts()).find((c) => c.key === "ORPHAN01");
             expect(info).toMatchObject({ kind: "refused" });
             expect(info!.keepLocalBlocked).toBeUndefined();
             expect(info!.acceptRemoteBlocked).toBeUndefined();
@@ -158,7 +157,7 @@ describe("the first sync after the upgrade", () => {
 
         test("Keep Local on a note uploads it as a standalone note", async () => {
             const lib = await orphan();
-            await new ConflictService(h.host).resolveItemConflict(USER_ID, "ORPHAN01", "keep-local");
+            await h.conflicts.resolveItemConflict(USER_ID, "ORPHAN01", "keep-local");
             await h.sync.startSync();
 
             expect(lib.items.get("ORPHAN01")?.data).toMatchObject({ itemType: "note", note: "<p>orphan</p>" });
@@ -169,7 +168,7 @@ describe("the first sync after the upgrade", () => {
 
         test("Accept Remote discards it", async () => {
             const lib = await orphan();
-            await new ConflictService(h.host).resolveItemConflict(USER_ID, "ORPHAN01", "accept-remote");
+            await h.conflicts.resolveItemConflict(USER_ID, "ORPHAN01", "accept-remote");
             await h.sync.startSync();
 
             expect(await db.items.get([USER_ID, "ORPHAN01"])).toBeUndefined();
@@ -179,7 +178,7 @@ describe("the first sync after the upgrade", () => {
 
         test("anything but a note can only be discarded", async () => {
             await orphan("attachment");
-            const service = new ConflictService(h.host);
+            const service = h.conflicts;
             const info = (await service.getItemConflicts()).find((c) => c.key === "ORPHAN01");
             expect(info!.keepLocalBlocked).toMatch(/only a note/);
             await expect(service.resolveItemConflict(USER_ID, "ORPHAN01", "keep-local")).rejects.toThrow(/only a note/);
@@ -200,7 +199,7 @@ describe("an orphan in this version", () => {
         await h.sync.startSync();
         const parent = (await db.items.get([USER_ID, "PARENT01"]))!;
         const note = "NOTEAAAA";
-        await createLocalItems(USER_ID, [
+        await createLocalItems(db, USER_ID, [
             newLocalItem(
                 {
                     key: note,

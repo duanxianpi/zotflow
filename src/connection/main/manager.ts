@@ -5,6 +5,8 @@ import {
 import { connectionIdentity } from "connection/rules/identity";
 import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { webDavCredentials } from "webdav/rules/credentials";
+import { SYNC_SETTINGS } from "sync/contracts/settings";
+import { syncModes } from "sync/rules/modes-config";
 import { WEBDAV_SETTINGS } from "webdav/contracts/settings";
 
 import type { ConnectOutcome } from "app/contracts/connection";
@@ -200,6 +202,7 @@ export class ConnectionManager implements Disposable {
             apiKey,
             legacyDb: values.legacyDbUserID === account.userID,
             webdav: webDavCredentials(settings.get(WEBDAV_SETTINGS)),
+            syncModes: syncModes(settings.get(SYNC_SETTINGS).librariesConfig),
         };
         await this.openConfig(config, account);
 

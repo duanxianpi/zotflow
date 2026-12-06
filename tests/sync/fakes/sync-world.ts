@@ -14,20 +14,23 @@
  * must be able to settle — sync, resolve everything as keep-local, repeat —
  * into one where both sides agree and every intent is on the server.
  */
-import { db } from "db/db";
-import { normalizeItem } from "db/normalize";
-import { AnnotationService } from "worker/services/annotation";
-import { ConflictService } from "worker/services/conflict";
-import { ConvertService } from "worker/services/convert";
-import { ItemNoteService } from "worker/services/item-note";
-import { TagService } from "worker/services/tag";
-import { API_KEY, createSyncHarness, USER_ID } from "./sync-harness";
+import { normalizeItem } from "store/rules/normalize";
+import { db } from "./db";
+import {
+    createChildNote,
+    createHighlight,
+    deleteItems,
+    editAnnotationComment,
+    editNote,
+    setTags,
+} from "./local-edits";
+import { createSyncHarness, USER_ID } from "./sync-harness";
 
 import type { SyncHarness } from "./sync-harness";
 import type { FakeLibraryHandle } from "./zotero-server";
-import type { AnyIDBZoteroItem } from "types/db-schema";
-import type { ConflictItemInfo } from "worker/services/conflict";
-import type { LibraryNoteService } from "worker/services/library-note";
+import type { AnyIDBZoteroItem } from "store/contracts/db-schema";
+import type { ConflictItemInfo } from "sync/contracts/conflicts";
+import type { ConflictResolver } from "sync/worker";
 
 export const LIB = USER_ID;
 
@@ -195,31 +198,19 @@ export class World {
     dropped: string[] = [];
     /** True while a sync runs: a delete then may race a request already sent. */
     private inSync = false;
-    private tags!: TagService;
-    private notes!: ItemNoteService;
-    private annotations!: AnnotationService;
-    private conflictService!: ConflictService;
+    private conflictService!: ConflictResolver;
     private seeds = new Map<string, SeedItem>();
 
     constructor(readonly universe: Universe) {}
 
     async init(): Promise<void> {
-        this.h = await createSyncHarness({ host: { vaultConfig: { strictLineBreaks: false } } });
+        this.h = await createSyncHarness();
         this.lib = this.h.server.library(LIB);
         for (const s of this.universe.items) {
             this.seeds.set(s.key, s);
             this.lib.addItem({ key: s.key, data: s.data });
         }
-        const sourceNotes = {
-            triggerUpdate: () => Promise.resolve(),
-            deleteAnnotationImage: () => Promise.resolve(),
-            saveBase64Image: () => Promise.resolve(),
-        } as unknown as LibraryNoteService;
-        const convert = new ConvertService();
-        this.tags = new TagService(this.h.settings, this.h.host);
-        this.notes = new ItemNoteService(this.h.settings, this.h.host, convert, sourceNotes);
-        this.annotations = new AnnotationService(sourceNotes, this.h.host, convert);
-        this.conflictService = new ConflictService(this.h.host);
+        this.conflictService = this.h.conflicts;
         await this.h.sync.startSync();
         await this.universe.prepare?.(this);
         this.intent.everOnServer = [...this.lib.items.keys()];
@@ -472,20 +463,7 @@ export class World {
                         const key = `NEWANNO${++this.intent.localAnnotations}`;
                         const attachment = await this.row(attachmentKey);
                         if (!attachment) return this.drop(`new annotation on ${attachmentKey}`);
-                        const keyInfo = await db.keys.get(API_KEY);
-                        await this.annotations.saveAnnotations(attachment as never, keyInfo!, [
-                            {
-                                id: key,
-                                type: "highlight",
-                                text: "new",
-                                comment: "",
-                                color: "#ffd400",
-                                pageLabel: "1",
-                                sortIndex: "00000|000300|00200",
-                                position: { pageIndex: 0, rects: [[10, 30, 100, 40]] },
-                                tags: [],
-                            } as never,
-                        ]);
+                        await createHighlight(db, LIB, attachmentKey, key);
                         this.setIntent(key, "");
                     },
                 });
@@ -499,7 +477,7 @@ export class World {
                     run: async () => {
                         if (!(await this.row(key))) return this.drop(`edit note ${key}`);
                         const v = this.localValue(key);
-                        await this.notes.updateNoteContent(LIB, key, v, "editor");
+                        await editNote(db, LIB, key, v);
                         this.setIntent(key, v);
                     },
                 });
@@ -508,7 +486,7 @@ export class World {
                     label: `delete note ${key}`,
                     run: async () => {
                         if (!(await this.row(key))) return this.drop(`delete note ${key}`);
-                        await this.notes.deleteNote(LIB, key);
+                        await deleteItems(db, LIB, [key]);
                         this.markDeleted(key);
                     },
                 });
@@ -519,7 +497,7 @@ export class World {
                     run: async () => {
                         if (!(await this.row(key))) return this.drop(`edit annotation ${key}`);
                         const v = this.localValue(key);
-                        await this.annotations.updateAnnotationComment(LIB, key, v);
+                        await editAnnotationComment(db, LIB, key, v);
                         this.setIntent(key, v);
                     },
                 });
@@ -528,8 +506,7 @@ export class World {
                     label: `delete annotation ${key}`,
                     run: async () => {
                         if (!(await this.row(key))) return this.drop(`delete annotation ${key}`);
-                        const attachment = await this.row(r.parentItem);
-                        await this.annotations.deleteAnnotations(attachment as never, [key]);
+                        await deleteItems(db, LIB, [key]);
                         this.markDeleted(key);
                     },
                 });
@@ -540,7 +517,7 @@ export class World {
                     run: async () => {
                         if (!(await this.row(key))) return this.drop(`tag ${key}`);
                         const v = this.localValue(key);
-                        await this.tags.setItemTags(LIB, key, [{ tag: v }]);
+                        await setTags(db, LIB, key, [{ tag: v }]);
                         this.setIntent(key, v);
                     },
                 });
@@ -556,7 +533,7 @@ export class World {
                             let i = 0;
                             Math.random = () => ((n * 7 + i++ * 13) % 33) / 33;
                             try {
-                                const created = await this.notes.createChildNote(LIB, key);
+                                const created = await createChildNote(db, LIB, key);
                                 this.setIntent(created, "");
                             } finally {
                                 Math.random = random;

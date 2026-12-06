@@ -1,3 +1,4 @@
+import type { LibrarySyncMode } from "sync/contracts/sync";
 import type { WebDavCredentials } from "webdav/contracts/credentials";
 
 /** How this device reaches Zotero. Local joins with its backend. */
@@ -23,6 +24,11 @@ export interface WebConnectionConfig {
     legacyDb: boolean;
     /** Attachment files from WebDAV instead of Zotero storage. */
     webdav: WebDavCredentials | null;
+    /**
+     * Each library's sync mode (the sync settings' `librariesConfig`); a
+     * library missing here is not synced. Taken in place on a change.
+     */
+    syncModes: Record<string, LibrarySyncMode>;
 }
 
 export type ConnectionConfig = WebConnectionConfig;

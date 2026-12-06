@@ -1,4 +1,5 @@
 import { CONNECTION_SETTINGS } from "connection/contracts/settings";
+import { SYNC_SETTINGS } from "sync/contracts/settings";
 import { WEBDAV_SETTINGS } from "webdav/contracts/settings";
 
 import type { SettingsSlice } from "settings/contracts/slice";
@@ -12,4 +13,5 @@ import type { SettingsSlice } from "settings/contracts/slice";
 export const SETTINGS_SLICES: readonly SettingsSlice<object>[] = [
     CONNECTION_SETTINGS,
     WEBDAV_SETTINGS,
+    SYNC_SETTINGS,
 ];

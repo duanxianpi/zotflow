@@ -1,7 +1,8 @@
 /**
- * `SyncService.startSync` as an orchestrator: entry guards, which libraries a
- * run touches, the 412 push-retry loop, progress reporting and the notices it
- * emits. What happens *inside* a library is covered by sync-pull / sync-push.
+ * `SyncEngine.startSync` as an orchestrator: entry guards, which libraries a
+ * run touches, the 412 push-retry loop, progress reporting and the result it
+ * reports (the main thread shows it). What happens *inside* a library is
+ * covered by sync-pull / sync-push.
  */
 import { describe, test, expect, afterEach } from "vitest";
 import { db, seedItem } from "../fakes/db";
@@ -15,12 +16,6 @@ afterEach(() => h?.dispose());
 const GROUP_ID = 777;
 
 describe("entry guards", () => {
-    test("missing API key aborts before any request", async () => {
-        h = await createSyncHarness({ settings: { zoteroapikey: "" } });
-        await expect(h.sync.startSync()).rejects.toThrow(/API Key missing/i);
-        expect(h.server.requests).toHaveLength(0);
-    });
-
     test("API key absent from the local DB is an auth failure", async () => {
         h = await createSyncHarness({ omitKey: true });
         await expect(h.sync.startSync()).rejects.toThrow(/API Key not found/i);
@@ -55,30 +50,14 @@ describe("entry guards", () => {
         expect(await h.sync.startSync(controller.signal)).toEqual({
             successCount: 0,
             failCount: 0,
+            failures: [],
             changedItems: [],
             syncedLibraryIDs: [],
         });
         expect(h.server.requests).toHaveLength(0);
     });
 
-    test("absent librariesConfig warns and does nothing", async () => {
-        h = await createSyncHarness();
-        // Distinct from an empty object: this is "never configured".
-        (h.settings as { librariesConfig?: unknown }).librariesConfig = undefined;
-
-        expect(await h.sync.startSync()).toEqual({
-            successCount: 0,
-            failCount: 0,
-            changedItems: [],
-            syncedLibraryIDs: [],
-        });
-        expect(
-            h.host.logsAt("warn").some((l) => /No libraries configured/i.test(l.message)),
-        ).toBe(true);
-        expect(h.server.requests).toHaveLength(0);
-    });
-
-    test("empty librariesConfig syncs nothing but still reports success", async () => {
+    test("no library modes syncs nothing but still reports success", async () => {
         h = await createSyncHarness({ omitLibraryConfig: true });
 
         const result = await h.sync.startSync();
@@ -153,7 +132,7 @@ describe("library selection", () => {
     });
 });
 
-describe("progress and notices", () => {
+describe("progress and the result", () => {
     test("progress is reported per library and once at the end", async () => {
         h = await createSyncHarness({ groups: [{ id: GROUP_ID }] });
         const calls: [number, number, string][] = [];
@@ -167,17 +146,14 @@ describe("progress and notices", () => {
         expect(calls.at(-1)).toEqual([2, 2, "Sync completed"]);
     });
 
-    test("a clean run notifies success once", async () => {
+    test("a clean run reports no failures", async () => {
         h = await createSyncHarness();
-        await h.sync.startSync();
+        const result = await h.sync.startSync();
 
-        expect(h.host.notices).toContainEqual({
-            type: "success",
-            message: "Sync completed successfully!",
-        });
+        expect(result).toMatchObject({ successCount: 1, failCount: 0, failures: [] });
     });
 
-    test("a failing library is counted, notified, and does not stop the others", async () => {
+    test("a failing library is counted, reported, and does not stop the others", async () => {
         h = await createSyncHarness({ groups: [{ id: GROUP_ID }] });
         h.server.library(GROUP_ID, "group").addItem({ key: "GRUPITEM" });
         // Fail the very first request, which belongs to the personal library.
@@ -187,15 +163,10 @@ describe("progress and notices", () => {
 
         expect(result.failCount).toBe(1);
         expect(result.successCount).toBe(1);
-        expect(
-            h.host.notices.some(
-                (n) => n.type === "error" && /Library 1 Sync Failed/.test(n.message),
-            ),
-        ).toBe(true);
-        expect(h.host.notices).toContainEqual({
-            type: "info",
-            message: "Sync finished with 1 errors.",
-        });
+        expect(result.failures).toEqual([
+            { libraryID: USER_ID, name: "My Library", message: expect.stringMatching(/500/) },
+        ]);
+        expect(h.host.logsAt("error").some((l) => /Library 1 sync failed/.test(l.message))).toBe(true);
         // The group still synced.
         expect((await db.items.toArray()).map((i) => i.key)).toEqual(["GRUPITEM"]);
     });
@@ -226,11 +197,7 @@ describe("progress and notices", () => {
             h.sync.startSync(controller.signal, () => controller.abort()),
         ).rejects.toThrow(/Aborted/);
 
-        expect(
-            h.host.notices.some(
-                (n) => n.type === "error" && /Critical Sync Failure/.test(n.message),
-            ),
-        ).toBe(true);
+        expect(h.host.logsAt("error").some((l) => /Aborted/.test(l.message))).toBe(true);
         expect(
             h.host.logsAt("info").some((l) => l.message === "Sync finished."),
         ).toBe(true);

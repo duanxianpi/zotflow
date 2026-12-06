@@ -1,11 +1,16 @@
 import { CONNECTION_FACADES } from "app/contracts/worker-api";
 import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
+import { WebBackend } from "backend/worker";
 import { connectionIdentity } from "connection/rules/identity";
 import { createWebKeys, openConnection } from "connection/worker";
+import { Converter } from "convert/worker";
+import { createSyncLayer } from "sync/worker";
+import { createTasksFacade, TaskManager } from "tasks/worker";
 import { createWebDavFacade, WebDavClient } from "webdav/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { installErrorTransfer } from "shared/rpc";
+import { abortableSleep } from "shared/timers";
 
 import type {
     AppWorkerEntry,
@@ -54,6 +59,26 @@ async function buildConnection(
     config: ConnectionConfig,
 ): Promise<ConnectionPart<ConnectionApi, ConnectionConfig>> {
     const connection = await openConnection(config, logTo(scope, "Connection"));
+    let apiKey = config.apiKey;
+    const backend = new WebBackend({
+        client: () => connection.web.client,
+        log: logTo(scope, "WebBackend"),
+        sleep: abortableSleep,
+    });
+    const tasks = new TaskManager(
+        (info) => scope.emit("tasks.updated", info),
+        logTo(scope, "Tasks"),
+    );
+    const sync = createSyncLayer({
+        store: connection.db,
+        backend,
+        accountKey: () => apiKey,
+        modes: config.syncModes,
+        tasks,
+        log: logTo(scope, "Sync"),
+        converter: new Converter(),
+        changed: (libraryIDs) => scope.emit("sync.changed", { libraryIDs }),
+    });
     // For attachments (stage 6): files from WebDAV when it is set up.
     const webdavLog = logTo(scope, "WebDav");
     let webdav =
@@ -61,15 +86,25 @@ async function buildConnection(
             ? null
             : new WebDavClient(config.webdav, scope.fetch, webdavLog);
     return {
-        api: { connection: connection.facade },
+        api: {
+            connection: connection.facade,
+            sync: sync.sync,
+            conflicts: sync.conflicts,
+            tasks: createTasksFacade(tasks),
+        },
         update(next) {
             connection.update(next);
+            apiKey = next.apiKey;
+            sync.setModes(next.syncModes);
             if (next.webdav === null) webdav = null;
             else if (webdav === null) {
                 webdav = new WebDavClient(next.webdav, scope.fetch, webdavLog);
             } else webdav.update(next.webdav);
         },
-        dispose: () => connection.dispose(),
+        dispose() {
+            tasks.cancelAll();
+            connection.dispose();
+        },
     };
 }
 

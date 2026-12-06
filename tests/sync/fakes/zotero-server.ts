@@ -326,6 +326,7 @@ export function createFakeZoteroServer(
                     key: headers.get("Zotero-API-Key") ?? "",
                     userID,
                     username: options.username ?? "test-user",
+                    displayName: "Test User",
                     access: {
                         user: { library: true, files: true, notes: true, write: true },
                         groups: { all: { library: true, write: true } },

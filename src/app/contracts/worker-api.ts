@@ -6,6 +6,8 @@ import type {
 import type { HostApi } from "app/contracts/hosts";
 import type { ConnectionFacade, WebKeysFacade } from "connection/contracts/api";
 import type { ConnectionConfig } from "connection/contracts/config";
+import type { ConflictsFacade, SyncFacade } from "sync/contracts/api";
+import type { TasksFacade } from "tasks/contracts/api";
 import type { WebDavFacade } from "webdav/contracts/api";
 
 /**
@@ -41,6 +43,9 @@ export interface GlobalApi {
  */
 export interface ConnectionApi {
     connection: ConnectionFacade;
+    sync: SyncFacade;
+    conflicts: ConflictsFacade;
+    tasks: TasksFacade;
 }
 
 /**
@@ -50,6 +55,9 @@ export interface ConnectionApi {
  */
 export const CONNECTION_FACADES = [
     "connection",
+    "sync",
+    "conflicts",
+    "tasks",
 ] as const satisfies readonly (keyof ConnectionApi)[];
 
 /** Fails to compile while a key of `ConnectionApi` is missing from the list. */

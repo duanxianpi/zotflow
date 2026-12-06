@@ -1,11 +1,3 @@
-import { db } from "db/db";
-import {
-    deleteQueueEntry,
-    putGroup,
-    readKey,
-    syncTransaction,
-    SyncWriter,
-} from "db/sync/commit";
 import {
     acceptRemote,
     acceptRemoteBlocked,
@@ -16,140 +8,38 @@ import {
     mergeBase,
     mergeConflictFields,
     mergedData,
-} from "db/sync/decide";
-import { sameContent } from "db/sync/reconcile";
-import { ZotFlowError, ZotFlowErrorCode } from "utils/error";
-import { stripLeadingNoteMeta } from "utils/note-meta";
-import { deleteRemovedItemFiles } from "worker/services/removed-items";
+} from "store/rules/decide";
+import { sameContent } from "store/rules/reconcile";
+import {
+    deleteQueueEntry,
+    putGroup,
+    readKey,
+    syncTransaction,
+    SyncWriter,
+} from "store/worker";
+import { stripLeadingNoteMeta } from "convert/rules/note-meta";
+import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 
-import type { IParentProxy } from "bridge/types";
-import type { ConvertService } from "worker/services/convert";
-import type { ZotFlowSettings } from "settings/types";
-import type { FieldChoice } from "db/sync/decide";
-
-export type { FieldChoice };
-import type { KeyState } from "db/sync/model";
+import type { Converter } from "convert/worker";
 import type {
     AnyIDBZoteroItem,
     IDBSyncConflict,
     ItemDataJSON,
     SyncConflictKind,
-} from "types/db-schema";
-
-/* ================================================================ */
-/*  Public types                                                   */
-/* ================================================================ */
-
-/** Discriminator for conflict resolution strategy. */
-export type ConflictAction = "keep-local" | "accept-remote";
-
-/**
- * Every way the Activity Center resolves a conflict. The `-copy` variants
- * exist for an item changed on both sides only: one side's copy whole, so
- * the other side's changes that did not conflict are given up too.
- */
-export type ConflictResolution = ConflictAction | "keep-local-copy" | "accept-remote-copy";
-
-/** Where a merge takes a field from. */
-export type FieldMerge =
-    /** Changed here only: the local value, uploaded. */
-    | "local"
-    /** Changed in Zotero only: the remote value, taken here. */
-    | "remote"
-    /** Both sides' changes combined (tags, collections, relations). */
-    | "combined"
-    /** Changed differently on both sides: the user picks. */
-    | "conflict";
-
-/** A single field-level diff entry */
-export interface FieldDiff {
-    field: string;
-    /** Undefined when the local side does not exist (deleted here). */
-    localValue?: string;
-    /** Undefined when the remote side does not exist (deleted in Zotero). */
-    remoteValue?: string;
-    /** The value both sides started from, when it is known. */
-    baseValue?: string;
-    /** `changed` conflicts only: where a resolution takes the field from (`conflict`: the side chosen). */
-    merge?: FieldMerge;
-    /** `changed` conflicts only: the value both resolutions keep for a field that did not conflict. */
-    mergedValue?: string;
-    /** The values are raw HTML (a Markdown conversion failed): shown as they are, not diffed. */
-    noDiff?: true;
-}
-
-/** What one resolution of a conflict that is not `changed` does. */
-export interface ResolutionOutcome {
-    /** A few words on what happens, for the option itself. */
-    hint: string;
-    /** A sentence on what happens. */
-    effect: string;
-    /** Objects sent to Zotero on the next sync. */
-    push: number;
-    /** Objects changed or removed here to match Zotero. */
-    pull: number;
-    /** What is lost, if anything. */
-    loses?: string;
-}
-
-/** Why a conflict exists, for the UI. */
-export interface ConflictDetails {
-    /** A short label for the kind. */
-    label: string;
-    /** Why ZotFlow could not settle it alone. */
-    explanation: string;
-    detectedAt: string;
-    /** The server version both sides started from (none: no common base). */
-    baseVersion?: number;
-    /** The server version this device's copy is from (0: never uploaded). */
-    localVersion: number;
-    localModified?: string;
-    remoteModified?: string;
-    /** The server's answer, for a refused write. */
-    serverError?: string;
-    parent?: { key: string; title: string };
-    /** The topmost item deleted in Zotero, for a member of a deletion group. */
-    groupRoot?: { key: string; title: string };
-}
-
-/** The kind of conflict as the UI groups it (derived from `kind`). */
-export type ItemConflictType =
-    | "update" // both sides changed
-    | "delete" // deleted on one side, changed on the other
-    | "push"; // the server refused the write
-
-/** Full detail of a single item-level sync conflict. */
-export interface ConflictItemInfo {
-    libraryID: number;
-    key: string;
-    itemType: string;
-    title: string;
-    kind: SyncConflictKind;
-    conflictType: ItemConflictType;
-    /** A sentence on what happened, for the UI. */
-    syncError: string;
-    /** One or two sentences on what happened to this item, for the panel. */
-    summary: string;
-    details: ConflictDetails;
-    fields: FieldDiff[];
-    /** The fields changed differently on both sides: Keep Local keeps the local value of these. */
-    conflictFields: string[];
-    /** The local side (`{ deleted: true }` when deleted here). */
-    localData?: ItemDataJSON;
-    /** The remote side (`{ deleted: true }` when deleted in Zotero). */
-    remoteData?: ItemDataJSON;
-    /** The server version the remote side is from (0: none). */
-    remoteVersion: number;
-    /** The remote-deletion group (its root key); resolving one member resolves them all. */
-    group?: string;
-    groupSize?: number;
-    /** Conflicts other than `changed`: what each resolution does. */
-    outcomes?: Record<ConflictAction, ResolutionOutcome>;
-    /** Why Keep Local is unavailable, if it is: an orphan that is not a note. */
-    keepLocalBlocked?: string;
-    /** Why Accept Remote is unavailable, if it is. */
-    acceptRemoteBlocked?: string;
-}
+} from "store/contracts/db-schema";
+import type { KeyState } from "store/rules/model";
+import type { ZotFlowDB } from "store/worker";
+import type {
+    ConflictAction,
+    ConflictDetails,
+    ConflictItemInfo,
+    ConflictResolution,
+    FieldDiff,
+    FieldMerge,
+    ItemConflictType,
+    ResolutionOutcome,
+} from "sync/contracts/conflicts";
+import type { SyncLog } from "sync/worker/sync";
 
 /** Fields never shown in a conflict: identity, timestamps and ZotFlow-only flags. */
 const HIDDEN_FIELDS = new Set(["key", "version", "dateAdded", "dateModified", "annotationIsExternal", "annotationAuthorName"]);
@@ -180,21 +70,35 @@ const CONFLICT_TYPE: Record<SyncConflictKind, ItemConflictType> = {
 /*  Service                                                        */
 /* ================================================================ */
 
-/** Worker-side service for listing and resolving sync conflicts. */
-export class ConflictService {
+/** What the resolver works with; one resolver serves one connection. */
+export interface ConflictResolverDeps {
+    store: ZotFlowDB;
+    log: SyncLog;
+    /** Shows note and comment HTML as Markdown; without it they are shown as HTML. */
+    converter?: Converter;
     /**
-     * `settings` locates the files that go with removed items; without it
-     * they are left. `convert` shows note and comment HTML as Markdown;
-     * without it they are shown as HTML.
+     * Rows a resolution removed, after the transaction that removed them:
+     * the files that go with them are someone else's.
      */
-    constructor(
-        private parentHost: IParentProxy,
-        private settings?: ZotFlowSettings,
-        private convert?: ConvertService,
-    ) {}
+    onItemsRemoved?: (libraryID: number, rows: AnyIDBZoteroItem[]) => Promise<void>;
+    /** A library's items changed (the `sync.changed` event). */
+    onChanged?: (libraryID: number) => void;
+}
 
-    public updateSettings(settings: ZotFlowSettings) {
-        this.settings = settings;
+/** Lists the connection's sync conflicts and resolves them. */
+export class ConflictResolver {
+    private readonly store: ZotFlowDB;
+    private readonly log: SyncLog;
+    private readonly convert?: Converter;
+    private readonly onItemsRemoved: NonNullable<ConflictResolverDeps["onItemsRemoved"]>;
+    private readonly onChanged: NonNullable<ConflictResolverDeps["onChanged"]>;
+
+    constructor(deps: ConflictResolverDeps) {
+        this.store = deps.store;
+        this.log = deps.log;
+        this.convert = deps.converter;
+        this.onItemsRemoved = deps.onItemsRemoved ?? (() => Promise.resolve());
+        this.onChanged = deps.onChanged ?? (() => {});
     }
 
     /* ================================================================ */
@@ -204,14 +108,14 @@ export class ConflictService {
     /** All item conflicts, across libraries; members of a group are listed together. */
     async getItemConflicts(): Promise<ConflictItemInfo[]> {
         try {
-            const conflicts = await db.syncConflicts.toArray();
+            const conflicts = await this.store.syncConflicts.toArray();
             const results: ConflictItemInfo[] = [];
             const groupSizes = new Map<string, number>();
             for (const c of conflicts) {
                 if (c.group) groupSizes.set(`${c.libraryID}/${c.group}`, (groupSizes.get(`${c.libraryID}/${c.group}`) ?? 0) + 1);
             }
             for (const c of conflicts) {
-                const state = await readKey(c.libraryID, c.key);
+                const state = await readKey(this.store, c.libraryID, c.key);
                 results.push(await this.buildInfo(c, state, groupSizes.get(`${c.libraryID}/${c.group}`)));
             }
             results.sort(
@@ -222,7 +126,7 @@ export class ConflictService {
             );
             return results;
         } catch (e) {
-            throw ZotFlowError.wrap(e, ZotFlowErrorCode.DB_OPEN_FAILED, "ConflictService", "Failed to query item conflicts");
+            throw ZotFlowError.wrap(e, ZotFlowErrorCode.DB_OPEN_FAILED, "ConflictResolver", "Failed to query item conflicts");
         }
     }
 
@@ -242,37 +146,33 @@ export class ConflictService {
         merged?: ItemDataJSON,
     ): Promise<void> {
         try {
-            const conflict = await db.syncConflicts.get([libraryID, key]);
+            const conflict = await this.store.syncConflicts.get([libraryID, key]);
             if (conflict && conflict.kind !== "changed" && (action === "keep-local-copy" || action === "accept-remote-copy")) {
-                throw new ZotFlowError(ZotFlowErrorCode.UNKNOWN, "ConflictService", `${action} applies to an item changed on both sides only`);
+                throw new ZotFlowError(ZotFlowErrorCode.UNKNOWN, "ConflictResolver", `${action} applies to an item changed on both sides only`);
             }
             if (!conflict) {
-                const row = await db.items.get([libraryID, key]);
+                const row = await this.store.items.get([libraryID, key]);
                 if (!row) {
                     throw new ZotFlowError(
                         ZotFlowErrorCode.RESOURCE_MISSING,
-                        "ConflictService",
+                        "ConflictResolver",
                         `Item not found: ${libraryID}/${key}`,
                     );
                 }
-                this.parentHost.log(
-                    "warn",
-                    `Item ${key} is not in conflict (status=${row.syncStatus}), skipping.`,
-                    "ConflictService",
-                );
+                this.log("warn", `Item ${key} is not in conflict (status=${row.syncStatus}), skipping.`);
                 return;
             }
 
             if (conflict.kind === "remote-deleted" && conflict.group) {
                 await this.resolveGroup(libraryID, conflict.group, action === "keep-local" ? "keep-local" : "accept-remote");
             } else {
-                await syncTransaction(async () => {
-                    const writer = new SyncWriter(libraryID);
+                await syncTransaction(this.store, async () => {
+                    const writer = new SyncWriter(this.store, libraryID);
                     await writer.update(key, (state) => {
                         const local = action === "keep-local" || action === "keep-local-copy";
                         const blocked = local ? keepLocalBlocked(state) : acceptRemoteBlocked(state);
                         if (blocked) {
-                            throw new ZotFlowError(ZotFlowErrorCode.UNKNOWN, "ConflictService", blocked);
+                            throw new ZotFlowError(ZotFlowErrorCode.UNKNOWN, "ConflictResolver", blocked);
                         }
                         switch (action) {
                             case "keep-local":
@@ -289,10 +189,10 @@ export class ConflictService {
                 });
             }
 
-            this.parentHost.log("info", `Resolved item conflict ${key} → ${action}`, "ConflictService");
-            this.parentHost.emit("treeChanged");
+            this.log("info", `Resolved item conflict ${key} → ${action}`);
+            this.onChanged(libraryID);
         } catch (e) {
-            throw ZotFlowError.wrap(e, ZotFlowErrorCode.DB_WRITE_FAILED, "ConflictService", `Failed to resolve item conflict ${key}`);
+            throw ZotFlowError.wrap(e, ZotFlowErrorCode.DB_WRITE_FAILED, "ConflictResolver", `Failed to resolve item conflict ${key}`);
         }
     }
 
@@ -304,17 +204,17 @@ export class ConflictService {
      * subtree, for the user to resolve.
      */
     private async resolveGroup(libraryID: number, id: string, action: ConflictAction): Promise<void> {
-        const removed = await syncTransaction(async () => {
-            const writer = new SyncWriter(libraryID);
-            const record = await db.syncGroups.get([libraryID, id]);
+        const removed = await syncTransaction(this.store, async () => {
+            const writer = new SyncWriter(this.store, libraryID);
+            const record = await this.store.syncGroups.get([libraryID, id]);
             const members = new Set(record?.members ?? []);
-            for (const c of await db.syncConflicts.where("[libraryID+group]").equals([libraryID, id]).toArray()) {
+            for (const c of await this.store.syncConflicts.where("[libraryID+group]").equals([libraryID, id]).toArray()) {
                 members.add(c.key);
             }
 
             const out: AnyIDBZoteroItem[] = [];
             for (const key of members) {
-                const state = await readKey(libraryID, key);
+                const state = await readKey(this.store, libraryID, key);
                 if (state.conflict?.group !== id) continue;
                 if (action === "keep-local") {
                     await writer.commit(key, state, groupKeepLocal(state));
@@ -323,19 +223,17 @@ export class ConflictService {
                 await this.removeRow(writer, libraryID, key, state, out);
                 if (state.row) await this.removeUnder(writer, libraryID, key, out);
             }
-            if (record) await putGroup({ ...record, members: [] });
+            if (record) await putGroup(this.store, { ...record, members: [] });
             return out;
         });
         // File I/O never runs inside a Dexie transaction.
-        if (this.settings) {
-            await deleteRemovedItemFiles(this.parentHost, this.settings.annotationImageFolder, removed, "ConflictService");
-        }
+        if (removed.length > 0) await this.onItemsRemoved(libraryID, removed);
     }
 
     /** Removes one row and its sync records; the row is added to `out`. */
     private async removeRow(writer: SyncWriter, libraryID: number, key: string, state: KeyState, out: AnyIDBZoteroItem[]) {
         await writer.commit(key, state, {});
-        await deleteQueueEntry(libraryID, key);
+        await deleteQueueEntry(this.store, libraryID, key);
         if (state.row) out.push(state.row);
     }
 
@@ -348,7 +246,7 @@ export class ConflictService {
         let frontier = [key];
         const seen = new Set(frontier);
         while (frontier.length > 0) {
-            const children = await db.items
+            const children = await this.store.items
                 .where("[libraryID+parentItem]")
                 .anyOf(frontier.map((k): [number, string] => [libraryID, k]))
                 .toArray();
@@ -356,7 +254,7 @@ export class ConflictService {
             for (const child of children) {
                 if (seen.has(child.key)) continue;
                 seen.add(child.key);
-                const state = await readKey(libraryID, child.key);
+                const state = await readKey(this.store, libraryID, child.key);
                 if (state.conflict) continue;
                 await this.removeRow(writer, libraryID, child.key, state, out);
                 next.push(child.key);
@@ -376,14 +274,14 @@ export class ConflictService {
                 if (doneGroups.has(id)) continue;
                 doneGroups.add(id);
             }
-            if (!(await db.syncConflicts.get([c.libraryID, c.key]))) continue;
+            if (!(await this.store.syncConflicts.get([c.libraryID, c.key]))) continue;
             if (action === "accept-remote" && c.acceptRemoteBlocked) continue;
             if (action === "keep-local" && c.keepLocalBlocked) continue;
             await this.resolveItemConflict(c.libraryID, c.key, action);
             resolved++;
         }
 
-        this.parentHost.log("info", `Batch-resolved ${resolved} item conflicts → ${action}`, "ConflictService");
+        this.log("info", `Batch-resolved ${resolved} item conflicts → ${action}`);
         return resolved;
     }
 
@@ -608,7 +506,7 @@ export class ConflictService {
 
     /** A title for `key`, from its row or its pending delete. */
     private async titleOf(libraryID: number, key: string): Promise<string> {
-        const row = (await db.items.get([libraryID, key])) ?? (await db.syncDeleteLog.get([libraryID, key]))?.snapshot;
+        const row = (await this.store.items.get([libraryID, key])) ?? (await this.store.syncDeleteLog.get([libraryID, key]))?.snapshot;
         return row?.title || key;
     }
 
@@ -730,7 +628,7 @@ export class ConflictService {
                     ...(mergedValue !== undefined ? { mergedValue } : {}),
                 });
             } catch (e) {
-                this.parentHost.log("warn", `Could not show ${f.field} as Markdown; showing HTML`, "ConflictService", e);
+                this.log("warn", `Could not show ${f.field} as Markdown; showing HTML`, { error: e });
                 out.push({ ...f, noDiff: true });
             }
         }

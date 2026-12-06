@@ -1,5 +1,5 @@
 /**
- * ConflictService — what the Activity Center shows for a conflict, and what
+ * ConflictResolver — what the Activity Center shows for a conflict, and what
  * resolving it does to the DB.
  *
  * Items only: collections are pull-only, so they never enter a dirty state and
@@ -10,26 +10,28 @@
  * against survive), and "accept remote" must only discard what was listed.
  */
 import { describe, test, expect, beforeEach, vi, afterEach } from "vitest";
-import { ConflictService } from "worker/services/conflict";
-import { ConvertService } from "worker/services/convert";
+import { Converter } from "convert/worker";
+import { ConflictResolver } from "sync/worker";
 import { db, resetDb, seedItem, seedLibrary } from "../fakes/db";
-import { createFakeParentHost } from "../fakes/parent-host";
+import { createFakeLog } from "../fakes/log";
 
-import type { FakeParentHost } from "../fakes/parent-host";
-import type { IDBSyncConflict } from "types/db-schema";
+import type { FakeLog } from "../fakes/log";
+import type { IDBSyncConflict } from "store/contracts/db-schema";
 
 const LIB = 1;
 const GROUP = 777;
 const AT = "2026-10-01T00:00:00Z";
 
-let host: FakeParentHost;
-let conflict: ConflictService;
+let host: FakeLog;
+let conflict: ConflictResolver;
+let changed: number[];
 
 beforeEach(async () => {
     await resetDb();
     await seedLibrary({ id: LIB, type: "user", name: "My Library" });
-    host = createFakeParentHost();
-    conflict = new ConflictService(host);
+    host = createFakeLog();
+    changed = [];
+    conflict = new ConflictResolver({ store: db, log: host.log, onChanged: (id) => changed.push(id) });
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -376,6 +378,16 @@ describe("resolution guards", () => {
         await conflict.resolveItemConflict(LIB, "ARTICLE1", "keep-local");
         expect(host.logsAt("info").some((l) => /Resolved item conflict ARTICLE1 → keep-local/.test(l.message))).toBe(true);
     });
+
+    test("a resolution reports its library changed; a skipped one does not", async () => {
+        await seedItem({ libraryID: LIB, key: "CLEAN001", syncStatus: "synced" });
+        await conflict.resolveItemConflict(LIB, "CLEAN001", "accept-remote");
+        expect(changed).toEqual([]);
+
+        await conflictedItem();
+        await conflict.resolveItemConflict(LIB, "ARTICLE1", "accept-remote");
+        expect(changed).toEqual([LIB]);
+    });
 });
 
 describe("batch resolution", () => {
@@ -541,6 +553,8 @@ describe("resolving changes that did not conflict", () => {
     test("tags added on both sides are combined by either resolution", async () => {
         const seed = async () => {
             await resetDb();
+            // A fresh store: the resolver must work on it, not the closed one.
+            conflict = new ConflictResolver({ store: db, log: host.log });
             await seedLibrary({ id: LIB, type: "user", name: "My Library" });
             await seedItem({
                 libraryID: LIB,
@@ -640,7 +654,7 @@ describe("note and comment values as Markdown", () => {
 
     test("note HTML is shown as the Markdown the editor shows", async () => {
         await changedNote("<p>Local <strong>bold</strong> text</p>", "<p>Remote text</p>", "<p>Original text</p>");
-        const service = new ConflictService(host, undefined, new ConvertService());
+        const service = new ConflictResolver({ store: db, log: host.log, converter: new Converter() });
 
         const note = (await service.getItemConflicts())[0]!.fields.find((f) => f.field === "note")!;
         expect(note.localValue).toBe("Local **bold** text");
@@ -651,9 +665,9 @@ describe("note and comment values as Markdown", () => {
 
     test("a value that fails to convert stays HTML and is not diffed", async () => {
         await changedNote("<p>Local</p>", "<p>Remote</p>", "<p>Original</p>");
-        const convert = new ConvertService();
+        const convert = new Converter();
         vi.spyOn(convert, "html2md").mockRejectedValue(new Error("bad HTML"));
-        const service = new ConflictService(host, undefined, convert);
+        const service = new ConflictResolver({ store: db, log: host.log, converter: convert });
 
         const note = (await service.getItemConflicts())[0]!.fields.find((f) => f.field === "note")!;
         expect(note.localValue).toBe("<p>Local</p>");

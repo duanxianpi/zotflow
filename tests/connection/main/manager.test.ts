@@ -13,6 +13,7 @@ import { hashApiKey } from "connection/main/key-hash";
 import { ConnectionManager, KEYS_PAGE } from "connection/main/manager";
 import { SettingsStore } from "settings/main/store";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import { SYNC_SETTINGS } from "sync/contracts/settings";
 import { WEBDAV_SETTINGS } from "webdav/contracts/settings";
 
 import type { ConnectOutcome } from "app/contracts/connection";
@@ -52,7 +53,7 @@ async function memorySettings(
     };
     return SettingsStore.open({
         backends,
-        slices: [CONNECTION_SETTINGS, WEBDAV_SETTINGS],
+        slices: [CONNECTION_SETTINGS, WEBDAV_SETTINGS, SYNC_SETTINGS],
         log: { log: vi.fn() },
         notify: { notify: vi.fn() },
     });
@@ -133,6 +134,11 @@ async function setup(
         (v) => v,
         () => void manager.schedule(),
     );
+    settings.watch(
+        SYNC_SETTINGS,
+        (v) => v.librariesConfig,
+        () => void manager.schedule(),
+    );
     /** Let background work (the key check, re-runs) finish. */
     const settle = async () => {
         for (let i = 0; i < 5; i++) {
@@ -200,6 +206,7 @@ describe("ConnectionManager", () => {
             apiKey: "K1",
             legacyDb: false,
             webdav: null,
+            syncModes: {},
         });
         expect(t.manager.status).toMatchObject({
             kind: "connected",
@@ -350,6 +357,24 @@ describe("ConnectionManager", () => {
                     user: "u",
                     password: "p",
                 },
+            }),
+        );
+        expect(t.manager.status).toMatchObject({ kind: "connected" });
+    });
+
+    test("library sync modes go to the open connection", async () => {
+        const t = await setup({ key: "K1", device: await known("K1", ALICE) });
+        await t.manager.schedule();
+
+        await t.settings.update(SYNC_SETTINGS, {
+            librariesConfig: { 7: { mode: "bidirectional" }, 9: { mode: "ignored" } },
+        });
+        await t.settle();
+
+        expect(t.connect).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                userID: 7,
+                syncModes: { 7: "bidirectional", 9: "ignored" },
             }),
         );
         expect(t.manager.status).toMatchObject({ kind: "connected" });

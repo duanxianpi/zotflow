@@ -3,6 +3,8 @@ import { hashApiKey } from "connection/main/key-hash";
 import { ConnectionManager } from "connection/main/manager";
 import { ConnectionSettingsPage } from "connection/main/settings-page";
 import { Disposer, toDisposable } from "shared/lifecycle";
+import { SYNC_SETTINGS } from "sync/contracts/settings";
+import { syncModes } from "sync/rules/modes-config";
 import { WEBDAV_SETTINGS } from "webdav/contracts/settings";
 import { webDavCredentials } from "webdav/rules/credentials";
 
@@ -55,6 +57,13 @@ export const connectionFeature: Feature = {
         );
         disposer.add(
             ctx.settings.watch(WEBDAV_SETTINGS, webDavCredentials, reconcile),
+        );
+        disposer.add(
+            ctx.settings.watch(
+                SYNC_SETTINGS,
+                (values) => syncModes(values.librariesConfig),
+                reconcile,
+            ),
         );
 
         const online = () => manager.online();

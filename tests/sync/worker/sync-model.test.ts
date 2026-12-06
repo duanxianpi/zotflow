@@ -19,18 +19,17 @@
  * `ZF_SYNC_MODEL_SEED=<seed>`; run more with `ZF_SYNC_MODEL_SEEDS=<count>`.
  */
 import { describe, test, expect, afterEach } from "vitest";
-import { createLocalItems, deleteLocalItems, mutateItem, newLocalItem } from "db/mutate";
-import { deriveIndexFields } from "db/normalize";
-import { ConflictService } from "worker/services/conflict";
+import { createLocalItems, deleteLocalItems, mutateItem, newLocalItem } from "store/worker";
+import { deriveIndexFields } from "store/rules/normalize";
 import { db } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
 import type { FakeLibraryHandle } from "../fakes/zotero-server";
-import type { AnyIDBZoteroItem } from "types/db-schema";
-import type { ZoteroItem } from "types/zotero";
-import type { NoteData } from "types/zotero-item";
-import type { ConflictAction } from "worker/services/conflict";
+import type { AnyIDBZoteroItem } from "store/contracts/db-schema";
+import type { ZoteroItem } from "shared/zotero/api";
+import type { NoteData } from "shared/zotero/item-data";
+import type { ConflictAction } from "sync/contracts/conflicts";
 
 const STEPS = 30;
 const SEEDS = process.env.ZF_SYNC_MODEL_SEED
@@ -102,7 +101,7 @@ class Run {
         if (!target) return;
         const tag = this.tag("L");
         this.trace.push(`localEdit ${target.key} ${tag}`);
-        await mutateItem(USER_ID, target.key, (d) => {
+        await mutateItem(db, USER_ID, target.key, (d) => {
             d.tags = [{ tag }];
         });
         this.intent.tags.set(target.key, tag);
@@ -116,7 +115,7 @@ class Run {
         this.trace.push(`localDelete ${target.key}`);
         // The user's own delete answers a conflict on the item.
         if (this.conflicts.has(target.key)) this.resolvedThisStep.add(target.key);
-        await deleteLocalItems(USER_ID, [target.key]);
+        await deleteLocalItems(db, USER_ID, [target.key]);
         this.intent.tags.delete(target.key);
         this.intent.deleted.add(target.key);
     }
@@ -151,7 +150,7 @@ class Run {
             USER_ID,
             "push",
         );
-        await createLocalItems(USER_ID, [row]);
+        await createLocalItems(db, USER_ID, [row]);
         this.intent.tags.set(key, tag);
     }
 
@@ -265,7 +264,7 @@ class Run {
     }
 
     async resolve(action?: ConflictAction) {
-        const service = new ConflictService(this.h.host);
+        const service = this.h.conflicts;
         const conflicts = await service.getItemConflicts();
         const target = this.r.pick(conflicts);
         if (!target) return;
@@ -324,7 +323,7 @@ function checkRow(row: AnyIDBZoteroItem, listed: Set<string>) {
 async function checkRows(run: Run) {
     const rows = await run.rows();
     const byKey = new Map(rows.map((r) => [r.key, r]));
-    const listed = new Set((await new ConflictService(run.h.host).getItemConflicts()).map((c) => c.key));
+    const listed = new Set((await run.h.conflicts.getItemConflicts()).map((c) => c.key));
     for (const row of rows) {
         checkRow(row, listed);
         if (row.parentItem) {
@@ -347,7 +346,7 @@ async function checkRows(run: Run) {
 async function settle(run: Run) {
     for (let round = 0; round < 10; round++) {
         await run.sync();
-        const service = new ConflictService(run.h.host);
+        const service = run.h.conflicts;
         let conflicts = await service.getItemConflicts();
         while (conflicts.length > 0) {
             await run.resolve("keep-local");

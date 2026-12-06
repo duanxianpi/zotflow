@@ -7,13 +7,13 @@
  * tables behind them.
  */
 import { describe, test, expect, afterEach } from "vitest";
-import { deleteLocalItems, mutateItem } from "db/mutate";
-import { ConflictService } from "worker/services/conflict";
+import { deleteLocalItems, mutateItem } from "store/worker";
 import { db } from "../fakes/db";
+import { createChildNote, deleteItems } from "../fakes/local-edits";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
-import type { ConflictAction } from "worker/services/conflict";
+import type { ConflictAction } from "sync/contracts/conflicts";
 
 let h: SyncHarness;
 afterEach(() => h?.dispose());
@@ -23,15 +23,15 @@ async function row(key: string) {
 }
 
 async function conflict(key: string) {
-    return (await new ConflictService(h.host).getItemConflicts()).find((c) => c.key === key);
+    return (await h.conflicts.getItemConflicts()).find((c) => c.key === key);
 }
 
 function resolve(key: string, action: ConflictAction) {
-    return new ConflictService(h.host).resolveItemConflict(USER_ID, key, action);
+    return h.conflicts.resolveItemConflict(USER_ID, key, action);
 }
 
 function tag(key: string, value: string) {
-    return mutateItem(USER_ID, key, (d) => {
+    return mutateItem(db, USER_ID, key, (d) => {
         d.tags = [{ tag: value }];
     });
 }
@@ -155,7 +155,7 @@ describe("a remote deletion of a parent whose child has local changes", () => {
         lib.addItem({ key: "EDITED01", data: { itemType: "note", parentItem: "PARENT01", note: "<p>a</p>" } });
         lib.addItem({ key: "UNTOUCH1", data: { itemType: "note", parentItem: "PARENT01", note: "<p>b</p>" } });
         await h.sync.startSync();
-        await mutateItem(USER_ID, "EDITED01", "note", (d) => {
+        await mutateItem(db, USER_ID, "EDITED01", "note", (d) => {
             d.note = "<p>local edit</p>";
         });
         for (const key of ["PARENT01", "EDITED01", "UNTOUCH1"]) lib.deleteItem(key);
@@ -178,7 +178,7 @@ describe("a remote deletion of a parent whose child has local changes", () => {
 
         expect(await row("PARENT01")).toBeUndefined();
         expect(await row("EDITED01")).toBeUndefined();
-        expect(await new ConflictService(h.host).getItemConflicts()).toEqual([]);
+        expect(await h.conflicts.getItemConflicts()).toEqual([]);
     });
 
     test("keep-local recreates parent then child, in one push", async () => {
@@ -197,12 +197,7 @@ describe("a remote deletion of a parent whose child has local changes", () => {
         await db.items.put({
             ...(await row("EDITED01"))!,
         });
-        const { ItemNoteService } = await import("worker/services/item-note");
-        const { ConvertService } = await import("worker/services/convert");
-        const notes = new ItemNoteService(h.settings, h.host, new ConvertService(), {
-            triggerUpdate: () => Promise.resolve(),
-        } as never);
-        const key = await notes.createChildNote(USER_ID, "PARENT01");
+        const key = await createChildNote(db, USER_ID, "PARENT01");
 
         expect(await conflict(key)).toMatchObject({ kind: "remote-deleted", group: "PARENT01" });
         expect((await conflict("PARENT01"))!.groupSize).toBe(3);
@@ -219,19 +214,14 @@ describe("a draft note under a parent deleted remotely", () => {
         const lib = await harness();
         lib.addItem({ key: "PARENT01", data: { title: "p" } });
         await h.sync.startSync();
-        const { ItemNoteService } = await import("worker/services/item-note");
-        const { ConvertService } = await import("worker/services/convert");
-        const notes = new ItemNoteService(h.settings, h.host, new ConvertService(), {
-            triggerUpdate: () => Promise.resolve(),
-        } as never);
-        const draft = await notes.createChildNote(USER_ID, "PARENT01");
+        const draft = await createChildNote(db, USER_ID, "PARENT01");
         lib.deleteItem("PARENT01");
         await h.sync.startSync();
         expect(await conflict(draft)).toMatchObject({ kind: "remote-deleted", group: "PARENT01" });
 
-        await notes.deleteNote(USER_ID, draft);
+        await deleteItems(db, USER_ID, [draft]);
         expect(await row(draft)).toBeUndefined();
-        await new ConflictService(h.host).resolveAllItemConflicts("keep-local");
+        await h.conflicts.resolveAllItemConflicts("keep-local");
         await h.sync.startSync();
 
         expect(lib.items.has(draft)).toBe(false);
@@ -246,7 +236,7 @@ describe("a remote deletion resolved after the server moved on", () => {
         lib.addItem({ key: "PARENT01", data: { title: "parent" } });
         lib.addItem({ key: "EDITED01", data: { itemType: "note", parentItem: "PARENT01", note: "<p>old</p>" } });
         await h.sync.startSync();
-        await mutateItem(USER_ID, "EDITED01", "note", (d) => {
+        await mutateItem(db, USER_ID, "EDITED01", "note", (d) => {
             d.note = "<p>mine</p>";
         });
         lib.deleteItem("PARENT01");
@@ -258,7 +248,7 @@ describe("a remote deletion resolved after the server moved on", () => {
     test("resolving all conflicts handles a group once, without tripping on its members", async () => {
         await deletedFamily();
 
-        const resolved = await new ConflictService(h.host).resolveAllItemConflicts("accept-remote");
+        const resolved = await h.conflicts.resolveAllItemConflicts("accept-remote");
 
         expect(resolved).toBe(1);
         expect(await row("PARENT01")).toBeUndefined();
@@ -300,7 +290,7 @@ describe("accepting a remote deletion", () => {
         lib.addItem({ key: "PARENT01", data: { title: "p" } });
         lib.addItem({ key: "EDITED01", data: { itemType: "note", parentItem: "PARENT01", note: "<p>a</p>" } });
         await h.sync.startSync();
-        await mutateItem(USER_ID, "EDITED01", "note", (d) => {
+        await mutateItem(db, USER_ID, "EDITED01", "note", (d) => {
             d.note = "<p>local edit</p>";
         });
         lib.deleteItem("PARENT01");
@@ -318,7 +308,7 @@ describe("accepting a remote deletion", () => {
         expect(await conflict("EDITED01")).toMatchObject({ kind: "changed" });
     });
 
-    test("deletes the rendered image of an image annotation it removes", async () => {
+    test("reports the image annotation it removes, for its rendered image", async () => {
         const lib = await harness();
         lib.addItem({ key: "PARENT01", data: { title: "p" } });
         lib.addItem({ key: "ATTACH01", data: { itemType: "attachment", parentItem: "PARENT01", linkMode: "imported_file", contentType: "application/pdf" } });
@@ -327,18 +317,20 @@ describe("accepting a remote deletion", () => {
             data: { itemType: "annotation", parentItem: "ATTACH01", annotationType: "image", annotationComment: "" },
         });
         await h.sync.startSync();
-        await mutateItem(USER_ID, "IMAGE001", "annotation", (d) => {
+        await mutateItem(db, USER_ID, "IMAGE001", "annotation", (d) => {
             d.annotationComment = "mine";
         });
         for (const key of ["PARENT01", "ATTACH01", "IMAGE001"]) lib.deleteItem(key);
         await h.sync.startSync();
-        const png = `${h.settings.annotationImageFolder.replace(/\/$/, "")}/IMAGE001.png`;
-        h.host.binaryVault.set(png, new ArrayBuffer(1));
+        h.removed.length = 0;
 
-        await new ConflictService(h.host, h.settings).resolveItemConflict(USER_ID, "IMAGE001", "accept-remote");
+        await h.conflicts.resolveItemConflict(USER_ID, "IMAGE001", "accept-remote");
 
         expect(await row("IMAGE001")).toBeUndefined();
-        expect(h.host.binaryVault.has(png)).toBe(false);
+        // The file that goes with the row is the attachments module's (stage 6).
+        expect(h.removed).toHaveLength(1);
+        expect(h.removed[0]!.libraryID).toBe(USER_ID);
+        expect(h.removed[0]!.keys).toContain("IMAGE001");
     });
 });
 
@@ -347,13 +339,13 @@ describe("local and remote agree", () => {
         const lib = await harness();
         lib.addItem({ key: "AAAAAAAA", data: { title: "t" } });
         await h.sync.startSync();
-        await deleteLocalItems(USER_ID, ["AAAAAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["AAAAAAAA"]);
         lib.deleteItem("AAAAAAAA");
 
         await h.sync.startSync();
 
         expect(await row("AAAAAAAA")).toBeUndefined();
-        expect(await new ConflictService(h.host).getItemConflicts()).toEqual([]);
+        expect(await h.conflicts.getItemConflicts()).toEqual([]);
         expect(await db.syncDeleteLog.count()).toBe(0);
     });
 
@@ -367,7 +359,7 @@ describe("local and remote agree", () => {
         await h.sync.startSync();
 
         expect((await row("AAAAAAAA"))!.syncStatus).toBe("synced");
-        expect(await new ConflictService(h.host).getItemConflicts()).toEqual([]);
+        expect(await h.conflicts.getItemConflicts()).toEqual([]);
     });
 });
 
@@ -376,7 +368,7 @@ describe("a delete the library precondition refuses", () => {
         const lib = await harness();
         lib.addItem({ key: "AAAAAAAA", data: { title: "t" } });
         await h.sync.startSync();
-        await deleteLocalItems(USER_ID, ["AAAAAAAA"]);
+        await deleteLocalItems(db, USER_ID, ["AAAAAAAA"]);
         return lib;
     }
 

@@ -1,3 +1,5 @@
+import { ZotFlowError } from "shared/error";
+
 import type {
     BackendCapabilities,
     BackendKind,
@@ -21,15 +23,15 @@ export interface VersionListing {
     versions: Record<string, number>;
 }
 
-/** Objects fetched by key, answered at library version `version`. */
+/** Objects fetched by key, answered at library version `version` (`null`: not stated). */
 export interface Fetched<T> {
-    version: number;
+    version: number | null;
     objects: T[];
 }
 
-/** Keys deleted on the server since a version, as of `version`. */
+/** Keys deleted on the server since a version, as of `version` (`null`: not stated). */
 export interface Deletions {
-    version: number;
+    version: number | null;
     items: string[];
     collections: string[];
 }
@@ -54,7 +56,8 @@ export interface AccountFacts {
  * One Zotero server, as the sync engine needs it: the same facts whether
  * they come from the Web API or from desktop Zotero (Design canvas,
  * Connection). Every call that reads a library answers with the library
- * version it saw. A failed request rejects with a ZotFlowError whose `data`
+ * version it saw (a write, the version it left; `null` when the server did
+ * not say). A failed request rejects with a ZotFlowError whose `data`
  * carries the HTTP `status` when the server answered; 412 means the library
  * changed since `ifUnmodifiedSinceVersion`. Waiting out rate limits is the
  * backend's own business.
@@ -99,14 +102,14 @@ export interface Backend {
     ): Promise<Fetched<ZoteroCollection>>;
 
     /**
-     * What was deleted after `since`, or `null` when this server keeps no
-     * record of deletions: then only a complete listing shows them.
+     * What was deleted after `since`. Absent on a server that keeps no
+     * record of deletions: there only a complete listing shows them.
      */
-    deleted(
+    deleted?(
         library: LibraryRef,
         since: number,
         signal?: AbortSignal,
-    ): Promise<Deletions | null>;
+    ): Promise<Deletions>;
 
     /** Creates or updates items, if the library is still at `ifUnmodifiedSinceVersion`. At most 50. */
     writeItems(
@@ -114,7 +117,7 @@ export interface Backend {
         objects: unknown[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number; response: WriteResponse }>;
+    ): Promise<{ version: number | null; response: WriteResponse }>;
 
     /** Deletes items, if the library is still at `ifUnmodifiedSinceVersion`. At most 50. */
     deleteItems(
@@ -122,5 +125,12 @@ export interface Backend {
         keys: string[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number }>;
+    ): Promise<{ version: number | null }>;
+}
+
+/** The HTTP status a backend's failure carries; 0 when no answer came. */
+export function backendStatus(error: unknown): number {
+    if (!(error instanceof ZotFlowError)) return 0;
+    const status = (error.data as { status?: unknown } | undefined)?.status;
+    return typeof status === "number" ? status : 0;
 }
