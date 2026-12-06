@@ -10,6 +10,24 @@ import type {
     ZoteroItemDataTypeMap,
 } from "shared/zotero/item-data";
 
+/**
+ * A row of the `meta` table: facts about the database itself.
+ *
+ * `claim`: which vault's connection owns this database. Only 1.x's shared
+ * `zotflow-dev` carries one, written by the first vault that upgraded on
+ * this device (architecture decision 8); every other database is owned by
+ * its name.
+ */
+export interface IDBMetaClaim {
+    key: "claim";
+    /** Obsidian's id of the claiming vault. */
+    appId: string;
+    userID: number;
+    claimedAt: string;
+}
+
+export type IDBMetaRow = IDBMetaClaim;
+
 /** Key-value cache entry for the CSL renderer (styles, locales, index). */
 export interface IDBCslCacheEntry {
     key: string;

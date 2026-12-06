@@ -18,6 +18,7 @@ import type {
     IDBZoteroKey,
     IDBZoteroGroup,
     IDBCslCacheEntry,
+    IDBMetaRow,
     IDBSyncCache,
     IDBSyncConflict,
     IDBSyncDeleteLog,
@@ -46,6 +47,7 @@ export class ZotFlowDB extends Dexie {
     syncGroups!: Table<IDBSyncGroup, [number, string]>;
     syncQueue!: Table<IDBSyncQueueEntry, [number, string]>;
     uploadJournal!: Table<IDBUploadJournal, [number, string]>;
+    meta!: Table<IDBMetaRow, string>;
 
     /** `name` is the IndexedDB database name; the caller picks it. */
     constructor(name: string) {
@@ -191,6 +193,14 @@ export class ZotFlowDB extends Dexie {
                 await tx.table("syncConflicts").bulkPut(plan.conflicts);
                 await tx.table("syncGroups").bulkPut(plan.groups);
             });
+
+        // v8: facts about the database itself, such as which vault claimed
+        // 1.x's shared `zotflow-dev` (src/connection/rules/claim.ts). 1.x
+        // still opens a v8 database: Dexie 4 reopens at the installed
+        // version when the declared one is older.
+        this.version(8).stores({
+            meta: "&key",
+        });
     }
 }
 
