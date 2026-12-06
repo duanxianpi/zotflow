@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { WebBackend } from "modules/backend/worker";
-import { ZoteroWebApi } from "modules/connection/worker/web-api";
+import { ZoteroWebApi } from "modules/backend/worker/web-api";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { createFakeZoteroServer } from "../../sync/fakes/zotero-server";
 

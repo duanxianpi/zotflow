@@ -1,4 +1,4 @@
-import { errorStatus, webApiError } from "modules/connection/worker";
+import { errorStatus, webApiError } from "modules/backend/worker/http";
 
 import type { ApiChain, RequestOptions } from "zotero-api-client";
 import type { BackendCapabilities } from "modules/backend/worker/capabilities";

@@ -1,10 +1,7 @@
-import {
-    groupLibraryAccess,
-    userLibraryAccess,
-} from "modules/connection/worker";
+import { groupLibraryAccess, userLibraryAccess } from "modules/backend/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
-import type { LibraryAccess } from "modules/connection/worker";
+import type { LibraryAccess } from "modules/backend/worker";
 import type { IDBZoteroKey } from "modules/store/shared/schema";
 import type {
     LibrarySnapshotEntry,

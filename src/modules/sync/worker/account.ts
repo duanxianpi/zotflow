@@ -1,13 +1,10 @@
 import Dexie from "dexie";
 
-import {
-    groupLibraryAccess,
-    userLibraryAccess,
-} from "modules/connection/worker";
+import { groupLibraryAccess, userLibraryAccess } from "modules/backend/worker";
 import { libraryModes } from "modules/sync/worker/modes";
 
 import type { AccountFacts } from "modules/backend/worker";
-import type { LibraryAccess } from "modules/connection/worker";
+import type { LibraryAccess } from "modules/backend/worker";
 import type { IDBZoteroKey } from "modules/store/shared/schema";
 import type { ZotFlowDB } from "modules/store/worker";
 import type { LibraryRow, LibrarySyncMode } from "modules/sync/shared/sync";

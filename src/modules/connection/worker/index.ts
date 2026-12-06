@@ -2,13 +2,14 @@ import {
     authorizeLocal,
     LocalBackend,
     probeLocalZotero,
+    verifyWebKey,
     WebBackend,
+    ZoteroWebApi,
 } from "modules/backend/worker";
 import {
     openConnectionStore,
     openLocalStore,
 } from "modules/connection/worker/stores";
-import { verifyWebKey, ZoteroWebApi } from "modules/connection/worker/web-api";
 
 import type { Backend, BackendLog, LocalFetch } from "modules/backend/worker";
 import type {
@@ -20,8 +21,6 @@ import type {
 import type { ConnectionConfig } from "modules/connection/shared/config";
 import type { OpenedStore } from "modules/connection/worker/stores";
 import type { ZotFlowDB } from "modules/store/worker";
-
-export { ZoteroWebApi } from "modules/connection/worker/web-api";
 
 /** Where the connection's worker code writes its log. */
 export type ConnectionLog = (
@@ -156,9 +155,3 @@ export async function openConnection(
         dispose,
     };
 }
-export { errorStatus, webApiError } from "modules/connection/worker/http";
-export {
-    groupLibraryAccess,
-    userLibraryAccess,
-} from "modules/connection/worker/key-access";
-export type { LibraryAccess } from "modules/connection/worker/key-access";

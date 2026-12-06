@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { createWebKeys } from "modules/connection/worker";
-import { verifyWebKey, ZoteroWebApi } from "modules/connection/worker/web-api";
+import { verifyWebKey, ZoteroWebApi } from "modules/backend/worker/web-api";
 import { ZotFlowErrorCode } from "common/error";
 
 const KEY = "SECRET-KEY";

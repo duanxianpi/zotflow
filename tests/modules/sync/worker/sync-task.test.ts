@@ -12,7 +12,7 @@ import {
     SyncTask,
 } from "modules/sync/worker";
 import { WebBackend } from "modules/backend/worker";
-import { ZoteroWebApi } from "modules/connection/worker";
+import { ZoteroWebApi } from "modules/backend/worker";
 import { db, resetDb, seedItem, seedLibrary } from "../fakes/db";
 import { createFakeLog } from "../fakes/log";
 import { API_KEY, USER_ID } from "../fakes/sync-harness";

@@ -9,7 +9,7 @@
  * everything between them is production code.
  */
 import { LocalBackend, WebBackend } from "modules/backend/worker";
-import { ZoteroWebApi } from "modules/connection/worker";
+import { ZoteroWebApi } from "modules/backend/worker";
 import {
     ConflictResolver,
     LibraryModes,

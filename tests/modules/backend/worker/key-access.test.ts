@@ -8,7 +8,7 @@ import { describe, test, expect } from "vitest";
 import {
     groupLibraryAccess,
     userLibraryAccess,
-} from "modules/connection/worker/key-access";
+} from "modules/backend/worker/key-access";
 
 import type { ZoteroKey, ZoteroKeyAccess } from "common/zotero/api";
 

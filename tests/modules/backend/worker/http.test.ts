@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { errorStatus, webApiError } from "modules/connection/worker/http";
+import { errorStatus, webApiError } from "modules/backend/worker/http";
 import { ZotFlowErrorCode } from "common/error";
 
 /** What zotero-api-client rejects with: the request's options included. */

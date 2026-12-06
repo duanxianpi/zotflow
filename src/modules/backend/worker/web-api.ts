@@ -1,6 +1,6 @@
 import api from "zotero-api-client";
 
-import { webApiError } from "modules/connection/worker/http";
+import { webApiError } from "modules/backend/worker/http";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type { ApiChain } from "zotero-api-client";
