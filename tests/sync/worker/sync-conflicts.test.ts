@@ -10,7 +10,7 @@ import { describe, test, expect, afterEach } from "vitest";
 import { deleteLocalItems, mutateItem } from "store/worker";
 import { db } from "../fakes/db";
 import { createChildNote, deleteItems } from "../fakes/local-edits";
-import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
+import { BACKEND, createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
 import type { ConflictAction } from "sync/contracts/conflicts";
@@ -130,32 +130,38 @@ describe("a local edit to an item the server deleted", () => {
         expect((await row("AAAAAAAA"))!.syncStatus).toBe("synced");
     });
 
-    test("an edit whose item the server deleted without a trace is created again after the 404", async () => {
-        // The deletion log the server keeps can expire; the write then meets
-        // a 404, a full sync finds the item gone, and the unsynced row is
-        // created again (§4.7).
-        const lib = await harness();
-        lib.addItem({ key: "AAAAAAAA", data: { title: "t" } });
-        await h.sync.startSync();
-        await tag("AAAAAAAA", "mine");
-        lib.deleteItem("AAAAAAAA");
-        const saved = h.server.saveState() as {
-            id: number;
-            deletedItems: Map<string, number>;
-            version: number;
-        }[];
-        const state = saved.find((l) => l.id === USER_ID)!;
-        state.deletedItems.delete("AAAAAAAA");
-        // The cursor must not lag either, or the library precondition would
-        // catch it first.
-        h.server.loadState(saved);
-        await db.libraries.update(USER_ID, { itemVersion: lib.version });
+    // Web only: Local keeps no deletion log for it to expire.
+    test.runIf(BACKEND === "web")(
+        "an edit whose item the server deleted without a trace is created again after the 404",
+        async () => {
+            // The deletion log the server keeps can expire; the write then meets
+            // a 404, a full sync finds the item gone, and the unsynced row is
+            // created again (§4.7).
+            const lib = await harness();
+            lib.addItem({ key: "AAAAAAAA", data: { title: "t" } });
+            await h.sync.startSync();
+            await tag("AAAAAAAA", "mine");
+            lib.deleteItem("AAAAAAAA");
+            const saved = h.server.saveState() as {
+                id: number;
+                deletedItems: Map<string, number>;
+                version: number;
+            }[];
+            const state = saved.find((l) => l.id === USER_ID)!;
+            state.deletedItems.delete("AAAAAAAA");
+            // The cursor must not lag either, or the library precondition would
+            // catch it first.
+            h.server.loadState(saved);
+            await db.libraries.update(USER_ID, { itemVersion: lib.version });
 
-        await h.sync.startSync();
+            await h.sync.startSync();
 
-        expect(lib.items.get("AAAAAAAA")!.data.tags).toEqual([{ tag: "mine" }]);
-        expect((await row("AAAAAAAA"))!.syncStatus).toBe("synced");
-    });
+            expect(lib.items.get("AAAAAAAA")!.data.tags).toEqual([
+                { tag: "mine" },
+            ]);
+            expect((await row("AAAAAAAA"))!.syncStatus).toBe("synced");
+        },
+    );
 });
 
 describe("a remote deletion of a parent whose child has local changes", () => {

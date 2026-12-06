@@ -49,6 +49,15 @@ describe("eligibility", () => {
 
     test("only created and updated rows are pushed", async () => {
         h = await createSyncHarness();
+        // The rows that were synced once are on the server, and the cursor
+        // is current: the sync goes straight to the upload.
+        const lib = h.server.library(USER_ID);
+        lib.addItem({ key: "UPDATED1" });
+        for (const key of ["SYNCED01", "IGNORED1", "CONFLIC1"]) {
+            lib.addItem({ key });
+            lib.updateItem(key, {});
+        }
+        await db.libraries.update(USER_ID, { itemVersion: lib.version });
         await seedItem({
             libraryID: USER_ID,
             key: "CREATED1",

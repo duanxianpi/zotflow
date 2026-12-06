@@ -23,6 +23,8 @@ export enum ZotFlowErrorCode {
     RUNTIME_NOT_READY = "RUNTIME_NOT_READY",
     /** A connection facade was called while no Zotero connection is open. */
     NOT_CONNECTED = "NOT_CONNECTED",
+    /** Desktop Zotero answered from another database than the connection's (`Zotero-Server-ID`). */
+    SERVER_MISMATCH = "SERVER_MISMATCH",
 }
 
 /**

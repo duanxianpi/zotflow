@@ -37,6 +37,7 @@ const result = (over: Partial<SyncResult> = {}): SyncResult => ({
     failures: [],
     changedItems: [],
     syncedLibraryIDs: [LIB],
+    uploadsBlocked: [],
     ...over,
 });
 
@@ -134,7 +135,13 @@ describe("sync task reporting", () => {
             successCount: 2,
             failCount: 1,
             failures: [{ subject: "42", message: "Forbidden" }],
-            details: { libraries: 3, synced: 2, failed: 1, changedItems: 2 },
+            details: {
+                libraries: 3,
+                synced: 2,
+                failed: 1,
+                changedItems: 2,
+                uploadsBlocked: 0,
+            },
         });
     });
 

@@ -12,7 +12,7 @@ import { describe, test, expect, afterEach } from "vitest";
 import { deleteLocalItems, mutateItem } from "store/worker";
 import { db, seedItem } from "../fakes/db";
 import { createChildNote, deleteItems } from "../fakes/local-edits";
-import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
+import { BACKEND, createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
 
@@ -186,27 +186,61 @@ describe("a lost answer followed by more local work", () => {
         expect(await row("NEWNOTE1")).toBeUndefined();
     });
 
-    test("a sent create that another client then deleted is still a conflict", async () => {
-        // Unlike a create that was never sent, this deletion is news: the
-        // create landed and someone removed it.
-        const lib = await syncedItem();
-        await seedItem({
-            libraryID: USER_ID,
-            key: "NEWITEM1",
-            syncStatus: "created",
-            version: 0,
-        });
-        failFirst("lost-response", "POST");
-        await h.sync.startSync();
-        await mutateItem(db, USER_ID, "NEWITEM1", (d) => {
-            d.tags = [{ tag: "edited after" }];
-        });
-        lib.deleteItem("NEWITEM1");
+    // Web only: the deletion log says the create landed and was removed.
+    // Local keeps no log, so it cannot tell this from a create that never
+    // landed; see the next test.
+    test.runIf(BACKEND === "web")(
+        "a sent create that another client then deleted is still a conflict",
+        async () => {
+            // Unlike a create that was never sent, this deletion is news: the
+            // create landed and someone removed it.
+            const lib = await syncedItem();
+            await seedItem({
+                libraryID: USER_ID,
+                key: "NEWITEM1",
+                syncStatus: "created",
+                version: 0,
+            });
+            failFirst("lost-response", "POST");
+            await h.sync.startSync();
+            await mutateItem(db, USER_ID, "NEWITEM1", (d) => {
+                d.tags = [{ tag: "edited after" }];
+            });
+            lib.deleteItem("NEWITEM1");
 
-        await syncCleanly();
+            await syncCleanly();
 
-        expect(await conflictKind("NEWITEM1")).toBe("remote-deleted");
-    });
+            expect(await conflictKind("NEWITEM1")).toBe("remote-deleted");
+        },
+    );
+
+    test.runIf(BACKEND === "local")(
+        "Local: a sent create that another client then deleted is created again, edit kept",
+        async () => {
+            // Missing from the listing, a create whose answer was lost may
+            // never have landed: the edit is kept and sent again.
+            const lib = await syncedItem();
+            await seedItem({
+                libraryID: USER_ID,
+                key: "NEWITEM1",
+                syncStatus: "created",
+                version: 0,
+            });
+            failFirst("lost-response", "POST");
+            await h.sync.startSync();
+            await mutateItem(db, USER_ID, "NEWITEM1", (d) => {
+                d.tags = [{ tag: "edited after" }];
+            });
+            lib.deleteItem("NEWITEM1");
+
+            await syncCleanly();
+
+            expect(await conflictKind("NEWITEM1")).toBeUndefined();
+            expect(lib.items.get("NEWITEM1")?.data.tags).toEqual([
+                { tag: "edited after" },
+            ]);
+        },
+    );
 
     test("an edit after a lost create is an update of the created item, not a conflict", async () => {
         // The create landed; the server copy equals what was sent, so it is

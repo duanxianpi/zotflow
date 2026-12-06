@@ -1,0 +1,403 @@
+import { fillOmittedFields } from "backend/rules/local-items";
+import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
+
+import type { BackendCapabilities } from "backend/contracts/backend";
+import type {
+    AccountFacts,
+    Backend,
+    Fetched,
+    LibraryRef,
+    VersionListing,
+    WriteResponse,
+} from "backend/worker/backend";
+import type { BackendLog } from "backend/worker/web";
+import type {
+    AnyZoteroItem,
+    ZoteroCollection,
+    ZoteroGroup,
+} from "shared/zotero/api";
+
+const CONTEXT = "LocalBackend";
+
+/** Desktop Zotero's Local API. */
+export const LOCAL_API_ROOT = "http://127.0.0.1:23119/api";
+
+/** `fetch` as the worker hands it out (through the main thread). */
+export type LocalFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Headers every Local API request carries. Zotero drops requests from a
+ * browser user agent (Obsidian's requestUrl sends one) unless they carry
+ * `Zotero-Allowed-Request` (docs/zotero-backends-feasibility.md §12.1).
+ */
+export const LOCAL_HEADERS: Readonly<Record<string, string>> = {
+    "Zotero-API-Version": "3",
+    "Zotero-Allowed-Request": "1",
+};
+
+export interface LocalBackendOptions {
+    fetch: LocalFetch;
+    /** The Zotero database the connection belongs to (`Zotero-Server-ID`). */
+    serverID: string;
+    /** The write key Zotero granted; `""` for none. Read for every write. */
+    apiKey: () => string;
+    log: BackendLog;
+    /** Zotero refused the key (401): uploads stop until another key comes. */
+    onWriteRefused?: () => void;
+}
+
+interface Request {
+    method: "GET" | "POST" | "DELETE";
+    path: string;
+    query?: Record<string, string | number | undefined>;
+    body?: unknown;
+    ifUnmodifiedSinceVersion?: number;
+}
+
+/**
+ * Desktop Zotero's Local API (`127.0.0.1:23119/api`) as a backend.
+ *
+ * It differs from the Web API in what the sync engine sees through the
+ * interface: no `deleted` (a complete listing shows deletions), no account
+ * key (reads need none; writes need a key the user grants in Zotero), versions
+ * of its own (the database is named for the Zotero database, so they never
+ * meet the Web's), and empty fields left out (filled in on read).
+ *
+ * Every answer must come from the connection's Zotero database: one from
+ * another (the user switched Zotero's data directory) fails with
+ * SERVER_MISMATCH, so its versions never mix with the stored ones.
+ */
+export class LocalBackend implements Backend {
+    readonly kind = "local";
+    /** The key Zotero refused, until another one comes. */
+    private refusedKey: string | null = null;
+
+    constructor(private readonly options: LocalBackendOptions) {}
+
+    get capabilities(): BackendCapabilities {
+        const key = this.options.apiKey();
+        return {
+            write: key !== "" && key !== this.refusedKey,
+            files: true,
+            groups: true,
+        };
+    }
+
+    async account(signal?: AbortSignal): Promise<AccountFacts> {
+        const response = await this.send(
+            { method: "GET", path: "/users/0/groups" },
+            "Listing the groups",
+            signal,
+        );
+        const rows = (await response.json()) as {
+            id: number;
+            version: number;
+            data?: { name?: string; description?: string };
+        }[];
+        const groups = rows.map((row): ZoteroGroup => ({
+            id: row.id,
+            version: row.version,
+            name: row.data?.name ?? `Group ${row.id}`,
+            description: row.data?.description ?? "",
+            // The Local API says nothing of a group's settings.
+            owner: 0,
+            type: "",
+            url: "",
+            libraryEditing: "",
+            libraryReading: "",
+            fileEditing: "",
+        }));
+        return {
+            userID: alternateUserID(response.headers.get("Link")),
+            username: "",
+            displayName: "",
+            // Everything is readable; writes are Zotero's to refuse (a
+            // read-only group answers 403).
+            access: {
+                user: { library: true, files: true, notes: true, write: true },
+                groups: { all: { library: true, write: true } },
+            },
+            groups,
+        };
+    }
+
+    itemVersions(
+        library: LibraryRef,
+        since: number,
+        signal?: AbortSignal,
+    ): Promise<VersionListing> {
+        return this.listing(library, "items", since, signal);
+    }
+
+    collectionVersions(
+        library: LibraryRef,
+        since: number,
+        signal?: AbortSignal,
+    ): Promise<VersionListing> {
+        return this.listing(library, "collections", since, signal);
+    }
+
+    async items(
+        library: LibraryRef,
+        keys: string[],
+        options: { csljson: boolean },
+        signal?: AbortSignal,
+    ): Promise<Fetched<AnyZoteroItem>> {
+        const response = await this.send(
+            {
+                method: "GET",
+                path: `${libraryPath(library)}/items`,
+                query: {
+                    itemKey: keys.join(","),
+                    includeTrashed: 1,
+                    include: options.csljson ? "data,csljson" : undefined,
+                },
+            },
+            "Fetching items",
+            signal,
+        );
+        const objects = (await response.json()) as AnyZoteroItem[];
+        return {
+            version: versionOf(response),
+            objects: objects.map(
+                (item) =>
+                    ({
+                        ...item,
+                        data: fillOmittedFields(
+                            item.data as unknown as Record<string, unknown>,
+                        ),
+                    }) as unknown as AnyZoteroItem,
+            ),
+        };
+    }
+
+    async collections(
+        library: LibraryRef,
+        keys: string[],
+        signal?: AbortSignal,
+    ): Promise<Fetched<ZoteroCollection>> {
+        const response = await this.send(
+            {
+                method: "GET",
+                path: `${libraryPath(library)}/collections`,
+                query: { collectionKey: keys.join(","), includeTrashed: 1 },
+            },
+            "Fetching collections",
+            signal,
+        );
+        const objects = (await response.json()) as ZoteroCollection[];
+        return {
+            version: versionOf(response),
+            objects: objects.map((collection) => ({
+                ...collection,
+                data: {
+                    ...collection.data,
+                    parentCollection: collection.data.parentCollection ?? false,
+                    relations: collection.data.relations ?? {},
+                },
+            })),
+        };
+    }
+
+    async writeItems(
+        library: LibraryRef,
+        objects: unknown[],
+        ifUnmodifiedSinceVersion: number,
+        signal?: AbortSignal,
+    ): Promise<{ version: number | null; response: WriteResponse }> {
+        const response = await this.send(
+            {
+                method: "POST",
+                path: `${libraryPath(library)}/items`,
+                body: objects,
+                ifUnmodifiedSinceVersion,
+            },
+            "Uploading items",
+            signal,
+        );
+        return {
+            version: versionOf(response),
+            response: (await response.json()) as WriteResponse,
+        };
+    }
+
+    async deleteItems(
+        library: LibraryRef,
+        keys: string[],
+        ifUnmodifiedSinceVersion: number,
+        signal?: AbortSignal,
+    ): Promise<{ version: number | null }> {
+        const response = await this.send(
+            {
+                method: "DELETE",
+                path: `${libraryPath(library)}/items`,
+                query: { itemKey: keys.join(",") },
+                ifUnmodifiedSinceVersion,
+            },
+            "Deleting items",
+            signal,
+        );
+        return { version: versionOf(response) };
+    }
+
+    private async listing(
+        library: LibraryRef,
+        kind: "items" | "collections",
+        since: number,
+        signal?: AbortSignal,
+    ): Promise<VersionListing> {
+        const response = await this.send(
+            {
+                method: "GET",
+                path: `${libraryPath(library)}/${kind}`,
+                query: {
+                    format: "versions",
+                    includeTrashed: 1,
+                    since: since > 0 ? since : undefined,
+                },
+            },
+            kind === "items"
+                ? "Listing item versions"
+                : "Listing collection versions",
+            signal,
+        );
+        const versions = (await response.json()) as Record<string, number>;
+        return { version: versionOf(response) ?? 0, versions };
+    }
+
+    /**
+     * Sends one request; resolves with a 2xx answer from the connection's
+     * Zotero database, else rejects with a ZotFlowError carrying the status.
+     */
+    private async send(
+        request: Request,
+        action: string,
+        signal?: AbortSignal,
+    ): Promise<Response> {
+        if (signal?.aborted) throw new Error("Aborted");
+        const write = request.method !== "GET";
+        const key = this.options.apiKey();
+        const headers: Record<string, string> = { ...LOCAL_HEADERS };
+        if (write) {
+            headers["Zotero-Server-ID"] = this.options.serverID;
+            headers["Zotero-API-Key"] = key;
+        }
+        if (request.ifUnmodifiedSinceVersion !== undefined) {
+            headers["If-Unmodified-Since-Version"] = String(
+                request.ifUnmodifiedSinceVersion,
+            );
+        }
+        let body: string | undefined;
+        if (request.body !== undefined) {
+            headers["Content-Type"] = "application/json";
+            body = JSON.stringify(request.body);
+        }
+
+        let response: Response;
+        try {
+            response = await this.options.fetch(
+                localUrl(request.path, request.query),
+                { method: request.method, headers, body },
+            );
+        } catch {
+            throw new ZotFlowError(
+                ZotFlowErrorCode.NETWORK_ERROR,
+                CONTEXT,
+                `${action}: desktop Zotero did not answer. Is it running?`,
+            );
+        }
+        if (signal?.aborted) throw new Error("Aborted");
+
+        const serverID = response.headers.get("Zotero-Server-ID");
+        if (serverID !== null && serverID !== this.options.serverID) {
+            throw new ZotFlowError(
+                ZotFlowErrorCode.SERVER_MISMATCH,
+                CONTEXT,
+                `${action}: desktop Zotero now answers from another database. Its data is not mixed into this one; choose the Zotero connection again in ZotFlow's settings.`,
+                { status: response.status },
+            );
+        }
+        if (response.ok) return response;
+
+        const status = response.status;
+        const text = await response.text().catch(() => "");
+        if (status === 401 && write) {
+            if (this.refusedKey !== key) {
+                this.refusedKey = key;
+                this.options.log(
+                    "warn",
+                    "Zotero did not accept the write key; uploads stop until ZotFlow is authorized again",
+                );
+                this.options.onWriteRefused?.();
+            }
+            throw new ZotFlowError(
+                ZotFlowErrorCode.AUTH_INVALID,
+                CONTEXT,
+                `${action}: Zotero has not allowed ZotFlow to upload changes (401)`,
+                { status },
+            );
+        }
+        if (status === 403 && /not enabled/i.test(text)) {
+            throw new ZotFlowError(
+                ZotFlowErrorCode.CONFIG_MISSING,
+                CONTEXT,
+                `${action}: Zotero's Local API is off. Turn on "Allow other applications on this computer to communicate with Zotero" in Zotero's settings (Advanced).`,
+                { status },
+            );
+        }
+        if (status === 403) {
+            throw new ZotFlowError(
+                ZotFlowErrorCode.AUTH_INVALID,
+                CONTEXT,
+                `${action}: Zotero refused (403${text ? `: ${text.slice(0, 120)}` : ""})`,
+                { status },
+            );
+        }
+        throw new ZotFlowError(
+            ZotFlowErrorCode.NETWORK_ERROR,
+            CONTEXT,
+            `${action} (${status}${text ? `: ${text.slice(0, 120)}` : ""})`,
+            { status },
+        );
+    }
+}
+
+function libraryPath(library: LibraryRef): string {
+    return library.type === "user"
+        ? `/users/${library.id}`
+        : `/groups/${library.id}`;
+}
+
+/** A Local API URL; `undefined` query values are left out. */
+export function localUrl(
+    path: string,
+    query: Record<string, string | number | undefined> = {},
+): string {
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(query)) {
+        if (value !== undefined) params.set(name, String(value));
+    }
+    const search = params.toString();
+    return `${LOCAL_API_ROOT}${path}${search ? `?${search}` : ""}`;
+}
+
+function versionOf(response: Response): number | null {
+    const value = Number(response.headers.get("Last-Modified-Version"));
+    return Number.isFinite(value) &&
+        response.headers.has("Last-Modified-Version")
+        ? value
+        : null;
+}
+
+/**
+ * The zotero.org user a Local API answer names in its `alternate` link
+ * (`https://www.zotero.org/users/<id>/…`); 0 when Zotero is signed in to
+ * no account (decision of 2026-12-06: the personal library is then 0).
+ */
+export function alternateUserID(link: string | null): number {
+    const match =
+        /<https:\/\/www\.zotero\.org\/users\/(\d+)[^>]*>;\s*rel="alternate"/.exec(
+            link ?? "",
+        );
+    return match ? Number(match[1]) : 0;
+}

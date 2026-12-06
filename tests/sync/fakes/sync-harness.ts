@@ -1,12 +1,14 @@
 /**
  * One-call setup for a SyncEngine under test.
  *
- * Wires the real `SyncEngine`, `WebBackend` (over zotero-api-client),
- * `LibraryModes`, `ConflictResolver` and Dexie schema to the fake network.
+ * Wires the real `SyncEngine`, a real backend — `WebBackend` (over
+ * zotero-api-client) or `LocalBackend`, by `options.backend`, else the
+ * `ZF_BACKEND` environment variable — `LibraryModes`, `ConflictResolver`
+ * and Dexie schema to the fake network (the fake server's matching flavor).
  * Only the edges are substituted (the network, the log, the removal hook);
  * everything between them is production code.
  */
-import { WebBackend } from "backend/worker";
+import { LocalBackend, WebBackend } from "backend/worker";
 import { ZoteroWebApi } from "connection/worker";
 import { ConflictResolver, LibraryModes, SyncEngine } from "sync/worker";
 
@@ -14,6 +16,7 @@ import { db, resetDb, seedLibrary } from "./db";
 import { createFakeLog } from "./log";
 import { createFakeZoteroServer } from "./zotero-server";
 
+import type { Backend } from "backend/worker";
 import type { Converter } from "convert/worker";
 import type { AnyIDBZoteroItem } from "store/contracts/db-schema";
 import type { ZoteroKeyAccess } from "shared/zotero/api";
@@ -23,8 +26,15 @@ import type { FakeZoteroServer } from "./zotero-server";
 
 export const API_KEY = "TESTKEY";
 export const USER_ID = 1;
+export const SERVER_ID = "FAKESERVER01";
+
+/** The backend the sync suites run against (`npm run test:sync-local`, or `ZF_BACKEND=local`, for Local). */
+export const BACKEND: "web" | "local" =
+    process.env.ZF_BACKEND === "local" ? "local" : "web";
 
 export interface SyncHarnessOptions {
+    /** Defaults to `BACKEND`. */
+    backend?: "web" | "local";
     /** Sync mode for the personal library. Defaults to bidirectional. */
     mode?: LibrarySyncMode;
     /** Extra group libraries, seeded into both the DB and the key. */
@@ -39,6 +49,8 @@ export interface SyncHarnessOptions {
     omitKey?: boolean;
     /** Shows note HTML as Markdown in conflicts. */
     converter?: Converter;
+    /** Local only: the write key ZotFlow holds (default: the server's). */
+    localWriteKey?: () => string;
 }
 
 /** Rows the engine or the resolver reported removed. */
@@ -55,7 +67,7 @@ export interface SyncHarness {
     /** Each library's mode; change it in place. */
     modes: Record<string, LibrarySyncMode>;
     library: LibraryModes;
-    backend: WebBackend;
+    backend: Backend;
     conflicts: ConflictResolver;
     /** What `onItemsRemoved` was told, in order. */
     removed: RemovedReport[];
@@ -118,7 +130,10 @@ export async function createSyncHarness(
     for (const g of groups) modes[g.id] = g.mode ?? "bidirectional";
 
     const host = createFakeLog();
+    const flavor = options.backend ?? BACKEND;
     const server = createFakeZoteroServer({
+        flavor,
+        serverID: SERVER_ID,
         apiKey: API_KEY,
         userID: USER_ID,
         joinedGroups: groups.map((g) => g.id),
@@ -135,11 +150,19 @@ export async function createSyncHarness(
     // Backoff waits are real seconds; tests take them instantly.
     const sleep = () => Promise.resolve();
     const web = new ZoteroWebApi(API_KEY);
-    const backend = new WebBackend({
-        client: () => web.client,
-        log: host.log,
-        sleep,
-    });
+    const backend: Backend =
+        flavor === "local"
+            ? new LocalBackend({
+                  fetch: (url, init) => globalThis.fetch(url, init),
+                  serverID: SERVER_ID,
+                  apiKey: options.localWriteKey ?? (() => API_KEY),
+                  log: host.log,
+              })
+            : new WebBackend({
+                  client: () => web.client,
+                  log: host.log,
+                  sleep,
+              });
     const library = new LibraryModes(modes, () => store.keys.get(API_KEY));
     const sync = new SyncEngine(
         { store, backend, libraries: library, log: host.log, onItemsRemoved },

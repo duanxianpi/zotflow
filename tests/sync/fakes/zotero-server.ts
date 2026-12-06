@@ -23,9 +23,19 @@
  *
  * Anything else throws, so an unmodelled call surfaces as a loud failure
  * instead of a silent 404 the code under test may swallow.
+ *
+ * With `flavor: "local"` it is desktop Zotero's Local API instead, as
+ * measured on Zotero 10 (docs/zotero-backends-feasibility.md, memory notes):
+ * served at 127.0.0.1:23119/api; a request without `Zotero-Allowed-Request`
+ * gets no answer; every answer carries `Zotero-Server-ID`; reads need no
+ * key; a write needs the server ID (428 without, 412 for another) and the
+ * key (401); no `/keys/current` or `/deleted` (404); `/users/0` is the
+ * user; lists leave out trashed objects unless `includeTrashed=1`; empty
+ * fields (`""`, `[]`, `{}`) are left out of item data.
  */
 
 const API_HOST = "api.zotero.org";
+const LOCAL_HOST = "127.0.0.1:23119";
 
 export interface FakeZoteroItem {
     key: string;
@@ -123,7 +133,14 @@ export interface FakeLibraryHandle {
 }
 
 export interface FakeZoteroServerOptions {
-    /** Expected `Zotero-API-Key` header. Mismatches get a 403. */
+    /** The Web API (default) or desktop Zotero's Local API. */
+    flavor?: "web" | "local";
+    /** Local: the `Zotero-Server-ID` of the fake Zotero database. */
+    serverID?: string;
+    /**
+     * Expected `Zotero-API-Key` header. Web: a mismatch gets a 403. Local:
+     * the write key; a write without it gets a 401.
+     */
     apiKey?: string;
     /** User id for `/keys/current`. Defaults to 1. */
     userID?: number;
@@ -186,6 +203,29 @@ function deleteWithChildren(
     lib.deletedItems.set(key, version);
 }
 
+/** Item data as the Local API sends it: empty fields left out. */
+function withoutEmpty(data: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(data)) {
+        const empty =
+            value === "" ||
+            (Array.isArray(value) && value.length === 0) ||
+            (typeof value === "object" &&
+                value !== null &&
+                !Array.isArray(value) &&
+                Object.keys(value).length === 0);
+        if (!empty || field === "key") out[field] = value;
+    }
+    return out;
+}
+
+function text(body: string, status: number): Response {
+    return new Response(body, {
+        status,
+        headers: { "Content-Type": "text/plain" },
+    });
+}
+
 function json(body: unknown, version: number, status = 200): Response {
     return new Response(JSON.stringify(body), {
         status,
@@ -199,6 +239,8 @@ function json(body: unknown, version: number, status = 200): Response {
 export function createFakeZoteroServer(
     options: FakeZoteroServerOptions = {},
 ): FakeZoteroServer {
+    const local = options.flavor === "local";
+    const serverID = options.serverID ?? "FAKESERVER01";
     const apiKey = options.apiKey;
     const userID = options.userID ?? 1;
     const joinedGroups = options.joinedGroups ?? [];
@@ -333,9 +375,44 @@ export function createFakeZoteroServer(
     /* ---------------------------------------------------------------- */
 
     function route(req: RecordedRequest): Response {
-        const { method, path, query, headers } = req;
+        const { method, query, headers } = req;
+        let { path } = req;
 
-        if (apiKey !== undefined && headers.get("Zotero-API-Key") !== apiKey) {
+        if (local) {
+            if (method !== "GET") {
+                const sent = headers.get("Zotero-Server-ID");
+                if (sent === null) {
+                    return json(
+                        { message: "Zotero-Server-ID required" },
+                        0,
+                        428,
+                    );
+                }
+                if (sent !== serverID) {
+                    return json(
+                        { message: "Zotero-Server-ID mismatch" },
+                        0,
+                        412,
+                    );
+                }
+                if (!headers.get("Zotero-API-Key")) {
+                    return text(
+                        "API key required -- POST /api/local/authorize to obtain one",
+                        401,
+                    );
+                }
+                if (headers.get("Zotero-API-Key") !== apiKey) {
+                    return text("Invalid or expired API key", 401);
+                }
+            }
+            if (path === "/keys/current" || /\/deleted$/.test(path)) {
+                return text("Not found", 404);
+            }
+            path = path.replace(/^\/users\/0(?=\/|$)/, `/users/${userID}`);
+        } else if (
+            apiKey !== undefined &&
+            headers.get("Zotero-API-Key") !== apiKey
+        ) {
             return json({ message: "Invalid key" }, 0, 403);
         }
 
@@ -372,6 +449,29 @@ export function createFakeZoteroServer(
         const rest = libMatch[3] ?? "";
         const lib = state(libraryID, type);
 
+        if (rest === "/groups" && local) {
+            const response = json(
+                joinedGroups.map((id) => ({
+                    id,
+                    version: 1,
+                    links: {},
+                    meta: {},
+                    data: {
+                        id,
+                        version: 1,
+                        name: `Group ${id}`,
+                        description: "",
+                    },
+                })),
+                lib.version,
+            );
+            response.headers.set(
+                "Link",
+                `<http://${LOCAL_HOST}/api/users/0/groups>; rel="last", <https://www.zotero.org/users/${userID}/groups>; rel="alternate"`,
+            );
+            return response;
+        }
+
         if (rest === "/groups") {
             return json(
                 joinedGroups.map((id) => ({
@@ -406,11 +506,18 @@ export function createFakeZoteroServer(
             const store = isItems ? lib.items : lib.collections;
 
             if (method === "GET") {
+                // Local: trashed objects only on request.
+                const listed = (entry: { data: Record<string, unknown> }) =>
+                    !local ||
+                    query.get("includeTrashed") === "1" ||
+                    !entry.data.deleted;
                 if (query.get("format") === "versions") {
                     const since = Number(query.get("since") ?? 0);
                     const map: Record<string, number> = {};
                     for (const [key, entry] of store) {
-                        if (entry.version > since) map[key] = entry.version;
+                        if (entry.version > since && listed(entry)) {
+                            map[key] = entry.version;
+                        }
                     }
                     return json(map, lib.version);
                 }
@@ -425,6 +532,7 @@ export function createFakeZoteroServer(
                 const payload = wanted
                     .map((key) => store.get(key))
                     .filter((entry): entry is FakeZoteroItem => Boolean(entry))
+                    .filter(listed)
                     .map((entry) => {
                         // The real API always sends `meta`; the reader reads
                         // `meta.createdByUser` off every annotation.
@@ -434,7 +542,12 @@ export function createFakeZoteroServer(
                             library: entry.library,
                             meta: {},
                         };
-                        if (include.includes("data")) out.data = entry.data;
+                        if (include.includes("data")) {
+                            out.data =
+                                local && isItems
+                                    ? withoutEmpty(entry.data)
+                                    : entry.data;
+                        }
                         if (include.includes("csljson") && "csljson" in entry) {
                             out.csljson = entry.csljson;
                         }
@@ -666,11 +779,27 @@ export function createFakeZoteroServer(
                   ? input.href
                   : input.url;
         const url = new URL(rawUrl);
+        const host = local ? LOCAL_HOST : API_HOST;
 
-        if (url.host !== API_HOST) {
+        if (url.host !== host) {
             throw new Error(
-                `fake zotero server: unexpected host ${url.host} (only ${API_HOST} is served)`,
+                `fake zotero server: unexpected host ${url.host} (only ${host} is served)`,
             );
+        }
+        let pathname = url.pathname;
+        if (local) {
+            if (!pathname.startsWith("/api/")) {
+                throw new Error(
+                    `fake zotero server: Local API paths start with /api (${pathname})`,
+                );
+            }
+            pathname = pathname.slice("/api".length);
+            // Zotero drops a request from a browser user agent without it.
+            if (
+                new Headers(init?.headers).get("Zotero-Allowed-Request") !== "1"
+            ) {
+                throw new TypeError("net::ERR_EMPTY_RESPONSE");
+            }
         }
 
         let body: unknown = undefined;
@@ -685,7 +814,7 @@ export function createFakeZoteroServer(
         const record: RecordedRequest = {
             method: (init?.method ?? "GET").toUpperCase(),
             url: rawUrl,
-            path: url.pathname,
+            path: pathname,
             query: url.searchParams,
             headers: new Headers(init?.headers),
             body,
@@ -711,7 +840,9 @@ export function createFakeZoteroServer(
             );
         }
 
-        return route(record);
+        const response = route(record);
+        if (local) response.headers.set("Zotero-Server-ID", serverID);
+        return response;
     };
 
     return {

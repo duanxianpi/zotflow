@@ -12,5 +12,13 @@ export type {
     WriteResponse,
 } from "backend/worker/backend";
 export { backendStatus } from "backend/worker/backend";
+export {
+    alternateUserID,
+    LOCAL_API_ROOT,
+    LOCAL_HEADERS,
+    LocalBackend,
+    localUrl,
+} from "backend/worker/local";
+export type { LocalBackendOptions, LocalFetch } from "backend/worker/local";
 export { WebBackend } from "backend/worker/web";
 export type { BackendLog, WebBackendOptions } from "backend/worker/web";

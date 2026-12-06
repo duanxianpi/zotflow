@@ -70,6 +70,7 @@ export class SyncTask extends BaseTask {
                 synced: result.successCount,
                 failed: result.failCount,
                 changedItems: result.changedItems.length,
+                uploadsBlocked: result.uploadsBlocked.length,
             },
         };
 

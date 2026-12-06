@@ -2,7 +2,7 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
     // Resolves the `baseUrl: "src"` imports (`shared/error`, `app/main`, …)
     // so tests import modules by the same specifier the source does. Every
     // project is listed: the plugin applies a project's paths only to the
@@ -36,6 +36,9 @@ export default defineConfig({
         // Each file gets a fresh worker, so module state in one suite never
         // leaks into another.
         isolate: true,
+        // `--mode local-backend` runs the sync suites against the Local
+        // backend (npm run test:sync-local), on any shell.
+        env: mode === "local-backend" ? { ZF_BACKEND: "local" } : {},
         coverage: {
             provider: "v8",
             // Opt-in per run: `npm run test:coverage -- --coverage.include=...`
@@ -45,4 +48,4 @@ export default defineConfig({
             reporter: ["text", "html"],
         },
     },
-});
+}));

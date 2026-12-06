@@ -24,7 +24,8 @@ import {
     editNote,
     setTags,
 } from "./local-edits";
-import { createSyncHarness, USER_ID } from "./sync-harness";
+import { fillOmittedFields } from "backend/rules/local-items";
+import { BACKEND, createSyncHarness, USER_ID } from "./sync-harness";
 
 import type { SyncHarness } from "./sync-harness";
 import type { FakeLibraryHandle } from "./zotero-server";
@@ -1339,7 +1340,13 @@ export class World {
                     );
                 };
                 const a = read(r.raw.data);
-                const b = read(item.data);
+                // The server's copy as the backend reads it: Local fills in
+                // the empty fields its API leaves out.
+                const b = read(
+                    BACKEND === "local"
+                        ? fillOmittedFields(item.data)
+                        : item.data,
+                );
                 if (a !== b)
                     throw new Violation(
                         `${key}: ${field} differs (local ${a}, server ${b})`,

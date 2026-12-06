@@ -221,10 +221,12 @@ export class SyncEngine {
             failures: [],
             changedItems: [],
             syncedLibraryIDs: [],
+            uploadsBlocked: [],
         };
         if (signal?.aborted) return nothing;
 
-        if (!navigator.onLine) {
+        // Desktop Zotero is on this device: no network needed.
+        if (this.backend.kind === "web" && !navigator.onLine) {
             throw new ZotFlowError(
                 ZotFlowErrorCode.NETWORK_ERROR,
                 "SyncEngine",
@@ -260,6 +262,7 @@ export class SyncEngine {
 
         let successCount = 0;
         const failures: SyncResult["failures"] = [];
+        const uploadsBlocked: number[] = [];
         const changedItems: ItemIdentifier[] = [];
 
         this.log("debug", "Starting sync");
@@ -282,15 +285,21 @@ export class SyncEngine {
                     );
 
                 try {
-                    await this.withLibraryLock(libKey, signal, () =>
-                        this.syncLibrary(
-                            lib.type,
-                            libKey,
-                            mode,
-                            changedItems,
-                            signal,
-                        ),
+                    const outcome = await this.withLibraryLock(
+                        libKey,
+                        signal,
+                        () =>
+                            this.syncLibrary(
+                                lib.type,
+                                libKey,
+                                mode,
+                                changedItems,
+                                signal,
+                            ),
                     );
+                    if (outcome === "uploads-blocked") {
+                        uploadsBlocked.push(libKey);
+                    }
                     await this.store.libraries.update(libKey, {
                         syncedAt: new Date().toISOString().split(".")[0] + "Z",
                     });
@@ -318,6 +327,7 @@ export class SyncEngine {
                 failures,
                 changedItems,
                 syncedLibraryIDs: activeLibraries,
+                uploadsBlocked,
             };
         } catch (error) {
             this.log("error", errorMessage(error), { error });
@@ -363,7 +373,9 @@ export class SyncEngine {
     /**
      * Syncs one library: collections, then (bidirectional) upload and
      * download rounds until nothing is left to upload, or (read-only) a
-     * download.
+     * download. A bidirectional library whose backend cannot write (Zotero
+     * has not allowed uploads) is downloaded only; its changes wait, and
+     * the outcome says so when there are any.
      */
     async syncLibrary(
         libraryType: "user" | "group",
@@ -371,7 +383,7 @@ export class SyncEngine {
         mode: LibrarySyncMode,
         changedItems: ItemIdentifier[] = [],
         signal?: AbortSignal,
-    ): Promise<void> {
+    ): Promise<"done" | "uploads-blocked"> {
         await this.pullCollections(libraryType, libraryID, signal);
         await this.fetchMissingServerCopies(libraryType, libraryID, signal);
 
@@ -387,12 +399,28 @@ export class SyncEngine {
 
         if (mode !== "bidirectional") {
             await this.download(libraryType, libraryID, changedItems, signal);
-            return;
+            return "done";
         }
+
+        const downloadOnly = async () => {
+            await this.download(libraryType, libraryID, changedItems, signal);
+            return (await this.hasUploads(libraryID))
+                ? "uploads-blocked"
+                : "done";
+        };
+        if (!this.backend.capabilities.write) return downloadOnly();
 
         for (let attempt = 0; attempt < MAX_SYNC_ATTEMPTS; attempt++) {
             if (signal?.aborted) throw new Error("Aborted");
-            const outcome = await this.upload(libraryType, libraryID, signal);
+            let outcome: UploadOutcome;
+            try {
+                outcome = await this.upload(libraryType, libraryID, signal);
+            } catch (error) {
+                // Zotero refused the write key mid-sync: the backend stops
+                // writing, and the download goes on.
+                if (this.backend.capabilities.write) throw error;
+                return downloadOnly();
+            }
             switch (outcome) {
                 case "success":
                 case "nothing": {
@@ -402,7 +430,7 @@ export class SyncEngine {
                         changedItems,
                         signal,
                     );
-                    if (!more) return;
+                    if (!more) return "done";
                     break;
                 }
                 case "library-conflict":
@@ -438,6 +466,7 @@ export class SyncEngine {
             "warn",
             `Library ${libraryID}: changes still waiting after ${MAX_SYNC_ATTEMPTS} rounds; they will sync next time.`,
         );
+        return "done";
     }
 
     private nowISO(): string {
@@ -1012,14 +1041,29 @@ export class SyncEngine {
             )
         ).filter((r): r is AnyIDBZoteroItem => !!r);
         const presentKeys = new Set(present.map((r) => r.key));
-        const roots = present.filter(
-            (r) =>
-                !(
-                    r.parentItem &&
-                    deleted.has(r.parentItem) &&
-                    presentKeys.has(r.parentItem)
-                ),
-        );
+        const underDeleted = (r: AnyIDBZoteroItem) =>
+            !!r.parentItem &&
+            deleted.has(r.parentItem) &&
+            presentKeys.has(r.parentItem);
+        const roots = present.filter((r) => !underDeleted(r));
+        // A parentItem cycle among the deleted rows has no root of its own:
+        // its first row stands in, and the cascade takes the rest (a full
+        // listing reports every member of the cycle missing at once).
+        const rowOf = new Map(present.map((r) => [r.key, r]));
+        const rootKeys = new Set(roots.map((r) => r.key));
+        for (const r of present) {
+            const seen = new Set<string>();
+            let k: string | undefined = r.key;
+            while (k !== undefined && !rootKeys.has(k) && !seen.has(k)) {
+                seen.add(k);
+                const row = rowOf.get(k);
+                k = row && underDeleted(row) ? row.parentItem : undefined;
+            }
+            if (k !== undefined && seen.has(k) && !rootKeys.has(k)) {
+                rootKeys.add(k);
+                roots.push(rowOf.get(k)!);
+            }
+        }
 
         for (const root of roots) {
             // The top-level item that survives, for its source note.
@@ -1243,9 +1287,12 @@ export class SyncEngine {
             signal,
         );
 
-        // Rows the server does not have: deleted remotely (the deletion log
-        // may have expired), or — with unsynced changes and nothing deleted
-        // above them — to be created again.
+        // Rows the server does not have: deleted remotely. On the Web, whose
+        // deletion log may have expired, a row with unsynced changes and
+        // nothing deleted above it is created again instead. A server with
+        // no deletion record (Local) answers with its complete, current
+        // listing: missing there is deleted there, and a changed row becomes
+        // a conflict as on the Web (decision of 2026-12-06).
         // Streamed: only the few fields needed are kept, not every row.
         const missing: Pick<
             AnyIDBZoteroItem,
@@ -1268,8 +1315,16 @@ export class SyncEngine {
         const removed: string[] = [];
         for (const r of missing) {
             const state = await readKey(this.store, libraryID, r.key);
+            // Its deletion is known and waits on the user: a later listing
+            // that still lacks it is no news (Local lists it every time).
+            if (state.conflict?.kind === "remote-deleted") continue;
             const underMissing = r.parentItem && missingKeys.has(r.parentItem);
-            if (r.synced === 0 && !state.conflict && !underMissing)
+            if (
+                this.backend.deleted !== undefined &&
+                r.synced === 0 &&
+                !state.conflict &&
+                !underMissing
+            )
                 recreate.push(r.key);
             else removed.push(r.key);
         }

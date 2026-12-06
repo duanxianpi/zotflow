@@ -24,6 +24,11 @@ export interface SyncResult {
     /** Items a download added, changed or removed under (for source notes). */
     changedItems: ItemIdentifier[];
     syncedLibraryIDs: number[];
+    /**
+     * Libraries whose changes wait because the backend may not write
+     * (desktop Zotero has not allowed ZotFlow to upload).
+     */
+    uploadsBlocked: number[];
 }
 
 /** One library of the account, for the main thread's mirror. */

@@ -41,6 +41,39 @@ describe("syncNotices", () => {
         ]);
     });
 
+    test("libraries waiting for Zotero to allow uploads", () => {
+        const warning = (n: string) => ({
+            type: "warning",
+            message: `Changes in ${n} wait for Zotero to allow uploads. In ZotFlow's settings, click Authorize under Zotero.`,
+        });
+        expect(
+            syncNotices(
+                sync("completed", {
+                    successCount: 1,
+                    failCount: 0,
+                    details: { uploadsBlocked: 1 },
+                }),
+            ),
+        ).toEqual([
+            { type: "success", message: "Sync completed successfully!" },
+            warning("1 library"),
+        ]);
+        expect(
+            syncNotices(
+                sync("completed", {
+                    successCount: 1,
+                    failCount: 1,
+                    failures: [{ subject: "42", message: "Forbidden" }],
+                    details: { uploadsBlocked: 2 },
+                }),
+            ),
+        ).toEqual([
+            warning("2 libraries"),
+            { type: "error", message: "Library 42 Sync Failed: Forbidden" },
+            { type: "info", message: "Sync finished with 1 errors." },
+        ]);
+    });
+
     test("a sync that failed as a whole", () => {
         expect(
             syncNotices(sync("failed", undefined, "Invalid API key")),

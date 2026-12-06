@@ -6,7 +6,13 @@
  */
 import { describe, test, expect, afterEach } from "vitest";
 import { db, seedItem } from "../fakes/db";
-import { createSyncHarness, API_KEY, USER_ID } from "../fakes/sync-harness";
+import {
+    createSyncHarness,
+    API_KEY,
+    BACKEND,
+    SERVER_ID,
+    USER_ID,
+} from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
 
@@ -22,23 +28,26 @@ describe("entry guards", () => {
         expect(h.server.requests).toHaveLength(0);
     });
 
-    test("offline aborts before any request", async () => {
-        h = await createSyncHarness();
-        const original = navigator.onLine;
-        Object.defineProperty(navigator, "onLine", {
-            value: false,
-            configurable: true,
-        });
-        try {
-            await expect(h.sync.startSync()).rejects.toThrow(/offline/i);
-            expect(h.server.requests).toHaveLength(0);
-        } finally {
+    test.runIf(BACKEND === "web")(
+        "offline aborts before any request",
+        async () => {
+            h = await createSyncHarness();
+            const original = navigator.onLine;
             Object.defineProperty(navigator, "onLine", {
-                value: original,
+                value: false,
                 configurable: true,
             });
-        }
-    });
+            try {
+                await expect(h.sync.startSync()).rejects.toThrow(/offline/i);
+                expect(h.server.requests).toHaveLength(0);
+            } finally {
+                Object.defineProperty(navigator, "onLine", {
+                    value: original,
+                    configurable: true,
+                });
+            }
+        },
+    );
 
     test("an already-aborted signal short-circuits the whole run", async () => {
         h = await createSyncHarness();
@@ -53,9 +62,31 @@ describe("entry guards", () => {
             failures: [],
             changedItems: [],
             syncedLibraryIDs: [],
+            uploadsBlocked: [],
         });
         expect(h.server.requests).toHaveLength(0);
     });
+
+    test.runIf(BACKEND === "local")(
+        "desktop Zotero is on this device: no internet needed",
+        async () => {
+            h = await createSyncHarness();
+            h.server.library(USER_ID).addItem({ key: "AAAAAAAA" });
+            const original = navigator.onLine;
+            Object.defineProperty(navigator, "onLine", {
+                value: false,
+                configurable: true,
+            });
+            try {
+                expect((await h.sync.startSync()).successCount).toBe(1);
+            } finally {
+                Object.defineProperty(navigator, "onLine", {
+                    value: original,
+                    configurable: true,
+                });
+            }
+        },
+    );
 
     test("no library modes syncs nothing but still reports success", async () => {
         h = await createSyncHarness({ omitLibraryConfig: true });
@@ -504,13 +535,40 @@ describe("upload/download rounds", () => {
 });
 
 describe("credentials", () => {
-    test("requests carry the configured API key", async () => {
-        h = await createSyncHarness();
-        await h.sync.startSync();
+    test.runIf(BACKEND === "web")(
+        "requests carry the configured API key",
+        async () => {
+            h = await createSyncHarness();
+            await h.sync.startSync();
 
-        expect(h.server.requests.length).toBeGreaterThan(0);
-        for (const r of h.server.requests) {
-            expect(r.headers.get("Zotero-API-Key")).toBe(API_KEY);
-        }
-    });
+            expect(h.server.requests.length).toBeGreaterThan(0);
+            for (const r of h.server.requests) {
+                expect(r.headers.get("Zotero-API-Key")).toBe(API_KEY);
+            }
+        },
+    );
+
+    test.runIf(BACKEND === "local")(
+        "writes carry the write key and the server ID; reads neither",
+        async () => {
+            h = await createSyncHarness();
+            await seedItem({
+                libraryID: USER_ID,
+                key: "NEWITEM1",
+                syncStatus: "created",
+            });
+            await h.sync.startSync();
+
+            const writes = h.server.requests.filter((r) => r.method !== "GET");
+            const reads = h.server.requests.filter((r) => r.method === "GET");
+            expect(writes.length).toBeGreaterThan(0);
+            for (const r of writes) {
+                expect(r.headers.get("Zotero-API-Key")).toBe(API_KEY);
+                expect(r.headers.get("Zotero-Server-ID")).toBe(SERVER_ID);
+            }
+            for (const r of reads) {
+                expect(r.headers.get("Zotero-API-Key")).toBeNull();
+            }
+        },
+    );
 });
