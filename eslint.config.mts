@@ -169,6 +169,55 @@ const BOUNDARY_CONFIGS = [
     ]),
 ];
 
+/** Selectors for writes of sync state outside its one writer. */
+const SYNC_STATE_WRITES = [
+    {
+        selector:
+            "CallExpression[callee.property.name=/^(put|add|update|bulkPut|bulkAdd|modify)$/] ObjectExpression > Property[key.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
+        message:
+            "Write sync state only through store/shared/decide + store/worker/commit, or store/worker/mutate.",
+    },
+    {
+        selector:
+            "AssignmentExpression > MemberExpression.left[property.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
+        message:
+            "Write sync state only through store/shared/decide + store/worker/commit, or store/worker/mutate.",
+    },
+    {
+        selector:
+            "CallExpression[callee.object.property.name='items'][callee.property.name=/^(update|modify)$/] Property[key.name='version']",
+        message:
+            "An item's version is sync state: write it through store/shared/decide + store/worker/commit.",
+    },
+    {
+        selector:
+            "CallExpression[callee.object.property.name=/^(syncCache|syncDeleteLog|syncConflicts|syncGroups|syncQueue|uploadJournal)$/][callee.property.name=/^(put|add|update|delete|bulkPut|bulkAdd|bulkDelete|clear|modify)$/]",
+        message: "The sync tables are written only by store/worker/commit.ts.",
+    },
+];
+
+/** Every table of the store's database (src/modules/store/worker/db.ts). */
+const DB_TABLES = [
+    "keys",
+    "groups",
+    "items",
+    "collections",
+    "libraries",
+    "files",
+    "cslCache",
+    "syncCache",
+    "syncDeleteLog",
+    "syncConflicts",
+    "syncGroups",
+    "syncQueue",
+    "uploadJournal",
+    "meta",
+].join("|");
+const DB_WRITES =
+    "put|add|update|delete|bulkPut|bulkAdd|bulkUpdate|bulkDelete|clear|modify";
+const STORE_WRITES_ONLY =
+    "Only src/modules/store/worker writes the database: call a store function.";
+
 export default defineConfig(
     globalIgnores([
         "node_modules",
@@ -248,37 +297,51 @@ export default defineConfig(
         // write the DB. The pure rules that decide the state
         // (store/shared/decide.ts, migrate-v7.ts) write nothing, so they are
         // not covered.
-        files: ["src/modules/*/worker/**/*.ts"],
+        // Inside the store, only commit.ts and mutate.ts write it.
+        files: ["src/modules/store/worker/**/*.ts"],
         ignores: [
             "src/modules/store/worker/commit.ts",
             "src/modules/store/worker/mutate.ts",
         ],
         rules: {
+            "no-restricted-syntax": ["error", ...SYNC_STATE_WRITES],
+        },
+    },
+    {
+        // The store is the one writer of the database (refactor step 2):
+        // outside src/modules/store/worker, worker code reads tables but
+        // never writes one or opens a read-write transaction. It asks a
+        // store function instead, which keeps each write's transaction and
+        // order in one reviewed place. The sync-state rules hold here too.
+        files: ["src/app/worker/**/*.ts", "src/modules/*/worker/**/*.ts"],
+        ignores: ["src/modules/store/worker/**"],
+        rules: {
             "no-restricted-syntax": [
                 "error",
+                ...SYNC_STATE_WRITES,
                 {
+                    selector: `CallExpression[callee.object.property.name=/^(${DB_TABLES})$/][callee.property.name=/^(${DB_WRITES})$/]`,
+                    message: STORE_WRITES_ONLY,
+                },
+                {
+                    selector: `CallExpression[callee.object.callee.property.name='table'][callee.property.name=/^(${DB_WRITES})$/]`,
+                    message: STORE_WRITES_ONLY,
+                },
+                {
+                    // A Dexie collection's delete() takes no argument;
+                    // a Map's or a Set's takes one.
                     selector:
-                        "CallExpression[callee.property.name=/^(put|add|update|bulkPut|bulkAdd|modify)$/] ObjectExpression > Property[key.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
-                    message:
-                        "Write sync state only through store/shared/decide + store/worker/commit, or store/worker/mutate.",
+                        "CallExpression[callee.property.name='delete'][arguments.length=0]",
+                    message: STORE_WRITES_ONLY,
+                },
+                {
+                    selector: "CallExpression[callee.property.name='modify']",
+                    message: STORE_WRITES_ONLY,
                 },
                 {
                     selector:
-                        "AssignmentExpression > MemberExpression.left[property.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
-                    message:
-                        "Write sync state only through store/shared/decide + store/worker/commit, or store/worker/mutate.",
-                },
-                {
-                    selector:
-                        "CallExpression[callee.object.property.name='items'][callee.property.name=/^(update|modify)$/] Property[key.name='version']",
-                    message:
-                        "An item's version is sync state: write it through store/shared/decide + store/worker/commit.",
-                },
-                {
-                    selector:
-                        "CallExpression[callee.object.property.name=/^(syncCache|syncDeleteLog|syncConflicts|syncGroups|syncQueue|uploadJournal)$/][callee.property.name=/^(put|add|update|delete|bulkPut|bulkAdd|bulkDelete|clear|modify)$/]",
-                    message:
-                        "The sync tables are written only by store/worker/commit.ts.",
+                        "CallExpression[callee.property.name='transaction'][arguments.0.value=/^rw/]",
+                    message: STORE_WRITES_ONLY,
                 },
             ],
         },

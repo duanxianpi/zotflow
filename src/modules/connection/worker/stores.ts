@@ -9,13 +9,9 @@ import {
     webDbName,
 } from "modules/connection/worker/store-choice";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
-import { ZotFlowDB } from "modules/store/worker";
+import { claimOwner, claimStore, ZotFlowDB } from "modules/store/worker";
 
-import type {
-    LegacyClaim,
-    LegacyProbe,
-} from "modules/connection/worker/store-choice";
-import type { IDBMetaClaim } from "modules/store/shared/schema";
+import type { LegacyProbe } from "modules/connection/worker/store-choice";
 
 const CONTEXT = "ConnectionStore";
 
@@ -59,7 +55,7 @@ export async function openConnectionStore(
         if (choice === "legacy") return await open(LEGACY_DB_NAME, true);
         if (choice === "claim") {
             const db = new ZotFlowDB(LEGACY_DB_NAME);
-            const claim = await claimLegacy(db, { appId, userID }, now());
+            const claim = await claimStore(db, { appId, userID }, now());
             if (isClaimOf(claim, appId, userID)) {
                 return {
                     db,
@@ -127,35 +123,9 @@ async function probeLegacy(): Promise<LegacyProbe> {
             userIDs: keys
                 .map((row) => (row as { userID?: unknown }).userID)
                 .filter((id): id is number => typeof id === "number"),
-            claim: toClaim(claim),
+            claim: claimOwner(claim),
         };
     } finally {
         db.close();
     }
-}
-
-/**
- * Write this vault's claim unless one is there; in one transaction, so of
- * two vaults claiming at once only one wins. Returns the claim that holds.
- */
-async function claimLegacy(
-    db: ZotFlowDB,
-    mine: LegacyClaim,
-    claimedAt: string,
-): Promise<LegacyClaim> {
-    return db.transaction("rw", db.meta, async () => {
-        const existing = toClaim(await db.meta.get("claim"));
-        if (existing !== null) return existing;
-        const row: IDBMetaClaim = { key: "claim", ...mine, claimedAt };
-        await db.meta.put(row);
-        return mine;
-    });
-}
-
-function toClaim(row: unknown): LegacyClaim | null {
-    if (typeof row !== "object" || row === null) return null;
-    const { appId, userID } = row as Record<string, unknown>;
-    return typeof appId === "string" && typeof userID === "number"
-        ? { appId, userID }
-        : null;
 }

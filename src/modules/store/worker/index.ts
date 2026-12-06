@@ -5,12 +5,23 @@
  * argument: the connection layer opens it and passes it on.
  */
 export { ZotFlowDB, getCombinations } from "modules/store/worker/db";
+export { putAccount } from "modules/store/worker/account";
+export { claimOwner, claimStore } from "modules/store/worker/claim";
+export type { ClaimOwner } from "modules/store/worker/claim";
+export {
+    deleteCollections,
+    finishDownload,
+    markSynced,
+    putCollections,
+    setCollectionVersion,
+} from "modules/store/worker/library";
 export {
     SyncWriter,
     deleteGroup,
     deleteQueueEntry,
     getDescendants,
     itemTreeFingerprint,
+    leaveGroup,
     putGroup,
     putQueueEntry,
     readKey,

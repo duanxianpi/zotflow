@@ -142,6 +142,18 @@ export class SyncWriter {
         await this.commit(key, prev, next);
         return next;
     }
+
+    /**
+     * Move the library's item cursor to the version Zotero gave a write.
+     * In the transaction that commits the written keys: a cursor past
+     * keys still marked unsent would send them again under a stale
+     * version.
+     */
+    async advanceItemVersion(version: number): Promise<void> {
+        await this.db.libraries.update(this.libraryID, {
+            itemVersion: version,
+        });
+    }
 }
 
 /** Every local descendant of `key` (children, their children, …). */
@@ -200,6 +212,21 @@ export async function putGroup(
     if (group.members.length === 0)
         await db.syncGroups.delete([group.libraryID, group.id]);
     else await db.syncGroups.put(structuredClone(group));
+}
+
+/** Take `key` out of conflict group `group`; an emptied group goes. */
+export async function leaveGroup(
+    db: ZotFlowDB,
+    libraryID: number,
+    group: string,
+    key: string,
+): Promise<void> {
+    const record = await db.syncGroups.get([libraryID, group]);
+    if (record)
+        await putGroup(db, {
+            ...record,
+            members: record.members.filter((m) => m !== key),
+        });
 }
 
 export async function deleteGroup(

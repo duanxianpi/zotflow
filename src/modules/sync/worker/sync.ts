@@ -10,15 +10,20 @@ import {
     joinGroup,
     markForRecreation,
     onRemoteObject,
-    settleJournal,
 } from "modules/store/shared/decide";
 import { normalizeCollection } from "modules/store/shared/normalize";
 import {
+    deleteCollections,
     deleteQueueEntry,
+    finishDownload,
     getDescendants,
+    leaveGroup,
+    markSynced,
+    putCollections,
     putGroup,
     putQueueEntry,
     readKey,
+    setCollectionVersion,
     setNeedsFullSync,
     syncTransaction,
     SyncWriter,
@@ -29,7 +34,6 @@ import { abortableSleep } from "common/timers";
 import type { Backend, LibraryRef } from "modules/backend/worker";
 import type {
     AnyIDBZoteroItem,
-    IDBZoteroCollection,
     ItemDataJSON,
 } from "modules/store/shared/schema";
 import type {
@@ -304,9 +308,11 @@ export class SyncEngine {
                     if (outcome === "uploads-blocked") {
                         uploadsBlocked.push(libKey);
                     }
-                    await this.store.libraries.update(libKey, {
-                        syncedAt: new Date().toISOString().split(".")[0] + "Z",
-                    });
+                    await markSynced(
+                        this.store,
+                        libKey,
+                        new Date().toISOString().split(".")[0] + "Z",
+                    );
                     successCount++;
                 } catch (error: unknown) {
                     if (signal?.aborted) throw error;
@@ -511,21 +517,13 @@ export class SyncEngine {
             )) {
                 const { objects: newCollections } =
                     await this.backend.collections(library, slice, signal);
-                if (newCollections.length > 0) {
-                    // Collections are pull-only: nothing in the plugin edits
-                    // one locally, so the server copy always wins.
-                    await this.store.transaction(
-                        "rw",
-                        this.store.collections,
-                        async () => {
-                            await this.store.collections.bulkPut(
-                                newCollections.map((c) =>
-                                    normalizeCollection(c, libraryID),
-                                ),
-                            );
-                        },
-                    );
-                }
+                // Collections are pull-only: the server copy always wins.
+                await putCollections(
+                    this.store,
+                    newCollections.map((c) =>
+                        normalizeCollection(c, libraryID),
+                    ),
+                );
             }
 
             if (localVersion > 0) {
@@ -545,13 +543,14 @@ export class SyncEngine {
                                   signal,
                               )
                           ).collections;
-                if (deletedKeys.length > 0)
-                    await this.deleteCollections(libraryID, deletedKeys);
+                await deleteCollections(this.store, libraryID, deletedKeys);
             }
 
-            await this.store.libraries.update(libraryID, {
-                collectionVersion: serverHeaderVersion,
-            });
+            await setCollectionVersion(
+                this.store,
+                libraryID,
+                serverHeaderVersion,
+            );
         } catch (e) {
             throw inContext(
                 e,
@@ -575,48 +574,6 @@ export class SyncEngine {
         return stored
             .map(([, key]) => key)
             .filter((key) => !(key in all.versions));
-    }
-
-    private async deleteCollections(libraryID: number, keys: string[]) {
-        await this.store.transaction("rw", this.store.collections, async () => {
-            for (const key of keys) {
-                if (!(await this.store.collections.get([libraryID, key])))
-                    continue;
-                const family = [
-                    key,
-                    ...(await this.collectionDescendants(libraryID, key)),
-                ];
-                await this.store.collections.bulkDelete(
-                    family.map((k) => [libraryID, k]),
-                );
-            }
-        });
-    }
-
-    private async collectionDescendants(
-        libraryID: number,
-        key: string,
-    ): Promise<string[]> {
-        const out: string[] = [];
-        const seen = new Set([key]);
-        let frontier = [key];
-        while (frontier.length > 0) {
-            const next: string[] = [];
-            for (const parent of frontier) {
-                const children: IDBZoteroCollection[] =
-                    await this.store.collections
-                        .where({ libraryID, parentCollection: parent })
-                        .toArray();
-                for (const c of children) {
-                    if (seen.has(c.key)) continue;
-                    seen.add(c.key);
-                    out.push(c.key);
-                    next.push(c.key);
-                }
-            }
-            frontier = next;
-        }
-        return out;
     }
 
     /* ================================================================ */
@@ -721,8 +678,7 @@ export class SyncEngine {
             );
         }
 
-        await this.settleJournals(libraryID, queued);
-        await this.store.libraries.update(libraryID, { itemVersion: v0 });
+        await finishDownload(this.store, libraryID, v0, { skip: queued });
         this.log("debug", `Item sync finished. New Version: ${v0}`);
 
         return this.hasUploads(libraryID);
@@ -946,7 +902,8 @@ export class SyncEngine {
                 }
                 await writer.commit(remote.key, state, result.next);
                 if (result.leftGroup)
-                    await this.leaveGroup(
+                    await leaveGroup(
+                        this.store,
                         libraryID,
                         result.leftGroup,
                         remote.key,
@@ -973,15 +930,6 @@ export class SyncEngine {
                 changedItems.push({ libraryID, itemKey: remote.key });
         });
         return stored;
-    }
-
-    private async leaveGroup(libraryID: number, group: string, key: string) {
-        const record = await this.store.syncGroups.get([libraryID, group]);
-        if (record)
-            await putGroup(this.store, {
-                ...record,
-                members: record.members.filter((m) => m !== key),
-            });
     }
 
     /** Queued download keys whose retry is due. */
@@ -1117,7 +1065,7 @@ export class SyncEngine {
                     if (members.has(r.key)) {
                         const old = state.conflict?.group;
                         if (old && old !== root.key)
-                            await this.leaveGroup(libraryID, old, r.key);
+                            await leaveGroup(this.store, libraryID, old, r.key);
                         await writer.commit(
                             r.key,
                             state,
@@ -1127,7 +1075,8 @@ export class SyncEngine {
                         // A local-only row under a kept member stays with it.
                     } else {
                         if (state.conflict?.group)
-                            await this.leaveGroup(
+                            await leaveGroup(
+                                this.store,
                                 libraryID,
                                 state.conflict.group,
                                 r.key,
@@ -1205,27 +1154,6 @@ export class SyncEngine {
      * After a complete download, a write still in the journal did not land:
      * if it had, the download would have returned its object (§4.5).
      */
-    private async settleJournals(libraryID: number, skip: Set<string>) {
-        const journals = await this.store.uploadJournal
-            .where("[libraryID+key]")
-            .between(...libraryRange(libraryID))
-            .toArray();
-        if (journals.length === 0) return;
-        await syncTransaction(this.store, async () => {
-            const writer = new SyncWriter(this.store, libraryID);
-            for (const j of journals) {
-                if (skip.has(j.key)) continue;
-                const state = await readKey(this.store, libraryID, j.key);
-                if (!state.journal) continue;
-                const next = settleJournal(state);
-                await writer.commit(j.key, state, next);
-                const group = state.conflict?.group;
-                if (group && !next.conflict)
-                    await this.leaveGroup(libraryID, group, j.key);
-            }
-        });
-    }
-
     /* ================================================================ */
     /*  Full sync (§4.7)                                                */
     /* ================================================================ */
@@ -1366,10 +1294,9 @@ export class SyncEngine {
             });
         }
 
-        await this.settleJournals(libraryID, queued);
-        await this.store.libraries.update(libraryID, {
-            itemVersion: v0,
-            needsFullSync: false,
+        await finishDownload(this.store, libraryID, v0, {
+            skip: queued,
+            fullSync: true,
         });
     }
 
@@ -1622,9 +1549,7 @@ export class SyncEngine {
                     }
                     if (followUp !== "none") followUps.push({ key, followUp });
                 }
-                await this.store.libraries.update(libraryID, {
-                    itemVersion: version,
-                });
+                await writer.advanceItemVersion(version);
             });
 
             const refused: string[] = [];
@@ -1708,9 +1633,7 @@ export class SyncEngine {
                     await writer.commit(key, state, {});
                     this.log("debug", `Successfully deleted: ${key}`);
                 }
-                await this.store.libraries.update(libraryID, {
-                    itemVersion: version,
-                });
+                await writer.advanceItemVersion(version);
             });
         }
 

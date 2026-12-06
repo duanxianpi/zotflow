@@ -1,6 +1,7 @@
 import Dexie from "dexie";
 
 import { groupLibraryAccess, userLibraryAccess } from "modules/backend/worker";
+import { putAccount } from "modules/store/worker";
 import { libraryModes } from "modules/sync/worker/modes";
 
 import type { AccountFacts } from "modules/backend/worker";
@@ -16,10 +17,8 @@ function nowSeconds(): string {
 
 /**
  * Store what the server said about the account: its key row (under
- * `rowKey`, the raw API key on the Web, as 1.x stored it), its groups, and
- * a library row for each library not stored yet. A group's renaming is
- * carried to its library row. Groups the account left stay stored, as in
- * 1.x. Returns the key row.
+ * `rowKey`, the raw API key on the Web, as 1.x stored it), its groups and
+ * their libraries (`putAccount`). Returns the key row.
  */
 export async function storeAccount(
     store: ZotFlowDB,
@@ -35,41 +34,7 @@ export async function storeAccount(
         access: facts.access,
         joinedGroups: facts.groups.map((g) => g.id),
     };
-    await store.transaction(
-        "rw",
-        [store.keys, store.groups, store.libraries],
-        async () => {
-            await store.keys.put(row);
-            await store.groups.bulkPut(facts.groups);
-            if ((await store.libraries.get(facts.userID)) === undefined) {
-                await store.libraries.add({
-                    id: facts.userID,
-                    type: "user",
-                    name: "My Library",
-                    collectionVersion: 0,
-                    itemVersion: 0,
-                    syncedAt: now(),
-                });
-            }
-            for (const group of facts.groups) {
-                const library = await store.libraries.get(group.id);
-                if (library === undefined) {
-                    await store.libraries.add({
-                        id: group.id,
-                        type: "group",
-                        name: group.name,
-                        collectionVersion: 0,
-                        itemVersion: 0,
-                        syncedAt: now(),
-                    });
-                } else if (library.name !== group.name) {
-                    await store.libraries.update(group.id, {
-                        name: group.name,
-                    });
-                }
-            }
-        },
-    );
+    await putAccount(store, row, facts.groups, now);
     return row;
 }
 
