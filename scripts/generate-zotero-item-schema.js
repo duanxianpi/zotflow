@@ -47,7 +47,7 @@ async function generate() {
  * Source: schema.json (v${schema.version})
  */
 
-interface BaseZoteroItemData {
+export interface BaseZoteroItemData {
   key: string;
   version: number;
   itemType: string;
@@ -112,7 +112,7 @@ interface BaseZoteroItemData {
 
         // Generate Interface
         output += `
-interface ${interfaceName}Data extends BaseZoteroItemData {
+export interface ${interfaceName}Data extends BaseZoteroItemData {
   itemType: '${itemType}';
   ${fieldsStr}
 }
@@ -134,15 +134,15 @@ interface ${interfaceName}Data extends BaseZoteroItemData {
     ${itemTypes.map((t) => `'${t}': ${pascalCase(t)}Data`).join(" ;\n")}
   }\n`;
 
-    const typesPath = path.join(__dirname, "./src/types/zotero-item.d.ts");
-    const constPath = path.join(__dirname, "./src/types/zotero-item-const.ts");
+    const typesPath = path.join(__dirname, "./src/shared/zotero/item-data.ts");
+    const constPath = path.join(__dirname, "./src/shared/zotero/item-types.ts");
     const baseFieldsPath = path.join(
         __dirname,
-        "./src/types/zotero-base-fields.ts",
+        "./src/shared/zotero/base-fields.ts",
     );
     const labelsPath = path.join(
         __dirname,
-        "./src/types/zotero-item-type-labels.ts",
+        "./src/shared/zotero/item-type-labels.ts",
     );
     const itemTypeLabels = schema.locales?.["en-US"]?.itemTypes ?? {};
     if (Object.keys(itemTypeLabels).length === 0) {
@@ -161,7 +161,7 @@ interface ${interfaceName}Data extends BaseZoteroItemData {
     fs.writeFileSync(
         constPath,
         await format(
-            `\nexport const Zotero_Item_Types: string[] = [${itemTypes.map((t) => `'${t}'`).join(",")}];\n`,
+            `\n/** All known Zotero item type strings (from the Zotero schema). */\nexport const Zotero_Item_Types: string[] = [${itemTypes.map((t) => `'${t}'`).join(",")}];\n`,
             prettierOptions,
         ),
     );
@@ -175,7 +175,7 @@ interface ${interfaceName}Data extends BaseZoteroItemData {
  *
  * Maps each item type's base fields to the type-specific field that
  * stands in for them (e.g. a case's \`title\` lives in \`caseName\`).
- * Read fields through \`getField()\` in \`utils/zotero-fields\`.
+ * Read fields through \`getField()\` in \`shared/zotero/fields\`.
  */
 export const ZOTERO_SCHEMA_VERSION = ${schema.version};
 

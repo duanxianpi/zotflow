@@ -4,7 +4,7 @@
  *
  * Maps each item type's base fields to the type-specific field that
  * stands in for them (e.g. a case's `title` lives in `caseName`).
- * Read fields through `getField()` in `utils/zotero-fields`.
+ * Read fields through `getField()` in `shared/zotero/fields`.
  */
 export const ZOTERO_SCHEMA_VERSION = 42;
 

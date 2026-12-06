@@ -1,4 +1,9 @@
-interface BaseZoteroItemData {
+/**
+ * AUTO-GENERATED ZOTERO TYPES
+ * Source: schema.json (v42)
+ */
+
+export interface BaseZoteroItemData {
     key: string;
     version: number;
     itemType: string;
@@ -12,11 +17,11 @@ interface BaseZoteroItemData {
     deleted: boolean;
 }
 
-interface AnnotationData extends BaseZoteroItemData {
+export interface AnnotationData extends BaseZoteroItemData {
     itemType: "annotation";
 }
 
-interface ArtworkData extends BaseZoteroItemData {
+export interface ArtworkData extends BaseZoteroItemData {
     itemType: "artwork";
     title?: string;
     abstractNote?: string;
@@ -44,14 +49,14 @@ interface ArtworkData extends BaseZoteroItemData {
     }>;
 }
 
-interface AttachmentData extends BaseZoteroItemData {
+export interface AttachmentData extends BaseZoteroItemData {
     itemType: "attachment";
     title?: string;
     accessDate?: string;
     url?: string;
 }
 
-interface AudioRecordingData extends BaseZoteroItemData {
+export interface AudioRecordingData extends BaseZoteroItemData {
     itemType: "audioRecording";
     title?: string;
     abstractNote?: string;
@@ -90,7 +95,7 @@ interface AudioRecordingData extends BaseZoteroItemData {
     }>;
 }
 
-interface BillData extends BaseZoteroItemData {
+export interface BillData extends BaseZoteroItemData {
     itemType: "bill";
     title?: string;
     abstractNote?: string;
@@ -119,7 +124,7 @@ interface BillData extends BaseZoteroItemData {
     }>;
 }
 
-interface BlogPostData extends BaseZoteroItemData {
+export interface BlogPostData extends BaseZoteroItemData {
     itemType: "blogPost";
     title?: string;
     abstractNote?: string;
@@ -143,7 +148,7 @@ interface BlogPostData extends BaseZoteroItemData {
     }>;
 }
 
-interface BookData extends BaseZoteroItemData {
+export interface BookData extends BaseZoteroItemData {
     itemType: "book";
     title?: string;
     abstractNote?: string;
@@ -176,18 +181,14 @@ interface BookData extends BaseZoteroItemData {
     extra?: string;
     creators?: Array<{
         creatorType:
-            | "author"
-            | "contributor"
-            | "editor"
-            | "translator"
-            | "seriesEditor";
+            "author" | "contributor" | "editor" | "translator" | "seriesEditor";
         firstName?: string;
         lastName?: string;
         name?: string;
     }>;
 }
 
-interface BookSectionData extends BaseZoteroItemData {
+export interface BookSectionData extends BaseZoteroItemData {
     itemType: "bookSection";
     title?: string;
     abstractNote?: string;
@@ -233,7 +234,7 @@ interface BookSectionData extends BaseZoteroItemData {
     }>;
 }
 
-interface CaseData extends BaseZoteroItemData {
+export interface CaseData extends BaseZoteroItemData {
     itemType: "case";
     caseName?: string;
     abstractNote?: string;
@@ -260,7 +261,7 @@ interface CaseData extends BaseZoteroItemData {
     }>;
 }
 
-interface ComputerProgramData extends BaseZoteroItemData {
+export interface ComputerProgramData extends BaseZoteroItemData {
     itemType: "computerProgram";
     title?: string;
     abstractNote?: string;
@@ -291,7 +292,7 @@ interface ComputerProgramData extends BaseZoteroItemData {
     }>;
 }
 
-interface ConferencePaperData extends BaseZoteroItemData {
+export interface ConferencePaperData extends BaseZoteroItemData {
     itemType: "conferencePaper";
     title?: string;
     abstractNote?: string;
@@ -323,18 +324,14 @@ interface ConferencePaperData extends BaseZoteroItemData {
     extra?: string;
     creators?: Array<{
         creatorType:
-            | "author"
-            | "contributor"
-            | "editor"
-            | "translator"
-            | "seriesEditor";
+            "author" | "contributor" | "editor" | "translator" | "seriesEditor";
         firstName?: string;
         lastName?: string;
         name?: string;
     }>;
 }
 
-interface DatasetData extends BaseZoteroItemData {
+export interface DatasetData extends BaseZoteroItemData {
     itemType: "dataset";
     title?: string;
     abstractNote?: string;
@@ -365,7 +362,7 @@ interface DatasetData extends BaseZoteroItemData {
     }>;
 }
 
-interface DictionaryEntryData extends BaseZoteroItemData {
+export interface DictionaryEntryData extends BaseZoteroItemData {
     itemType: "dictionaryEntry";
     title?: string;
     abstractNote?: string;
@@ -394,18 +391,14 @@ interface DictionaryEntryData extends BaseZoteroItemData {
     extra?: string;
     creators?: Array<{
         creatorType:
-            | "author"
-            | "contributor"
-            | "editor"
-            | "translator"
-            | "seriesEditor";
+            "author" | "contributor" | "editor" | "translator" | "seriesEditor";
         firstName?: string;
         lastName?: string;
         name?: string;
     }>;
 }
 
-interface DocumentData extends BaseZoteroItemData {
+export interface DocumentData extends BaseZoteroItemData {
     itemType: "document";
     title?: string;
     abstractNote?: string;
@@ -438,7 +431,7 @@ interface DocumentData extends BaseZoteroItemData {
     }>;
 }
 
-interface EmailData extends BaseZoteroItemData {
+export interface EmailData extends BaseZoteroItemData {
     itemType: "email";
     subject?: string;
     abstractNote?: string;
@@ -459,7 +452,7 @@ interface EmailData extends BaseZoteroItemData {
     }>;
 }
 
-interface EncyclopediaArticleData extends BaseZoteroItemData {
+export interface EncyclopediaArticleData extends BaseZoteroItemData {
     itemType: "encyclopediaArticle";
     title?: string;
     abstractNote?: string;
@@ -488,18 +481,14 @@ interface EncyclopediaArticleData extends BaseZoteroItemData {
     extra?: string;
     creators?: Array<{
         creatorType:
-            | "author"
-            | "contributor"
-            | "editor"
-            | "translator"
-            | "seriesEditor";
+            "author" | "contributor" | "editor" | "translator" | "seriesEditor";
         firstName?: string;
         lastName?: string;
         name?: string;
     }>;
 }
 
-interface FilmData extends BaseZoteroItemData {
+export interface FilmData extends BaseZoteroItemData {
     itemType: "film";
     title?: string;
     abstractNote?: string;
@@ -538,7 +527,7 @@ interface FilmData extends BaseZoteroItemData {
     }>;
 }
 
-interface ForumPostData extends BaseZoteroItemData {
+export interface ForumPostData extends BaseZoteroItemData {
     itemType: "forumPost";
     title?: string;
     abstractNote?: string;
@@ -561,7 +550,7 @@ interface ForumPostData extends BaseZoteroItemData {
     }>;
 }
 
-interface HearingData extends BaseZoteroItemData {
+export interface HearingData extends BaseZoteroItemData {
     itemType: "hearing";
     title?: string;
     abstractNote?: string;
@@ -591,7 +580,7 @@ interface HearingData extends BaseZoteroItemData {
     }>;
 }
 
-interface InstantMessageData extends BaseZoteroItemData {
+export interface InstantMessageData extends BaseZoteroItemData {
     itemType: "instantMessage";
     title?: string;
     abstractNote?: string;
@@ -612,7 +601,7 @@ interface InstantMessageData extends BaseZoteroItemData {
     }>;
 }
 
-interface InterviewData extends BaseZoteroItemData {
+export interface InterviewData extends BaseZoteroItemData {
     itemType: "interview";
     title?: string;
     abstractNote?: string;
@@ -634,17 +623,14 @@ interface InterviewData extends BaseZoteroItemData {
     extra?: string;
     creators?: Array<{
         creatorType:
-            | "interviewee"
-            | "contributor"
-            | "interviewer"
-            | "translator";
+            "interviewee" | "contributor" | "interviewer" | "translator";
         firstName?: string;
         lastName?: string;
         name?: string;
     }>;
 }
 
-interface JournalArticleData extends BaseZoteroItemData {
+export interface JournalArticleData extends BaseZoteroItemData {
     itemType: "journalArticle";
     title?: string;
     abstractNote?: string;
@@ -690,7 +676,7 @@ interface JournalArticleData extends BaseZoteroItemData {
     }>;
 }
 
-interface LetterData extends BaseZoteroItemData {
+export interface LetterData extends BaseZoteroItemData {
     itemType: "letter";
     title?: string;
     abstractNote?: string;
@@ -717,7 +703,7 @@ interface LetterData extends BaseZoteroItemData {
     }>;
 }
 
-interface MagazineArticleData extends BaseZoteroItemData {
+export interface MagazineArticleData extends BaseZoteroItemData {
     itemType: "magazineArticle";
     title?: string;
     abstractNote?: string;
@@ -749,7 +735,7 @@ interface MagazineArticleData extends BaseZoteroItemData {
     }>;
 }
 
-interface ManuscriptData extends BaseZoteroItemData {
+export interface ManuscriptData extends BaseZoteroItemData {
     itemType: "manuscript";
     title?: string;
     abstractNote?: string;
@@ -779,7 +765,7 @@ interface ManuscriptData extends BaseZoteroItemData {
     }>;
 }
 
-interface MapData extends BaseZoteroItemData {
+export interface MapData extends BaseZoteroItemData {
     itemType: "map";
     title?: string;
     abstractNote?: string;
@@ -811,7 +797,7 @@ interface MapData extends BaseZoteroItemData {
     }>;
 }
 
-interface NewspaperArticleData extends BaseZoteroItemData {
+export interface NewspaperArticleData extends BaseZoteroItemData {
     itemType: "newspaperArticle";
     title?: string;
     abstractNote?: string;
@@ -845,11 +831,11 @@ interface NewspaperArticleData extends BaseZoteroItemData {
     }>;
 }
 
-interface NoteData extends BaseZoteroItemData {
+export interface NoteData extends BaseZoteroItemData {
     itemType: "note";
 }
 
-interface PatentData extends BaseZoteroItemData {
+export interface PatentData extends BaseZoteroItemData {
     itemType: "patent";
     title?: string;
     abstractNote?: string;
@@ -882,7 +868,7 @@ interface PatentData extends BaseZoteroItemData {
     }>;
 }
 
-interface PodcastData extends BaseZoteroItemData {
+export interface PodcastData extends BaseZoteroItemData {
     itemType: "podcast";
     title?: string;
     abstractNote?: string;
@@ -919,7 +905,7 @@ interface PodcastData extends BaseZoteroItemData {
     }>;
 }
 
-interface PreprintData extends BaseZoteroItemData {
+export interface PreprintData extends BaseZoteroItemData {
     itemType: "preprint";
     title?: string;
     abstractNote?: string;
@@ -955,7 +941,7 @@ interface PreprintData extends BaseZoteroItemData {
     }>;
 }
 
-interface PresentationData extends BaseZoteroItemData {
+export interface PresentationData extends BaseZoteroItemData {
     itemType: "presentation";
     title?: string;
     abstractNote?: string;
@@ -975,18 +961,14 @@ interface PresentationData extends BaseZoteroItemData {
     extra?: string;
     creators?: Array<{
         creatorType:
-            | "presenter"
-            | "chair"
-            | "organizer"
-            | "contributor"
-            | "translator";
+            "presenter" | "chair" | "organizer" | "contributor" | "translator";
         firstName?: string;
         lastName?: string;
         name?: string;
     }>;
 }
 
-interface RadioBroadcastData extends BaseZoteroItemData {
+export interface RadioBroadcastData extends BaseZoteroItemData {
     itemType: "radioBroadcast";
     title?: string;
     abstractNote?: string;
@@ -1028,7 +1010,7 @@ interface RadioBroadcastData extends BaseZoteroItemData {
     }>;
 }
 
-interface ReportData extends BaseZoteroItemData {
+export interface ReportData extends BaseZoteroItemData {
     itemType: "report";
     title?: string;
     abstractNote?: string;
@@ -1056,18 +1038,14 @@ interface ReportData extends BaseZoteroItemData {
     extra?: string;
     creators?: Array<{
         creatorType:
-            | "author"
-            | "editor"
-            | "contributor"
-            | "translator"
-            | "seriesEditor";
+            "author" | "editor" | "contributor" | "translator" | "seriesEditor";
         firstName?: string;
         lastName?: string;
         name?: string;
     }>;
 }
 
-interface StandardData extends BaseZoteroItemData {
+export interface StandardData extends BaseZoteroItemData {
     itemType: "standard";
     title?: string;
     abstractNote?: string;
@@ -1105,7 +1083,7 @@ interface StandardData extends BaseZoteroItemData {
     }>;
 }
 
-interface StatuteData extends BaseZoteroItemData {
+export interface StatuteData extends BaseZoteroItemData {
     itemType: "statute";
     nameOfAct?: string;
     abstractNote?: string;
@@ -1133,7 +1111,7 @@ interface StatuteData extends BaseZoteroItemData {
     }>;
 }
 
-interface ThesisData extends BaseZoteroItemData {
+export interface ThesisData extends BaseZoteroItemData {
     itemType: "thesis";
     title?: string;
     abstractNote?: string;
@@ -1166,7 +1144,7 @@ interface ThesisData extends BaseZoteroItemData {
     }>;
 }
 
-interface TvBroadcastData extends BaseZoteroItemData {
+export interface TvBroadcastData extends BaseZoteroItemData {
     itemType: "tvBroadcast";
     title?: string;
     abstractNote?: string;
@@ -1208,7 +1186,7 @@ interface TvBroadcastData extends BaseZoteroItemData {
     }>;
 }
 
-interface VideoRecordingData extends BaseZoteroItemData {
+export interface VideoRecordingData extends BaseZoteroItemData {
     itemType: "videoRecording";
     title?: string;
     abstractNote?: string;
@@ -1252,7 +1230,7 @@ interface VideoRecordingData extends BaseZoteroItemData {
     }>;
 }
 
-interface WebpageData extends BaseZoteroItemData {
+export interface WebpageData extends BaseZoteroItemData {
     itemType: "webpage";
     title?: string;
     abstractNote?: string;
