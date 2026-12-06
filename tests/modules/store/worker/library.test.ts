@@ -2,17 +2,16 @@
  * The store's writes to a library's own rows, its account and its claim:
  * the writes sync and the connection ask for instead of writing tables.
  */
-import { describe, test, expect, beforeEach, vi } from "vitest";
+import { describe, test, expect, beforeEach } from "vitest";
 
 import {
     claimStore,
     deleteCollections,
-    finishDownload,
     putAccount,
     putCollections,
     setCollectionVersion,
 } from "modules/store/worker";
-import { createTestStore, seedItem, seedLibrary } from "../test-store";
+import { createTestStore, seedLibrary } from "../test-store";
 
 import type { ZotFlowDB } from "modules/store/worker";
 import type { IDBZoteroCollection } from "modules/store/core/schema";
@@ -33,18 +32,6 @@ function collection(key: string, parent: string | false = false) {
         name: key,
         parentCollection: parent,
     } as unknown as IDBZoteroCollection;
-}
-
-async function journal(key: string) {
-    await seedItem(db, { libraryID: LIB, key });
-    await db.uploadJournal.put({
-        libraryID: LIB,
-        key,
-        sent: {},
-        baseVersion: 1,
-        revision: 1,
-        sentAt: "2026-01-01T00:00:00Z",
-    });
 }
 
 describe("collections", () => {
@@ -70,46 +57,6 @@ describe("collections", () => {
             collectionVersion: 12,
             itemVersion: 7,
         });
-    });
-});
-
-describe("finishing a download", () => {
-    test("settles the open journals and moves the cursor", async () => {
-        await seedLibrary(db, { id: LIB, itemVersion: 3 });
-        await journal("ITEM0001");
-        await journal("ITEM0002");
-
-        await finishDownload(db, LIB, 9, { skip: new Set(["ITEM0002"]) });
-
-        expect((await db.uploadJournal.toArray()).map((j) => j.key)).toEqual([
-            "ITEM0002",
-        ]);
-        expect((await db.libraries.get(LIB))?.itemVersion).toBe(9);
-    });
-
-    test("after a full sync, the library no longer needs one", async () => {
-        await seedLibrary(db, { id: LIB, needsFullSync: true });
-        await finishDownload(db, LIB, 4);
-        expect((await db.libraries.get(LIB))?.needsFullSync).toBe(true);
-
-        await finishDownload(db, LIB, 5, { fullSync: true });
-        expect(await db.libraries.get(LIB)).toMatchObject({
-            itemVersion: 5,
-            needsFullSync: false,
-        });
-    });
-
-    test("stores all of it or none: a failed cursor write keeps the journals", async () => {
-        await seedLibrary(db, { id: LIB, itemVersion: 3 });
-        await journal("ITEM0001");
-        vi.spyOn(db.libraries, "update").mockRejectedValueOnce(
-            new Error("disk full"),
-        );
-
-        await expect(finishDownload(db, LIB, 9)).rejects.toThrow("disk full");
-
-        expect(await db.uploadJournal.count()).toBe(1);
-        expect((await db.libraries.get(LIB))?.itemVersion).toBe(3);
     });
 });
 

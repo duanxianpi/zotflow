@@ -10,25 +10,16 @@ export { claimOwner, claimStore } from "modules/store/worker/claim";
 export type { ClaimOwner } from "modules/store/worker/claim";
 export {
     deleteCollections,
-    finishDownload,
     markSynced,
     putCollections,
     setCollectionVersion,
 } from "modules/store/worker/library";
 export {
-    SyncWriter,
-    deleteGroup,
-    deleteQueueEntry,
-    getDescendants,
     itemTreeFingerprint,
-    leaveGroup,
-    putGroup,
-    putQueueEntry,
     readKey,
-    setNeedsFullSync,
-    syncTables,
-    syncTransaction,
+    transact,
 } from "modules/store/worker/commit";
+export type { LibraryTx } from "modules/store/worker/commit";
 export {
     applyLocalEdit,
     createLocalItems,

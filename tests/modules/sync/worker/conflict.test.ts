@@ -703,11 +703,17 @@ describe("batch resolution", () => {
     test("a failure mid-batch propagates rather than being swallowed", async () => {
         await conflictedItem();
         await conflictedItem("ARTICLE2");
-        vi.spyOn(db.items, "put").mockRejectedValue(new Error("disk full"));
+        // A hook, not a spy on `db.items`: a transaction writes through
+        // tables of its own.
+        const fail = () => {
+            throw new Error("disk full");
+        };
+        db.items.hook("updating", fail);
 
         await expect(
             conflict.resolveAllItemConflicts("keep-local"),
         ).rejects.toThrow(/Failed to resolve item conflict/i);
+        db.items.hook("updating").unsubscribe(fail);
     });
 });
 

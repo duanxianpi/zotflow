@@ -10,13 +10,7 @@ import {
     mergedData,
 } from "modules/store/core/decide";
 import { sameContent } from "modules/store/core/reconcile";
-import {
-    deleteQueueEntry,
-    putGroup,
-    readKey,
-    syncTransaction,
-    SyncWriter,
-} from "modules/store/worker";
+import { readKey, transact } from "modules/store/worker";
 import { stripLeadingNoteMeta } from "modules/convert/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
@@ -28,7 +22,7 @@ import type {
     SyncConflictKind,
 } from "modules/store/core/schema";
 import type { KeyState } from "modules/store/core/model";
-import type { ZotFlowDB } from "modules/store/worker";
+import type { LibraryTx, ZotFlowDB } from "modules/store/worker";
 import type {
     ConflictAction,
     ConflictDetails,
@@ -216,9 +210,8 @@ export class ConflictResolver {
                     action === "keep-local" ? "keep-local" : "accept-remote",
                 );
             } else {
-                await syncTransaction(this.store, async () => {
-                    const writer = new SyncWriter(this.store, libraryID);
-                    await writer.update(key, (state) => {
+                await transact(this.store, libraryID, async (tx) => {
+                    await tx.update(key, (state) => {
                         const local =
                             action === "keep-local" ||
                             action === "keep-local-copy";
@@ -278,30 +271,25 @@ export class ConflictResolver {
         id: string,
         action: ConflictAction,
     ): Promise<void> {
-        const removed = await syncTransaction(this.store, async () => {
-            const writer = new SyncWriter(this.store, libraryID);
-            const record = await this.store.syncGroups.get([libraryID, id]);
+        const removed = await transact(this.store, libraryID, async (tx) => {
+            const record = await tx.group(id);
             const members = new Set(record?.members ?? []);
-            for (const c of await this.store.syncConflicts
-                .where("[libraryID+group]")
-                .equals([libraryID, id])
-                .toArray()) {
+            for (const c of await tx.groupConflicts(id)) {
                 members.add(c.key);
             }
 
             const out: AnyIDBZoteroItem[] = [];
             for (const key of members) {
-                const state = await readKey(this.store, libraryID, key);
+                const state = await tx.read(key);
                 if (state.conflict?.group !== id) continue;
                 if (action === "keep-local") {
-                    await writer.commit(key, state, groupKeepLocal(state));
+                    await tx.commit(key, state, groupKeepLocal(state));
                     continue;
                 }
-                await this.removeRow(writer, libraryID, key, state, out);
-                if (state.row)
-                    await this.removeUnder(writer, libraryID, key, out);
+                await this.removeRow(tx, key, state, out);
+                if (state.row) await this.removeUnder(tx, key, out);
             }
-            if (record) await putGroup(this.store, { ...record, members: [] });
+            if (record) await tx.putGroup({ ...record, members: [] });
             return out;
         });
         // File I/O never runs inside a Dexie transaction.
@@ -310,14 +298,13 @@ export class ConflictResolver {
 
     /** Removes one row and its sync records; the row is added to `out`. */
     private async removeRow(
-        writer: SyncWriter,
-        libraryID: number,
+        tx: LibraryTx,
         key: string,
         state: KeyState,
         out: AnyIDBZoteroItem[],
     ) {
-        await writer.commit(key, state, {});
-        await deleteQueueEntry(this.store, libraryID, key);
+        await tx.commit(key, state, {});
+        await tx.dequeue(key);
         if (state.row) out.push(state.row);
     }
 
@@ -327,25 +314,21 @@ export class ConflictResolver {
      * conflict of its own is kept with everything under it.
      */
     private async removeUnder(
-        writer: SyncWriter,
-        libraryID: number,
+        tx: LibraryTx,
         key: string,
         out: AnyIDBZoteroItem[],
     ) {
         let frontier = [key];
         const seen = new Set(frontier);
         while (frontier.length > 0) {
-            const children = await this.store.items
-                .where("[libraryID+parentItem]")
-                .anyOf(frontier.map((k): [number, string] => [libraryID, k]))
-                .toArray();
+            const children = await tx.children(frontier);
             const next: string[] = [];
             for (const child of children) {
                 if (seen.has(child.key)) continue;
                 seen.add(child.key);
-                const state = await readKey(this.store, libraryID, child.key);
+                const state = await tx.read(child.key);
                 if (state.conflict) continue;
-                await this.removeRow(writer, libraryID, child.key, state, out);
+                await this.removeRow(tx, child.key, state, out);
                 next.push(child.key);
             }
             frontier = next;

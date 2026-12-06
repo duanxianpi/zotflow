@@ -185,24 +185,25 @@ const SYNC_STATE_WRITES = [
         selector:
             "CallExpression[callee.property.name=/^(put|add|update|bulkPut|bulkAdd|modify)$/] ObjectExpression > Property[key.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
         message:
-            "Write sync state only through store/core/decide + store/worker/commit, or store/worker/mutate.",
+            "Write sync state only through store/core/decide + transact, or store/worker/mutate.",
     },
     {
         selector:
             "AssignmentExpression > MemberExpression.left[property.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
         message:
-            "Write sync state only through store/core/decide + store/worker/commit, or store/worker/mutate.",
+            "Write sync state only through store/core/decide + transact, or store/worker/mutate.",
     },
     {
         selector:
             "CallExpression[callee.object.property.name='items'][callee.property.name=/^(update|modify)$/] Property[key.name='version']",
         message:
-            "An item's version is sync state: write it through store/core/decide + store/worker/commit.",
+            "An item's version is sync state: write it through store/core/decide + transact.",
     },
     {
         selector:
             "CallExpression[callee.object.property.name=/^(syncCache|syncDeleteLog|syncConflicts|syncGroups|syncQueue|uploadJournal)$/][callee.property.name=/^(put|add|update|delete|bulkPut|bulkAdd|bulkDelete|clear|modify)$/]",
-        message: "The sync tables are written only by store/worker/commit.ts.",
+        message:
+            "The sync tables are written only through transact (store/worker/commit.ts).",
     },
 ];
 
@@ -226,7 +227,7 @@ const DB_TABLES = [
 const DB_WRITES =
     "put|add|update|delete|bulkPut|bulkAdd|bulkUpdate|bulkDelete|clear|modify";
 const STORE_WRITES_ONLY =
-    "Only src/modules/store/worker writes the database: call a store function.";
+    "Only src/modules/store/worker writes the database: use transact, or a store operation.";
 
 export default defineConfig(
     globalIgnores([

@@ -61,6 +61,28 @@ leave a shape made for communication in `protocol/` and convert it on the
 calling side. RPC signatures and event formats can then change without
 touching the domain rules. ESLint enforces the direction.
 
+### Database writes
+
+Only `modules/store/worker` writes the database (ESLint enforces it). Who
+owns an atomic boundary depends on why the writes belong together:
+
+- The steps of a feature belong together: the feature decides, with
+  `transact(db, libraryID, async (tx) => …)`. Ending a download settles the
+  journals and moves the cursor, for example, in `sync`.
+- The data would be invalid if they were split, whoever calls: one store
+  operation that runs its own transaction (`mutateItem`, `putAccount`,
+  `deleteCollections`). Name it after the data, never after the feature's
+  action. Reuse these first; add one only for a new data constraint.
+
+In a transaction:
+
+- Read what a write depends on through `tx`. Scanning for candidates may
+  happen outside; then read each one again inside before deciding.
+- Await nothing but `tx`. Requests and vault files come before or after;
+  announce a change only after `transact` resolved.
+- Never start one inside another; `transact` and the store's operations
+  refuse to.
+
 ## Working rule
 
 Ask the user before going ahead when:

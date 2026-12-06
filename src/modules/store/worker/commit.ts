@@ -1,65 +1,76 @@
 /**
- * The one place that writes sync state.
+ * The one place that writes sync state, through `transact`.
  *
- * `commitKey` takes the state a decision produced (`decide.ts`) and writes
- * it: the row with its derived columns (index fields from `raw.data`,
- * `syncStatus` from `synced` / `version` / `localOnly` / the conflict),
- * copies of every snapshot, and the merge base, delete log, journal and
- * conflict records.
+ * The caller decides which writes belong together; `transact` fixes the
+ * tables they span and hands the caller a `LibraryTx`, bound to that
+ * transaction and one library. `LibraryTx.commit` takes the state a decision
+ * produced (`decide.ts`) and writes it: the row with its derived columns
+ * (index fields from `raw.data`, `syncStatus` from `synced` / `version` /
+ * `localOnly` / the conflict), copies of every snapshot, and the merge base,
+ * delete log, journal and conflict records.
  *
- * Every function here must run inside a Dexie transaction over
- * `syncTables(db)`: callers read, decide and commit in one transaction, and
- * await nothing but Dexie inside it. The database is the connection's
- * store, passed in: there is no module-level one.
+ * Inside a transaction, await nothing but the `LibraryTx`: IndexedDB commits
+ * one that waits for anything else (a request, a file).
  */
+import Dexie from "dexie";
+
 import { deriveIndexFields } from "modules/store/core/normalize";
 import { deriveSyncStatus, treeFingerprint } from "modules/store/core/model";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type { KeyState } from "modules/store/core/model";
 import type { ZotFlowDB } from "modules/store/worker/db";
-import type { Table } from "dexie";
+import type { Table, Transaction } from "dexie";
 import type {
     AnyIDBZoteroItem,
     IDBSyncConflict,
     IDBSyncGroup,
     IDBSyncQueueEntry,
+    IDBUploadJournal,
 } from "modules/store/core/schema";
 
 /** The tables a sync transaction spans. */
-export function syncTables(db: ZotFlowDB): Table[] {
-    return [
-        db.items,
-        db.syncCache,
-        db.syncDeleteLog,
-        db.syncConflicts,
-        db.syncGroups,
-        db.syncQueue,
-        db.uploadJournal,
-        db.libraries,
-    ] as Table[];
+const SYNC_TABLES = [
+    "items",
+    "syncCache",
+    "syncDeleteLog",
+    "syncConflicts",
+    "syncGroups",
+    "syncQueue",
+    "uploadJournal",
+    "libraries",
+] as const;
+
+type SyncTables = Pick<ZotFlowDB, (typeof SYNC_TABLES)[number]>;
+
+/**
+ * The same tables bound to `trans`. A table taken from the database runs in
+ * whatever transaction is current, and in a new one of its own when there is
+ * none; a bound table fails once its transaction is over.
+ */
+function boundTables(trans: Transaction): SyncTables {
+    return Object.fromEntries(
+        SYNC_TABLES.map((name) => [name, trans.table(name)]),
+    ) as unknown as SyncTables;
 }
 
-/** Runs `fn` in one read-write transaction over the sync tables. */
-export function syncTransaction<T>(
-    db: ZotFlowDB,
-    fn: () => Promise<T>,
-): Promise<T> {
-    return db.transaction("rw", syncTables(db), fn);
-}
-
-/** Reads everything sync records about one object. */
+/**
+ * Reads everything sync records about one object. Outside a transaction,
+ * for listings and for finding candidates; what a write depends on is read
+ * with `LibraryTx.read`.
+ */
 export async function readKey(
-    db: ZotFlowDB,
+    tables: SyncTables,
     libraryID: number,
     key: string,
 ): Promise<KeyState> {
     const id: [number, string] = [libraryID, key];
     const [row, cache, deleteLog, journal, conflict] = await Promise.all([
-        db.items.get(id),
-        db.syncCache.get(id),
-        db.syncDeleteLog.get(id),
-        db.uploadJournal.get(id),
-        db.syncConflicts.get(id),
+        tables.items.get(id),
+        tables.syncCache.get(id),
+        tables.syncDeleteLog.get(id),
+        tables.uploadJournal.get(id),
+        tables.syncConflicts.get(id),
     ]);
     return { row, cache, deleteLog, journal, conflict };
 }
@@ -92,7 +103,7 @@ function finalizeRow(
  * alone; everything written is a copy.
  */
 async function writeKey(
-    db: ZotFlowDB,
+    tables: SyncTables,
     libraryID: number,
     key: string,
     prev: KeyState,
@@ -108,57 +119,34 @@ async function writeKey(
         if (after === undefined) await table.delete(id);
         else await table.put(structuredClone(after));
     };
-    await put(db.syncCache, prev.cache, next.cache);
-    await put(db.syncDeleteLog, prev.deleteLog, next.deleteLog);
-    await put(db.uploadJournal, prev.journal, next.journal);
-    await put(db.syncConflicts, prev.conflict, next.conflict);
+    await put(tables.syncCache, prev.cache, next.cache);
+    await put(tables.syncDeleteLog, prev.deleteLog, next.deleteLog);
+    await put(tables.uploadJournal, prev.journal, next.journal);
+    await put(tables.syncConflicts, prev.conflict, next.conflict);
     // The row's status depends on the conflict, so it is rewritten whenever
     // either changed.
     if (prev.row !== next.row || prev.conflict !== next.conflict) {
-        if (next.row) await db.items.put(finalizeRow(next.row, next.conflict));
-        else if (prev.row) await db.items.delete(id);
+        if (next.row)
+            await tables.items.put(finalizeRow(next.row, next.conflict));
+        else if (prev.row) await tables.items.delete(id);
     }
 }
 
-/** Writes decisions for one library: `commit` (or `update`) each key. */
-export class SyncWriter {
-    constructor(
-        private readonly db: ZotFlowDB,
-        readonly libraryID: number,
-    ) {}
-
-    /** Writes `next` over `prev` for `key`. */
-    async commit(key: string, prev: KeyState, next: KeyState): Promise<void> {
-        await writeKey(this.db, this.libraryID, key, prev, next);
-    }
-
-    /** Reads the current state of `key`, applies `decide`, commits the result. */
-    async update(
-        key: string,
-        decide: (state: KeyState) => KeyState,
-    ): Promise<KeyState> {
-        const prev = await readKey(this.db, this.libraryID, key);
-        const next = decide(prev);
-        await this.commit(key, prev, next);
-        return next;
-    }
-
-    /**
-     * Move the library's item cursor to the version Zotero gave a write.
-     * In the transaction that commits the written keys: a cursor past
-     * keys still marked unsent would send them again under a stale
-     * version.
-     */
-    async advanceItemVersion(version: number): Promise<void> {
-        await this.db.libraries.update(this.libraryID, {
-            itemVersion: version,
-        });
-    }
+/** The rows directly under any of `keys` (a prefix of the compound parent index). */
+async function childrenOf(
+    tables: SyncTables,
+    libraryID: number,
+    keys: readonly string[],
+): Promise<AnyIDBZoteroItem[]> {
+    return tables.items
+        .where("[libraryID+parentItem]")
+        .anyOf(keys.map((k): [number, string] => [libraryID, k]))
+        .toArray();
 }
 
 /** Every local descendant of `key` (children, their children, …). */
-export async function getDescendants(
-    db: ZotFlowDB,
+async function getDescendants(
+    tables: SyncTables,
     libraryID: number,
     key: string,
 ): Promise<AnyIDBZoteroItem[]> {
@@ -166,11 +154,8 @@ export async function getDescendants(
     const seen = new Set([key]);
     let frontier = [key];
     while (frontier.length > 0) {
-        // One query per level (a prefix of the compound parent index).
-        const children = await db.items
-            .where("[libraryID+parentItem]")
-            .anyOf(frontier.map((k): [number, string] => [libraryID, k]))
-            .toArray();
+        // One query per level.
+        const children = await childrenOf(tables, libraryID, frontier);
         const next: string[] = [];
         for (const c of children) {
             if (seen.has(c.key)) continue;
@@ -201,61 +186,220 @@ export async function itemTreeFingerprint(
     ]);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Groups, queue, library flags                                      */
-/* ------------------------------------------------------------------ */
-
-export async function putGroup(
-    db: ZotFlowDB,
-    group: IDBSyncGroup,
-): Promise<void> {
-    if (group.members.length === 0)
-        await db.syncGroups.delete([group.libraryID, group.id]);
-    else await db.syncGroups.put(structuredClone(group));
+function misuse(message: string): ZotFlowError {
+    return new ZotFlowError(
+        ZotFlowErrorCode.DB_WRITE_FAILED,
+        "transact",
+        message,
+    );
 }
 
-/** Take `key` out of conflict group `group`; an emptied group goes. */
-export async function leaveGroup(
-    db: ZotFlowDB,
-    libraryID: number,
-    group: string,
-    key: string,
-): Promise<void> {
-    const record = await db.syncGroups.get([libraryID, group]);
-    if (record)
-        await putGroup(db, {
-            ...record,
-            members: record.members.filter((m) => m !== key),
+/**
+ * One library's sync state inside one transaction (see `transact`). It
+ * writes to that library only, and every method fails once the transaction
+ * is over.
+ */
+export class LibraryTx {
+    private readonly tables: SyncTables;
+    /** The state last read of each key and not committed over since. */
+    private readonly current = new Map<string, KeyState>();
+
+    constructor(
+        private readonly trans: Transaction,
+        readonly libraryID: number,
+    ) {
+        this.tables = boundTables(trans);
+    }
+
+    /* ----------------------------- Objects ---------------------------- */
+
+    /** Everything sync records about `key`. */
+    async read(key: string): Promise<KeyState> {
+        const state = await readKey(this.tables, this.libraryID, key);
+        this.current.set(key, state);
+        return state;
+    }
+
+    /**
+     * Writes `next` over `prev` for `key`. `prev` is what the last `read` of
+     * `key` in this transaction returned: only the parts that differ from it
+     * are written, so an older one would leave changes out. Read again
+     * before committing the same key again.
+     */
+    async commit(key: string, prev: KeyState, next: KeyState): Promise<void> {
+        this.assertActive();
+        if (this.current.get(key) !== prev)
+            throw misuse(
+                `${key} was not read in this transaction since its last commit`,
+            );
+        for (const record of [
+            next.row,
+            next.cache,
+            next.deleteLog,
+            next.journal,
+            next.conflict,
+        ]) {
+            if (
+                record &&
+                (record.libraryID !== this.libraryID || record.key !== key)
+            )
+                throw misuse(
+                    `A record of ${record.libraryID}/${record.key} cannot be stored as ${this.libraryID}/${key}`,
+                );
+        }
+        this.current.delete(key);
+        await writeKey(this.tables, this.libraryID, key, prev, next);
+    }
+
+    /** Reads the current state of `key`, applies `decide`, commits the result. */
+    async update(
+        key: string,
+        decide: (state: KeyState) => KeyState,
+    ): Promise<KeyState> {
+        const prev = await this.read(key);
+        const next = decide(prev);
+        await this.commit(key, prev, next);
+        return next;
+    }
+
+    /** The row of `key` alone. */
+    async item(key: string): Promise<AnyIDBZoteroItem | undefined> {
+        return this.tables.items.get([this.libraryID, key]);
+    }
+
+    /** The rows directly under any of `keys`. */
+    async children(keys: readonly string[]): Promise<AnyIDBZoteroItem[]> {
+        return childrenOf(this.tables, this.libraryID, keys);
+    }
+
+    /** Every row under `key`, level by level. */
+    async descendants(key: string): Promise<AnyIDBZoteroItem[]> {
+        return getDescendants(this.tables, this.libraryID, key);
+    }
+
+    /** The conflict of `key` alone. */
+    async conflict(key: string): Promise<IDBSyncConflict | undefined> {
+        return this.tables.syncConflicts.get([this.libraryID, key]);
+    }
+
+    /** The library's writes whose outcome is unknown. */
+    async journals(): Promise<IDBUploadJournal[]> {
+        return this.tables.uploadJournal
+            .where("[libraryID+key]")
+            .between(
+                [this.libraryID, Dexie.minKey],
+                [this.libraryID, Dexie.maxKey],
+            )
+            .toArray();
+    }
+
+    /* ------------------------- Conflict groups ------------------------ */
+
+    async group(id: string): Promise<IDBSyncGroup | undefined> {
+        return this.tables.syncGroups.get([this.libraryID, id]);
+    }
+
+    /** The conflicts that name `id` as their group. */
+    async groupConflicts(id: string): Promise<IDBSyncConflict[]> {
+        return this.tables.syncConflicts
+            .where("[libraryID+group]")
+            .equals([this.libraryID, id])
+            .toArray();
+    }
+
+    /** Stores a group; one without members goes. */
+    async putGroup(group: Omit<IDBSyncGroup, "libraryID">): Promise<void> {
+        this.assertActive();
+        if (group.members.length === 0)
+            await this.tables.syncGroups.delete([this.libraryID, group.id]);
+        else
+            await this.tables.syncGroups.put(
+                structuredClone({ ...group, libraryID: this.libraryID }),
+            );
+    }
+
+    /** Takes `key` out of group `id`; an emptied group goes. */
+    async leaveGroup(id: string, key: string): Promise<void> {
+        this.assertActive();
+        const record = await this.group(id);
+        if (record)
+            await this.putGroup({
+                ...record,
+                members: record.members.filter((m) => m !== key),
+            });
+    }
+
+    /* --------------------------- Retry queue -------------------------- */
+
+    async queueEntry(key: string): Promise<IDBSyncQueueEntry | undefined> {
+        return this.tables.syncQueue.get([this.libraryID, key]);
+    }
+
+    async enqueue(entry: Omit<IDBSyncQueueEntry, "libraryID">): Promise<void> {
+        this.assertActive();
+        await this.tables.syncQueue.put({
+            ...entry,
+            libraryID: this.libraryID,
         });
+    }
+
+    async dequeue(key: string): Promise<void> {
+        this.assertActive();
+        await this.tables.syncQueue.delete([this.libraryID, key]);
+    }
+
+    /* ----------------------------- Library ---------------------------- */
+
+    /**
+     * Moves the library's item cursor, in the transaction that stores what
+     * it covers. `clearFullSync`: a full sync reached it, so the library no
+     * longer needs one (the same row update).
+     */
+    async advanceItemVersion(
+        version: number,
+        options: { clearFullSync?: boolean } = {},
+    ): Promise<void> {
+        this.assertActive();
+        await this.tables.libraries.update(
+            this.libraryID,
+            options.clearFullSync
+                ? { itemVersion: version, needsFullSync: false }
+                : { itemVersion: version },
+        );
+    }
+
+    /** The next sync compares every object with the server. */
+    async requireFullSync(): Promise<void> {
+        this.assertActive();
+        await this.tables.libraries.update(this.libraryID, {
+            needsFullSync: true,
+        });
+    }
+
+    /** Also for a write that would touch no table, and so not fail by itself. */
+    private assertActive(): void {
+        if (!this.trans.active) throw misuse("The transaction is over");
+    }
 }
 
-export async function deleteGroup(
+/**
+ * Runs `run` in one read-write transaction over the sync tables: everything
+ * it writes is stored, or nothing. Resolves once it is stored.
+ *
+ * Not inside another transaction: the inner one would resolve before the
+ * outer commits, and its caller could announce writes that the outer one
+ * then takes back.
+ */
+export async function transact<T>(
     db: ZotFlowDB,
     libraryID: number,
-    id: string,
-): Promise<void> {
-    await db.syncGroups.delete([libraryID, id]);
-}
-
-export async function putQueueEntry(
-    db: ZotFlowDB,
-    entry: IDBSyncQueueEntry,
-): Promise<void> {
-    await db.syncQueue.put({ ...entry });
-}
-
-export async function deleteQueueEntry(
-    db: ZotFlowDB,
-    libraryID: number,
-    key: string,
-): Promise<void> {
-    await db.syncQueue.delete([libraryID, key]);
-}
-
-export async function setNeedsFullSync(
-    db: ZotFlowDB,
-    libraryID: number,
-    value: boolean,
-): Promise<void> {
-    await db.libraries.update(libraryID, { needsFullSync: value });
+    run: (tx: LibraryTx) => Promise<T>,
+): Promise<T> {
+    if (Dexie.currentTransaction)
+        throw misuse("A transaction cannot start inside another");
+    return db.transaction(
+        "rw",
+        SYNC_TABLES.map((name) => db.table(name)),
+        (trans) => run(new LibraryTx(trans, libraryID)),
+    );
 }
