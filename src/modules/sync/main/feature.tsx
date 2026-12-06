@@ -7,8 +7,12 @@ import {
 } from "modules/sync/main/ConflictsView";
 import { SyncActivity } from "modules/sync/main/sync-activity";
 import { SyncView } from "modules/sync/main/SyncView";
+import { syncModes } from "modules/sync/main/modes-config";
+import { SYNC_SETTINGS } from "modules/sync/main/settings";
 
 import type { Feature } from "app/main/context";
+import type { SyncSettings } from "modules/sync/main/settings";
+import type { LibrarySyncMode } from "modules/sync/shared/sync";
 
 /**
  * Sync on the main thread: the "Sync all libraries" command, the notices
@@ -20,6 +24,24 @@ export const syncFeature: Feature = {
         const disposer = new Disposer((error) =>
             ctx.log.log("error", "Disposing failed", "Sync", error),
         );
+        // Each library's mode, pushed to the worker now and on every change.
+        const pushModes = (modes: Record<string, LibrarySyncMode>) => {
+            ctx.worker.syncModes
+                .set(modes)
+                .catch((error) =>
+                    ctx.log.log(
+                        "error",
+                        "Failed to pass the sync modes to the worker",
+                        "Sync",
+                        error,
+                    ),
+                );
+        };
+        const modesOf = (values: Readonly<SyncSettings>) =>
+            syncModes(values.librariesConfig);
+        pushModes(modesOf(ctx.settings.get(SYNC_SETTINGS)));
+        disposer.add(ctx.settings.watch(SYNC_SETTINGS, modesOf, pushModes));
+
         const sync = disposer.add(
             new SyncActivity({
                 app: ctx.app,

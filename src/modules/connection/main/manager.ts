@@ -4,10 +4,6 @@ import {
 } from "modules/connection/main/settings";
 import { connectionIdentity } from "modules/connection/shared/identity";
 import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
-import { webDavCredentials } from "modules/webdav/main";
-import { SYNC_SETTINGS } from "modules/sync/main";
-import { syncModes } from "modules/sync/main";
-import { WEBDAV_SETTINGS } from "modules/webdav/main";
 
 import type { ConnectOutcome } from "app/shared/connection";
 import type { Logger, NoticeLink, Notifier } from "app/main/context";
@@ -395,8 +391,6 @@ export class ConnectionManager implements Disposable {
             userID: account.userID,
             apiKey,
             legacyDb: values.legacyDbUserID === account.userID,
-            webdav: webDavCredentials(settings.get(WEBDAV_SETTINGS)),
-            syncModes: syncModes(settings.get(SYNC_SETTINGS).librariesConfig),
         };
         await this.openConfig(config, account);
 
@@ -427,8 +421,6 @@ export class ConnectionManager implements Disposable {
             serverID: account.serverID,
             userID: account.userID,
             writeKey: values.zoterolocalkey,
-            webdav: webDavCredentials(settings.get(WEBDAV_SETTINGS)),
-            syncModes: syncModes(settings.get(SYNC_SETTINGS).librariesConfig),
         };
         await this.openConfig(config, null);
 

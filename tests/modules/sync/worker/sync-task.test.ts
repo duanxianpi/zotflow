@@ -8,6 +8,7 @@ import { TaskManager } from "modules/tasks/worker";
 import { Listeners } from "common/listeners";
 import {
     createSyncLayer,
+    SyncModes,
     noteBearingItems,
     SyncTask,
 } from "modules/sync/worker";
@@ -459,6 +460,8 @@ describe("the sync layer", () => {
         const web = new ZoteroWebApi(API_KEY);
         const sleep = () => Promise.resolve();
         const tasks = new TaskManager((info) => updates.push(info), host.log);
+        const syncModes = new SyncModes();
+        syncModes.set(modes);
         const sync = createSyncLayer({
             store: db,
             backend: new WebBackend({
@@ -467,12 +470,12 @@ describe("the sync layer", () => {
                 sleep,
             }),
             accountKey: () => API_KEY,
-            modes,
+            modes: syncModes,
             tasks,
             log: host.log,
             changed: (ids) => changed.push(ids),
         });
-        return { sync, tasks };
+        return { sync, tasks, syncModes };
     }
 
     const finished = async (tasks: TaskManager, id: string) => {
@@ -617,15 +620,26 @@ describe("the sync layer", () => {
     });
 
     test("new modes apply to the rows and the next sync", async () => {
-        const { sync, tasks } = layer({ [USER_ID]: "ignored" });
+        const { sync, tasks, syncModes } = layer({ [USER_ID]: "ignored" });
         server.library(USER_ID).addItem({ key: "AAAAAAAA" });
         await finished(tasks, sync.sync.sync());
         expect(await db.items.count()).toBe(0);
 
-        sync.setModes({ [USER_ID]: "readonly" });
+        syncModes.set({ [USER_ID]: "readonly" });
         await finished(tasks, sync.sync.sync());
 
         expect(await db.items.count()).toBe(1);
         expect((await sync.sync.libraries())[0]!.mode).toBe("readonly");
+    });
+
+    test("a disposed layer stops following the modes", async () => {
+        const { sync, tasks, syncModes } = layer({ [USER_ID]: "ignored" });
+        server.library(USER_ID).addItem({ key: "AAAAAAAA" });
+
+        sync.dispose();
+        syncModes.set({ [USER_ID]: "readonly" });
+        await finished(tasks, sync.sync.sync());
+
+        expect(await db.items.count()).toBe(0);
     });
 });

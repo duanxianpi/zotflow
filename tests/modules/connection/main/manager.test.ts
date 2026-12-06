@@ -269,8 +269,6 @@ describe("ConnectionManager", () => {
             userID: 7,
             apiKey: "K1",
             legacyDb: false,
-            webdav: null,
-            syncModes: {},
         });
         expect(t.manager.status).toMatchObject({
             kind: "connected",
@@ -399,52 +397,6 @@ describe("ConnectionManager", () => {
             NO_WEB_ACCOUNT,
         );
         expect(t.manager.status).toEqual({ kind: "noKey" });
-    });
-
-    test("WebDAV credentials go to the open connection", async () => {
-        const t = await setup({ key: "K1", device: await known("K1", ALICE) });
-        await t.manager.schedule();
-
-        await t.settings.update(WEBDAV_SETTINGS, {
-            useWebDav: true,
-            webDavUrl: "https://dav.example.com/zotero/",
-            webDavUser: "u",
-            webdavpassword: "p",
-        });
-        await t.settle();
-
-        expect(t.connect).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-                userID: 7,
-                webdav: {
-                    url: "https://dav.example.com/zotero/",
-                    user: "u",
-                    password: "p",
-                },
-            }),
-        );
-        expect(t.manager.status).toMatchObject({ kind: "connected" });
-    });
-
-    test("library sync modes go to the open connection", async () => {
-        const t = await setup({ key: "K1", device: await known("K1", ALICE) });
-        await t.manager.schedule();
-
-        await t.settings.update(SYNC_SETTINGS, {
-            librariesConfig: {
-                7: { mode: "bidirectional" },
-                9: { mode: "ignored" },
-            },
-        });
-        await t.settle();
-
-        expect(t.connect).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-                userID: 7,
-                syncModes: { 7: "bidirectional", 9: "ignored" },
-            }),
-        );
-        expect(t.manager.status).toMatchObject({ kind: "connected" });
     });
 
     test("remembers a claimed zotflow-dev, and passes the hint next time", async () => {

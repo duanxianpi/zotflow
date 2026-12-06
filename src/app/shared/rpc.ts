@@ -6,7 +6,11 @@ import type {
     WebKeysFacade,
 } from "modules/connection/shared/rpc";
 import type { ConnectionConfig } from "modules/connection/shared/config";
-import type { ConflictsFacade, SyncFacade } from "modules/sync/shared/rpc";
+import type {
+    ConflictsFacade,
+    SyncFacade,
+    SyncModesFacade,
+} from "modules/sync/shared/rpc";
 import type { TasksFacade } from "modules/tasks/shared/rpc";
 import type { WebDavFacade } from "modules/webdav/shared/rpc";
 
@@ -36,6 +40,7 @@ export interface GlobalApi {
     webKeys: WebKeysFacade;
     localZotero: LocalZoteroFacade;
     webdav: WebDavFacade;
+    syncModes: SyncModesFacade;
 }
 
 /**

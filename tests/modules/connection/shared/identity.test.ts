@@ -14,8 +14,6 @@ const web: WebConnectionConfig = {
     userID: 7,
     apiKey: "K1",
     legacyDb: false,
-    webdav: null,
-    syncModes: {},
 };
 const local: LocalConnectionConfig = {
     backend: "local",
@@ -23,8 +21,6 @@ const local: LocalConnectionConfig = {
     serverID: "SERVERA",
     userID: 7,
     writeKey: "",
-    webdav: null,
-    syncModes: {},
 };
 
 describe("connectionIdentity", () => {

@@ -8,9 +8,13 @@ import {
     openConnection,
 } from "modules/connection/worker";
 import { Converter } from "modules/convert/worker";
-import { createSyncLayer } from "modules/sync/worker";
+import {
+    createSyncLayer,
+    createSyncModesFacade,
+    SyncModes,
+} from "modules/sync/worker";
 import { createTasksFacade, TaskManager } from "modules/tasks/worker";
-import { createWebDavFacade, WebDavClient } from "modules/webdav/worker";
+import { createWebDav } from "modules/webdav/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { installErrorTransfer } from "common/rpc";
 import { abortableSleep } from "common/timers";
@@ -24,6 +28,7 @@ import type {
 import type { ConnectionPart, LayerScope, Part } from "app/worker/runtime";
 import type { HostApi, LogLevel } from "app/shared/hosts";
 import type { ConnectionConfig } from "modules/connection/shared/config";
+import type { WebDavGlobal } from "modules/webdav/worker";
 
 /** Global facades the composition builds; the runtime adds `runtime` itself. */
 type BuiltGlobalApi = Omit<GlobalApi, "runtime">;
@@ -46,12 +51,26 @@ function logTo(scope: LayerScope, context: string) {
     };
 }
 
-function buildGlobal(scope: LayerScope): Part<BuiltGlobalApi> {
+/**
+ * What the global layer holds for the connection layers besides its
+ * facades: the settings other modules push (sync modes, WebDAV
+ * credentials), which outlast a switch of connection.
+ */
+interface GlobalState {
+    syncModes: SyncModes;
+    webdav: WebDavGlobal;
+}
+
+function buildGlobal(
+    scope: LayerScope,
+    state: GlobalState,
+): Part<BuiltGlobalApi> {
     return {
         api: {
             webKeys: createWebKeys(),
             localZotero: createLocalZotero(scope.fetch),
-            webdav: createWebDavFacade(scope.fetch, logTo(scope, "WebDav")),
+            webdav: state.webdav.api,
+            syncModes: createSyncModesFacade(state.syncModes),
         },
         dispose() {},
     };
@@ -59,7 +78,7 @@ function buildGlobal(scope: LayerScope): Part<BuiltGlobalApi> {
 
 async function buildConnection(
     scope: LayerScope,
-    _global: BuiltGlobalApi,
+    state: GlobalState,
     config: ConnectionConfig,
 ): Promise<ConnectionPart<ConnectionApi, ConnectionConfig>> {
     const connection = await openConnection(config, {
@@ -80,18 +99,14 @@ async function buildConnection(
         store: connection.db,
         backend: connection.backend,
         accountKey: () => connection.accountKey(),
-        modes: config.syncModes,
+        modes: state.syncModes,
         tasks,
         log: logTo(scope, "Sync"),
         converter: new Converter(),
         changed: (libraryIDs) => scope.emit("sync.changed", { libraryIDs }),
     });
-    // For attachments (stage 6): files from WebDAV when it is set up.
-    const webdavLog = logTo(scope, "WebDav");
-    let webdav =
-        config.webdav === null
-            ? null
-            : new WebDavClient(config.webdav, scope.fetch, webdavLog);
+    // Attachments (stage 6) take their WebDAV client from
+    // `state.webdav.credentials()` when they need one.
     return {
         api: {
             connection: connection.facade,
@@ -101,13 +116,9 @@ async function buildConnection(
         },
         update(next) {
             connection.update(next);
-            sync.setModes(next.syncModes);
-            if (next.webdav === null) webdav = null;
-            else if (webdav === null) {
-                webdav = new WebDavClient(next.webdav, scope.fetch, webdavLog);
-            } else webdav.update(next.webdav);
         },
         dispose() {
+            sync.dispose();
             tasks.cancelAll();
             connection.dispose();
         },
@@ -149,11 +160,30 @@ export function createAppWorker(scope: { fetch: unknown }): AppWorkerEntry {
             }
             const fetch = createHostFetch(host.net);
             restoreFetch = installGlobalFetch(scope, fetch);
+            let state: GlobalState | undefined;
             runtime = await WorkerRuntime.start({
                 host,
                 fetch,
-                buildGlobal,
-                buildConnection,
+                buildGlobal(globalScope) {
+                    state = {
+                        syncModes: new SyncModes(),
+                        webdav: createWebDav(
+                            globalScope.fetch,
+                            logTo(globalScope, "WebDav"),
+                        ),
+                    };
+                    return buildGlobal(globalScope, state);
+                },
+                buildConnection(connectionScope, _global, config) {
+                    if (state === undefined) {
+                        throw new ZotFlowError(
+                            ZotFlowErrorCode.RUNTIME_NOT_READY,
+                            "AppWorker",
+                            "The global layer is not built",
+                        );
+                    }
+                    return buildConnection(connectionScope, state, config);
+                },
                 identify: connectionIdentity,
                 connectionFacades: CONNECTION_FACADES,
             });

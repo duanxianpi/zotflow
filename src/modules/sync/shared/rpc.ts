@@ -7,6 +7,7 @@ import type { ItemDataJSON } from "modules/store/shared/schema";
 import type {
     LibraryRow,
     LibrarySnapshotEntry,
+    LibrarySyncMode,
 } from "modules/sync/shared/sync";
 
 /** Who the connection's account is, as the server last said. */
@@ -22,6 +23,15 @@ export interface AccountSummary {
 export interface PendingWork {
     pushCount: number;
     conflictCount: number;
+}
+
+/**
+ * Each library's sync mode, in the global layer: the main thread's sync
+ * feature pushes them from its settings on every change, and every
+ * connection follows them. A library with no mode is not synced.
+ */
+export interface SyncModesFacade {
+    set(modes: Record<string, LibrarySyncMode>): void;
 }
 
 /** Sync, in the per-connection layer. */

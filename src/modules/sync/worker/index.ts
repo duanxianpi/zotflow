@@ -15,9 +15,9 @@ import type { Converter } from "modules/convert/worker";
 import type { AnyIDBZoteroItem } from "modules/store/shared/schema";
 import type { ZotFlowDB } from "modules/store/worker";
 import type { ConflictsFacade, SyncFacade } from "modules/sync/shared/rpc";
-import type { LibrarySyncMode } from "modules/sync/shared/sync";
 import type { TaskManager } from "modules/tasks/worker";
 import type { SyncLog } from "modules/sync/worker/sync";
+import type { SyncModes } from "modules/sync/worker/settings";
 import type { AfterSync } from "modules/sync/worker/sync-task";
 
 export {
@@ -29,6 +29,7 @@ export { ConflictResolver } from "modules/sync/worker/conflict";
 export type { ConflictResolverDeps } from "modules/sync/worker/conflict";
 export { LibraryModes } from "modules/sync/worker/library";
 export { SyncEngine } from "modules/sync/worker/sync";
+export { createSyncModesFacade, SyncModes } from "modules/sync/worker/settings";
 export type {
     SyncEngineDeps,
     SyncEngineOptions,
@@ -48,8 +49,8 @@ export interface SyncLayerDeps {
     backend: Backend;
     /** The key the account row is stored under: the raw API key on the Web (1.x). */
     accountKey: () => string;
-    /** Each library's sync mode, from the main thread's settings. */
-    modes: Readonly<Record<string, LibrarySyncMode>>;
+    /** Each library's sync mode, as the main thread last pushed it. */
+    modes: SyncModes;
     tasks: TaskManager;
     log: SyncLog;
     /** Shows note HTML as Markdown in conflicts. */
@@ -66,14 +67,14 @@ export interface SyncLayer {
     afterSync: Listeners<AfterSync>;
     /** After a sync or a resolution removed items (their files, stage 6). */
     itemsRemoved: Listeners<ItemsRemoved>;
-    /** Take the modes the main thread sent with a new config. */
-    setModes(modes: Readonly<Record<string, LibrarySyncMode>>): void;
+    /** Stop following the modes. */
+    dispose(): void;
 }
 
 /** Build the sync layer of one connection. */
 export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
     const { store, backend, log } = deps;
-    let modes = deps.modes;
+    let modes = deps.modes.current();
     const listenerError = (message: string, error: unknown) =>
         log("error", message, { error });
     const afterSync = new Listeners<AfterSync>(listenerError);
@@ -183,9 +184,9 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
         },
         afterSync,
         itemsRemoved,
-        setModes(next) {
+        dispose: deps.modes.onChange((next) => {
             modes = next;
             libraries.setModes(next);
-        },
+        }),
     };
 }

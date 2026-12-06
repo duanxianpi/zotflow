@@ -23,7 +23,7 @@ export class LibraryModes {
         private readonly account: () => Promise<IDBZoteroKey | undefined>,
     ) {}
 
-    /** Take the modes the main thread sent with a new config. */
+    /** Take the modes the main thread last pushed (`syncModes.set`). */
     setModes(modes: Readonly<Record<string, LibrarySyncMode>>): void {
         this.modes = modes;
     }

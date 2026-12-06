@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SparkMD5 from "spark-md5";
 
 import { ZotFlowErrorCode } from "common/error";
-import { createWebDavFacade, WebDavClient } from "modules/webdav/worker";
+import { createWebDav, WebDavClient } from "modules/webdav/worker";
 import { verifyWebDav } from "modules/webdav/worker/client";
 
 import type { WebDavCredentials } from "modules/webdav/shared/credentials";
@@ -471,7 +471,7 @@ describe("verifyWebDav", () => {
     });
 
     it("is the global facade's verify", async () => {
-        await createWebDavFacade(fetch, log).verify({
+        await createWebDav(fetch, log).api.verify({
             ...CREDENTIALS,
             user: "bob",
             password: "other",

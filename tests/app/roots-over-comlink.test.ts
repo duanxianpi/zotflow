@@ -47,8 +47,6 @@ const config = (userID: number): ConnectionConfig => ({
     userID,
     apiKey: "key",
     legacyDb: false,
-    webdav: null,
-    syncModes: {},
 });
 
 /**

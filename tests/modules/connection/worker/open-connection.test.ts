@@ -26,8 +26,6 @@ const WEB: WebConnectionConfig = {
     userID: 7,
     apiKey: "K1",
     legacyDb: false,
-    webdav: null,
-    syncModes: {},
 };
 const LOCAL: LocalConnectionConfig = {
     backend: "local",
@@ -35,8 +33,6 @@ const LOCAL: LocalConnectionConfig = {
     serverID: "SERVERA",
     userID: 0,
     writeKey: "",
-    webdav: null,
-    syncModes: {},
 };
 
 function deps(): ConnectionDeps & { refused: ReturnType<typeof vi.fn> } {
