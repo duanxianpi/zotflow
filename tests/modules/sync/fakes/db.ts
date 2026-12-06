@@ -19,9 +19,13 @@ import type { ZotFlowDB } from "modules/store/worker";
 
 export let db: ZotFlowDB;
 
-/** Close the current store and open a fresh, empty one. */
+/**
+ * Delete the current store and open a fresh, empty one. Deleted, not just
+ * closed: fake-indexeddb keeps every database, and in it every finished
+ * transaction, which runs a wide model search out of memory.
+ */
 export async function resetDb(): Promise<ZotFlowDB> {
-    db?.close();
+    await db?.delete();
     db = await createTestStore();
     return db;
 }
