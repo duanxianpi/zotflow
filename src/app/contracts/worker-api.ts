@@ -6,6 +6,7 @@ import type {
 import type { HostApi } from "app/contracts/hosts";
 import type { ConnectionFacade, WebKeysFacade } from "connection/contracts/api";
 import type { ConnectionConfig } from "connection/contracts/config";
+import type { WebDavFacade } from "webdav/contracts/api";
 
 /**
  * The worker's API (architecture decisions 4 and 7): a
@@ -31,6 +32,7 @@ export interface RuntimeApi {
 export interface GlobalApi {
     runtime: RuntimeApi;
     webKeys: WebKeysFacade;
+    webdav: WebDavFacade;
 }
 
 /**

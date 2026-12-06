@@ -1,141 +1,34 @@
 import SparkMD5 from "spark-md5";
 
-import type { IParentProxy } from "bridge/types";
-import type { ZotFlowSettings } from "settings/types";
-import { ZotFlowError, ZotFlowErrorCode } from "utils/error";
-import { proxiedFetch } from "worker/proxied-fetch";
+import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import {
+    escapeQuoted,
+    joinUrl,
+    parseDigestChallenge,
+} from "webdav/rules/digest";
 
-interface WebDavCredentials {
-    user: string;
-    password: string;
-}
+import type { WebDavCredentials } from "webdav/contracts/credentials";
+import type { DigestChallenge } from "webdav/rules/digest";
 
-interface DigestChallenge {
-    realm: string;
-    nonce: string;
-    qop: "auth" | null;
-    opaque: string | null;
-    algorithm: "MD5" | "MD5-sess";
-    stale: boolean;
-    origin: string;
-}
+const CONTEXT = "WebDav";
 
-interface DigestChallengeInfo {
-    realm: string;
-    qop: "auth" | null;
-    algorithm: "MD5" | "MD5-sess";
-    stale: boolean;
-}
-
-type ChallengeListener = (challenge: DigestChallengeInfo) => void;
-
-/** Split an HTTP authentication header without splitting commas inside quotes. */
-function splitHeaderFields(header: string): string[] {
-    const fields: string[] = [];
-    let start = 0;
-    let quoted = false;
-    let escaped = false;
-
-    for (let index = 0; index < header.length; index++) {
-        const character = header[index]!;
-        if (escaped) {
-            escaped = false;
-            continue;
-        }
-        if (quoted && character === "\\") {
-            escaped = true;
-            continue;
-        }
-        if (character === '"') {
-            quoted = !quoted;
-            continue;
-        }
-        if (!quoted && character === ",") {
-            fields.push(header.slice(start, index).trim());
-            start = index + 1;
-        }
-    }
-    fields.push(header.slice(start).trim());
-    return fields.filter(Boolean);
-}
-
-function parseParameters(fields: string[]): Map<string, string> {
-    const parameters = new Map<string, string>();
-    const parameterPattern =
-        /^([!#$%&'*+.^_`|~\w-]+)\s*=\s*(?:"((?:\\.|[^"])*)"|(.+))$/;
-
-    for (const field of fields) {
-        const match = parameterPattern.exec(field);
-        const name = match?.[1];
-        const rawValue = match?.[2] ?? match?.[3];
-        if (!name || rawValue === undefined) continue;
-        parameters.set(
-            name.toLowerCase(),
-            rawValue.replace(/\\(["\\])/g, "$1").trim(),
-        );
-    }
-    return parameters;
-}
-
-/** Return the first Digest challenge this client can answer. */
-function parseDigestChallenge(
-    header: string | null,
+/** `fetch` as the worker hands it out (through the main thread). */
+export type WebDavFetch = (
     url: string,
-): DigestChallenge | null {
-    if (!header) return null;
+    init?: RequestInit,
+) => Promise<Response>;
 
-    const digestGroups: string[][] = [];
-    let current: string[] | null = null;
+export type WebDavLog = (
+    level: "debug" | "warn",
+    message: string,
+    details?: Record<string, unknown>,
+) => void;
 
-    for (const field of splitHeaderFields(header)) {
-        const scheme = /^([!#$%&'*+.^_`|~\w-]+)\s+(.+)$/.exec(field);
-        if (scheme) {
-            if (current) digestGroups.push(current);
-            current =
-                scheme[1]!.toLowerCase() === "digest" ? [scheme[2]!] : null;
-        } else if (current) {
-            current.push(field);
-        }
-    }
-    if (current) digestGroups.push(current);
-
-    for (const fields of digestGroups) {
-        const parameters = parseParameters(fields);
-        const realm = parameters.get("realm");
-        const nonce = parameters.get("nonce");
-        if (!realm || !nonce) continue;
-
-        const rawAlgorithm = parameters.get("algorithm")?.toLowerCase();
-        let algorithm: DigestChallenge["algorithm"];
-        if (!rawAlgorithm || rawAlgorithm === "md5") {
-            algorithm = "MD5";
-        } else if (rawAlgorithm === "md5-sess") {
-            algorithm = "MD5-sess";
-        } else {
-            continue;
-        }
-
-        const rawQop = parameters.get("qop");
-        const qopOptions = rawQop
-            ?.split(",")
-            .map((option) => option.trim().toLowerCase());
-        if (qopOptions && !qopOptions.includes("auth")) continue;
-
-        return {
-            realm,
-            nonce,
-            qop: qopOptions ? "auth" : null,
-            opaque: parameters.get("opaque") ?? null,
-            algorithm,
-            stale: parameters.get("stale")?.toLowerCase() === "true",
-            origin: new URL(url).origin,
-        };
-    }
-    return null;
-}
-
-function escapeQuoted(value: string): string {
-    return value.replace(/["\\]/g, "\\$&");
+function basicAuthorization(credentials: WebDavCredentials): string {
+    const bytes = new TextEncoder().encode(
+        `${credentials.user}:${credentials.password}`,
+    );
+    return `Basic ${btoa(String.fromCharCode(...bytes))}`;
 }
 
 function createCnonce(): string {
@@ -145,81 +38,45 @@ function createCnonce(): string {
     );
 }
 
-function basicAuthorization(credentials: WebDavCredentials): string {
-    const bytes = new TextEncoder().encode(
-        `${credentials.user}:${credentials.password}`,
-    );
-    return `Basic ${btoa(String.fromCharCode(...bytes))}`;
-}
-
-function requestHeaders(headers?: HeadersInit): Record<string, string> {
-    if (!headers) return {};
-    if (headers instanceof Headers) {
-        const record: Record<string, string> = {};
-        headers.forEach((value, name) => {
-            record[name] = value;
-        });
-        return record;
-    }
-    if (Array.isArray(headers)) {
-        return Object.fromEntries(headers);
-    }
-    return { ...headers };
-}
-
 /**
- * Authentication state shared by requests to one configured WebDAV endpoint.
- *
- * Digest nonces are opaque and have no client-side TTL. A cached challenge is
- * reused until the server answers 401 with a replacement, at which point the
- * nonce count is reset and that request is retried exactly once.
+ * Authentication with one WebDAV server, for one set of credentials (the
+ * client starts a new session when they change): Basic until the server
+ * answers 401 with a Digest challenge, then Digest. A challenge is kept and
+ * reused (nonces have no client-side lifetime) until the server answers 401
+ * with a new one; that request is retried once.
  */
-class WebDavAuthSession {
+class AuthSession {
     private challenge: DigestChallenge | null = null;
     private nonceCount = 0;
 
-    constructor(private readonly onChallenge?: ChallengeListener) {}
-
-    reset(): void {
-        this.challenge = null;
-        this.nonceCount = 0;
-    }
+    constructor(
+        private readonly fetch: WebDavFetch,
+        private readonly log: WebDavLog,
+    ) {}
 
     async request(
         url: string,
         init: RequestInit,
         credentials: WebDavCredentials,
     ): Promise<Response> {
-        let retriedAuthentication = false;
-
-        while (true) {
-            const headers = requestHeaders(init.headers);
-            for (const name of Object.keys(headers)) {
-                if (name.toLowerCase() === "authorization") {
-                    delete headers[name];
-                }
-            }
-            headers.Authorization = this.authorization(
-                init.method ?? "GET",
-                url,
-                credentials,
+        let retried = false;
+        for (;;) {
+            const headers = new Headers(init.headers);
+            headers.set(
+                "Authorization",
+                this.authorization(init.method ?? "GET", url, credentials),
             );
-
-            const response = await proxiedFetch(url, { ...init, headers });
-            if (response.status !== 401 || retriedAuthentication) {
-                return response;
-            }
+            const response = await this.fetch(url, { ...init, headers });
+            if (response.status !== 401 || retried) return response;
 
             const challenge = parseDigestChallenge(
                 response.headers.get("www-authenticate"),
-                url,
             );
-            if (!challenge) return response;
-
+            if (challenge === null) return response;
             this.challenge = challenge;
             this.nonceCount = 0;
-            retriedAuthentication = true;
-            this.onChallenge?.({
+            retried = true;
+            this.log("debug", "WebDAV Digest challenge adopted", {
                 realm: challenge.realm,
                 qop: challenge.qop,
                 algorithm: challenge.algorithm,
@@ -234,12 +91,12 @@ class WebDavAuthSession {
         credentials: WebDavCredentials,
     ): string {
         const challenge = this.challenge;
-        if (!challenge || challenge.origin !== new URL(url).origin) {
+        const target = new URL(url);
+        if (challenge === null) {
             return basicAuthorization(credentials);
         }
 
-        const uri = new URL(url);
-        const digestUri = `${uri.pathname}${uri.search}`;
+        const digestUri = `${target.pathname}${target.search}`;
         const nonceCount = (++this.nonceCount).toString(16).padStart(8, "0");
         const cnonce = createCnonce();
         const baseHa1 = SparkMD5.hash(
@@ -250,11 +107,12 @@ class WebDavAuthSession {
                 ? SparkMD5.hash(`${baseHa1}:${challenge.nonce}:${cnonce}`)
                 : baseHa1;
         const ha2 = SparkMD5.hash(`${method.toUpperCase()}:${digestUri}`);
-        const response = challenge.qop
-            ? SparkMD5.hash(
-                  `${ha1}:${challenge.nonce}:${nonceCount}:${cnonce}:${challenge.qop}:${ha2}`,
-              )
-            : SparkMD5.hash(`${ha1}:${challenge.nonce}:${ha2}`);
+        const response =
+            challenge.qop === null
+                ? SparkMD5.hash(`${ha1}:${challenge.nonce}:${ha2}`)
+                : SparkMD5.hash(
+                      `${ha1}:${challenge.nonce}:${nonceCount}:${cnonce}:${challenge.qop}:${ha2}`,
+                  );
 
         const parts = [
             `username="${escapeQuoted(credentials.user)}"`,
@@ -267,7 +125,7 @@ class WebDavAuthSession {
         if (challenge.opaque !== null) {
             parts.push(`opaque="${escapeQuoted(challenge.opaque)}"`);
         }
-        if (challenge.qop) {
+        if (challenge.qop !== null) {
             parts.push(
                 `qop=${challenge.qop}`,
                 `nc=${nonceCount}`,
@@ -280,370 +138,166 @@ class WebDavAuthSession {
     }
 }
 
-/** WebDAV file download service for fetching Zotero attachments from a user-configured server. */
-export class WebDavService {
-    private readonly authSession: WebDavAuthSession;
+/** A failed request as a ZotFlowError: auth, missing, or anything else. */
+function statusError(
+    status: number,
+    action: string,
+    url: string,
+): ZotFlowError {
+    if (status === 401 || status === 403) {
+        return new ZotFlowError(
+            ZotFlowErrorCode.AUTH_INVALID,
+            CONTEXT,
+            `${action}: the WebDAV server refused the user name or password (${status})`,
+            { status },
+        );
+    }
+    if (status === 404) {
+        return new ZotFlowError(
+            ZotFlowErrorCode.RESOURCE_MISSING,
+            CONTEXT,
+            `${action}: not found on the WebDAV server (404): ${url}`,
+            { status },
+        );
+    }
+    return new ZotFlowError(
+        ZotFlowErrorCode.NETWORK_ERROR,
+        CONTEXT,
+        `${action}: the WebDAV server answered ${status}`,
+        { status },
+    );
+}
+
+/** A request that got no answer, as a ZotFlowError. */
+function transportError(error: unknown, action: string): ZotFlowError {
+    if (error instanceof ZotFlowError) return error;
+    return new ZotFlowError(
+        ZotFlowErrorCode.NETWORK_ERROR,
+        CONTEXT,
+        `${action}: ${errorMessage(error)}`,
+    );
+}
+
+/**
+ * Attachment files from the user's WebDAV server, where Zotero keeps them
+ * as `<key>.zip` and `<key>.prop` in one folder.
+ */
+export class WebDavClient {
+    private credentials: WebDavCredentials;
+    private session: AuthSession;
 
     constructor(
-        private settings: ZotFlowSettings,
-        private parentHost: IParentProxy,
+        credentials: WebDavCredentials,
+        private readonly fetch: WebDavFetch,
+        private readonly log: WebDavLog,
     ) {
-        this.authSession = this.createAuthSession();
+        this.credentials = credentials;
+        this.session = new AuthSession(fetch, log);
     }
 
-    updateSettings(settings: ZotFlowSettings) {
+    /** Use other credentials; a Digest challenge for the old ones is dropped. */
+    update(credentials: WebDavCredentials): void {
+        const old = this.credentials;
+        this.credentials = credentials;
         if (
-            settings.webDavUrl !== this.settings.webDavUrl ||
-            settings.webDavUser !== this.settings.webDavUser ||
-            settings.webdavpassword !== this.settings.webdavpassword
+            old.url !== credentials.url ||
+            old.user !== credentials.user ||
+            old.password !== credentials.password
         ) {
-            this.authSession.reset();
+            this.session = new AuthSession(this.fetch, this.log);
         }
-        this.settings = settings;
     }
 
-    private createAuthSession(): WebDavAuthSession {
-        return new WebDavAuthSession((challenge) => {
-            this.logDigestChallenge(challenge);
-        });
-    }
-
-    private logDigestChallenge(challenge: DigestChallengeInfo): void {
-        this.parentHost.log(
-            "debug",
-            "WebDAV Digest challenge adopted.",
-            "WebDavService",
-            challenge,
-        );
-    }
-
-    /**
-     * Download a file from WebDAV.
-     * @param remotePath Relative path to the file on the WebDAV server.
-     * @returns The file content as an ArrayBuffer.
-     */
+    /** The bytes of `remotePath`, relative to the configured folder. */
     async downloadFile(remotePath: string): Promise<ArrayBuffer> {
-        const startedAt = Date.now();
-        this.parentHost.log(
-            "debug",
-            "WebDAV download requested.",
-            "WebDavService",
-            {
-                remotePath,
-                hasUrl: !!this.settings.webDavUrl,
-                hasUser: !!this.settings.webDavUser,
-                hasPassword: !!this.settings.webdavpassword,
-            },
-        );
-
-        if (
-            !this.settings.webDavUrl ||
-            !this.settings.webDavUser ||
-            !this.settings.webdavpassword
-        ) {
-            throw new ZotFlowError(
-                ZotFlowErrorCode.CONFIG_MISSING,
-                "WebDavService",
-                "WebDAV credentials not configured",
-            );
-        }
-
-        // Make sure the webdav url ends with a slash (Business logic preserved)
-        let baseUrl = this.settings.webDavUrl;
-        if (!baseUrl.endsWith("/")) {
-            baseUrl += "/";
-        }
-        const fullUrl = baseUrl + remotePath.replace(/^\//, ""); // Ensure single slash join
-        this.parentHost.log("debug", "WebDAV URL resolved.", "WebDavService", {
-            baseUrl,
-            fullUrl,
-        });
-
-        const credentials: WebDavCredentials = {
-            user: this.settings.webDavUser,
-            password: this.settings.webdavpassword,
-        };
-
+        const url = joinUrl(this.credentials.url, remotePath);
+        const action = "Downloading from WebDAV";
+        const started = Date.now();
+        let response: Response;
         try {
-            const req = { method: "GET" };
-
-            this.parentHost.log(
-                "debug",
-                "WebDAV fetch dispatching.",
-                "WebDavService",
-                {
-                    method: req.method,
-                    fullUrl,
-                },
+            response = await this.session.request(
+                url,
+                { method: "GET" },
+                this.credentials,
             );
-
-            const response = await this.authSession.request(
-                fullUrl,
-                req,
-                credentials,
-            );
-            const responseMs = Date.now() - startedAt;
-            this.parentHost.log(
-                "debug",
-                "WebDAV fetch completed.",
-                "WebDavService",
-                {
-                    status: response.status,
-                    statusText: response.statusText,
-                    ok: response.ok,
-                    elapsedMs: responseMs,
-                },
-            );
-
-            if (response.ok) {
-                const payload = await response.arrayBuffer();
-                this.parentHost.log(
-                    "debug",
-                    "WebDAV payload received.",
-                    "WebDavService",
-                    {
-                        bytes: payload.byteLength,
-                        elapsedMs: Date.now() - startedAt,
-                    },
-                );
-                return payload;
-            } else {
-                // Map HTTP status to ZotFlowError
-                if (response.status === 401 || response.status === 403) {
-                    this.parentHost.log(
-                        "debug",
-                        "WebDAV auth rejection received.",
-                        "WebDavService",
-                        {
-                            status: response.status,
-                            fullUrl,
-                        },
-                    );
-                    throw new ZotFlowError(
-                        ZotFlowErrorCode.AUTH_INVALID,
-                        "WebDavService",
-                        `WebDAV Auth Failed: ${response.status}`,
-                    );
-                }
-                if (response.status === 404) {
-                    this.parentHost.log(
-                        "debug",
-                        "WebDAV resource not found.",
-                        "WebDavService",
-                        {
-                            status: response.status,
-                            fullUrl,
-                        },
-                    );
-                    throw new ZotFlowError(
-                        ZotFlowErrorCode.RESOURCE_MISSING,
-                        "WebDavService",
-                        `WebDAV File Not Found: ${fullUrl}`,
-                    );
-                }
-
-                this.parentHost.log(
-                    "debug",
-                    "WebDAV returned unexpected non-success status.",
-                    "WebDavService",
-                    {
-                        status: response.status,
-                        statusText: response.statusText,
-                        fullUrl,
-                    },
-                );
-
-                throw new ZotFlowError(
-                    ZotFlowErrorCode.NETWORK_ERROR,
-                    "WebDavService",
-                    `WebDAV download failed with status: ${response.status}`,
-                );
-            }
-        } catch (e) {
-            this.parentHost.log(
-                "debug",
-                "WebDAV download raised exception.",
-                "WebDavService",
-                {
-                    remotePath,
-                    fullUrl,
-                    elapsedMs: Date.now() - startedAt,
-                    errorMessage: e instanceof Error ? e.message : String(e),
-                },
-            );
-            throw ZotFlowError.wrap(
-                e,
-                ZotFlowErrorCode.NETWORK_ERROR,
-                "WebDavService",
-                "WebDAV download failed",
-            );
+        } catch (error) {
+            throw transportError(error, action);
         }
+        if (!response.ok) throw statusError(response.status, action, url);
+        const body = await response.arrayBuffer();
+        this.log("debug", "WebDAV download finished", {
+            remotePath,
+            bytes: body.byteLength,
+            elapsedMs: Date.now() - started,
+        });
+        return body;
     }
 
     /**
-     * Fetch the byte size of a remote WebDAV file via a HEAD request.
-     *
-     * Used on mobile (Android) to decide whether a payload is small enough to
-     * download safely — Obsidian Android's `requestUrl` loads the whole body
-     * into memory and can OOM/crash on large files.
-     *
-     * @param remotePath Relative path to the file on the WebDAV server.
-     * @returns The Content-Length in bytes, or `null` if the server did not
-     *          report it.
+     * The size of `remotePath` (HEAD), or `null` when the server does not
+     * say. On Android, `requestUrl` holds a whole body in memory, so a large
+     * file is refused before it is downloaded.
      */
     async getContentLength(remotePath: string): Promise<number | null> {
-        if (
-            !this.settings.webDavUrl ||
-            !this.settings.webDavUser ||
-            !this.settings.webdavpassword
-        ) {
-            throw new ZotFlowError(
-                ZotFlowErrorCode.CONFIG_MISSING,
-                "WebDavService",
-                "WebDAV credentials not configured",
-            );
-        }
-
-        let baseUrl = this.settings.webDavUrl;
-        if (!baseUrl.endsWith("/")) {
-            baseUrl += "/";
-        }
-        const fullUrl = baseUrl + remotePath.replace(/^\//, "");
-
-        const credentials: WebDavCredentials = {
-            user: this.settings.webDavUser,
-            password: this.settings.webdavpassword,
-        };
-
+        const url = joinUrl(this.credentials.url, remotePath);
+        const action = "Asking WebDAV for a file's size";
+        let response: Response;
         try {
-            const response = await this.authSession.request(
-                fullUrl,
+            response = await this.session.request(
+                url,
                 { method: "HEAD" },
-                credentials,
+                this.credentials,
             );
-
-            if (!response.ok) {
-                this.parentHost.log(
-                    "debug",
-                    "WebDAV HEAD returned non-success status.",
-                    "WebDavService",
-                    {
-                        status: response.status,
-                        fullUrl,
-                    },
-                );
-                if (response.status === 401 || response.status === 403) {
-                    throw new ZotFlowError(
-                        ZotFlowErrorCode.AUTH_INVALID,
-                        "WebDavService",
-                        `WebDAV Auth Failed: ${response.status}`,
-                    );
-                }
-                throw new ZotFlowError(
-                    ZotFlowErrorCode.NETWORK_ERROR,
-                    "WebDavService",
-                    `WebDAV HEAD failed with status: ${response.status}`,
-                );
-            }
-
-            const raw = response.headers.get("content-length");
-            const bytes = raw ? Number.parseInt(raw, 10) : NaN;
-            if (!Number.isFinite(bytes)) {
-                this.parentHost.log(
-                    "debug",
-                    "WebDAV HEAD did not report a usable content-length.",
-                    "WebDavService",
-                    {
-                        fullUrl,
-                        rawContentLength: raw,
-                    },
-                );
-                return null;
-            }
-
-            this.parentHost.log(
-                "debug",
-                "WebDAV HEAD content-length resolved.",
-                "WebDavService",
-                {
-                    fullUrl,
-                    bytes,
-                },
-            );
-            return bytes;
-        } catch (e) {
-            throw ZotFlowError.wrap(
-                e,
-                ZotFlowErrorCode.NETWORK_ERROR,
-                "WebDavService",
-                "WebDAV HEAD request failed",
-            );
+        } catch (error) {
+            throw transportError(error, action);
         }
+        if (!response.ok) throw statusError(response.status, action, url);
+        const raw = response.headers.get("content-length");
+        const bytes = raw === null ? NaN : Number.parseInt(raw, 10);
+        return Number.isFinite(bytes) ? bytes : null;
     }
+}
 
-    async verify(url: string, user: string, pass: string): Promise<boolean> {
-        if (!url || !user || !pass) {
-            throw new ZotFlowError(
-                ZotFlowErrorCode.CONFIG_MISSING,
-                "WebDavService",
-                "Missing WebDAV credentials for verification",
-            );
-        }
-
-        const credentials: WebDavCredentials = { user, password: pass };
-        const authSession = this.createAuthSession();
-
-        try {
-            const target = new URL(url);
-            if (!target.pathname.endsWith("/")) {
-                target.pathname += "/";
-            }
-            const targetUrl = target.toString();
-            const req = {
-                method: "PROPFIND",
-                headers: {
-                    Depth: "0", // Only check the root resource
-                },
-                throw: false,
-            };
-
-            const response = await authSession.request(
-                targetUrl,
-                req,
-                credentials,
-            );
-
-            if (response.status >= 200 && response.status < 300) {
-                return true;
-            } else {
-                if (response.status === 401 || response.status === 403) {
-                    throw new ZotFlowError(
-                        ZotFlowErrorCode.AUTH_INVALID,
-                        "WebDavService",
-                        "WebDAV Verification 401/403",
-                    );
-                }
-                if (response.status === 404) {
-                    throw new ZotFlowError(
-                        ZotFlowErrorCode.RESOURCE_MISSING,
-                        "WebDavService",
-                        "WebDAV Verification 404",
-                    );
-                }
-
-                throw new ZotFlowError(
-                    ZotFlowErrorCode.NETWORK_ERROR,
-                    "WebDavService",
-                    `WebDAV verification failed with status: ${response.status}`,
-                );
-            }
-        } catch (e) {
-            throw ZotFlowError.wrap(
-                e,
-                ZotFlowErrorCode.NETWORK_ERROR,
-                "WebDavService",
-                "WebDAV Verification Network Error",
-            );
-        }
+/**
+ * Check that `credentials` reach their folder: PROPFIND at depth 0, which
+ * asks only about the folder itself. Rejects with AUTH_INVALID,
+ * RESOURCE_MISSING (the path may just be wrong) or NETWORK_ERROR.
+ */
+export async function verifyWebDav(
+    credentials: WebDavCredentials,
+    fetch: WebDavFetch,
+    log: WebDavLog,
+): Promise<void> {
+    const { url, user, password } = credentials;
+    if (url === "" || user === "" || password === "") {
+        throw new ZotFlowError(
+            ZotFlowErrorCode.CONFIG_MISSING,
+            CONTEXT,
+            "Enter the server URL, user name and password",
+        );
+    }
+    const action = "Checking the WebDAV server";
+    let target: string;
+    try {
+        target = joinUrl(new URL(url).toString(), "");
+    } catch {
+        throw new ZotFlowError(
+            ZotFlowErrorCode.CONFIG_MISSING,
+            CONTEXT,
+            `Not a URL: ${url}`,
+        );
+    }
+    let response: Response;
+    try {
+        response = await new AuthSession(fetch, log).request(
+            target,
+            { method: "PROPFIND", headers: { Depth: "0" } },
+            credentials,
+        );
+    } catch (error) {
+        throw transportError(error, action);
+    }
+    if (response.status < 200 || response.status >= 300) {
+        throw statusError(response.status, action, target);
     }
 }

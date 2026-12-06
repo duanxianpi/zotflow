@@ -3,6 +3,7 @@ import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
 import { connectionIdentity } from "connection/rules/identity";
 import { createWebKeys, openConnection } from "connection/worker";
+import { createWebDavFacade, WebDavClient } from "webdav/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { installErrorTransfer } from "shared/rpc";
 
@@ -13,7 +14,7 @@ import type {
     WorkerApi,
 } from "app/contracts/worker-api";
 import type { ConnectionPart, LayerScope, Part } from "app/worker/runtime";
-import type { HostApi } from "app/contracts/hosts";
+import type { HostApi, LogLevel } from "app/contracts/hosts";
 import type { ConnectionConfig } from "connection/contracts/config";
 
 /** Global facades the composition builds; the runtime adds `runtime` itself. */
@@ -24,8 +25,27 @@ type BuiltGlobalApi = Omit<GlobalApi, "runtime">;
  * that knows which module goes into which layer. A module that moves in
  * adds its factory call here and its facade to `app/contracts/worker-api`.
  */
-function buildGlobal(): Part<BuiltGlobalApi> {
-    return { api: { webKeys: createWebKeys() }, dispose() {} };
+/** A layer's log, under one context; nobody waits for it. */
+function logTo(scope: LayerScope, context: string) {
+    return (
+        level: LogLevel,
+        message: string,
+        details?: Record<string, unknown>,
+    ): void => {
+        void scope.host.log
+            .write(level, message, context, details)
+            .catch(() => {});
+    };
+}
+
+function buildGlobal(scope: LayerScope): Part<BuiltGlobalApi> {
+    return {
+        api: {
+            webKeys: createWebKeys(),
+            webdav: createWebDavFacade(scope.fetch, logTo(scope, "WebDav")),
+        },
+        dispose() {},
+    };
 }
 
 async function buildConnection(
@@ -33,14 +53,22 @@ async function buildConnection(
     _global: BuiltGlobalApi,
     config: ConnectionConfig,
 ): Promise<ConnectionPart<ConnectionApi, ConnectionConfig>> {
-    const connection = await openConnection(config, (level, message, data) => {
-        void scope.host.log
-            .write(level, message, "Connection", data)
-            .catch(() => {});
-    });
+    const connection = await openConnection(config, logTo(scope, "Connection"));
+    // For attachments (stage 6): files from WebDAV when it is set up.
+    const webdavLog = logTo(scope, "WebDav");
+    let webdav =
+        config.webdav === null
+            ? null
+            : new WebDavClient(config.webdav, scope.fetch, webdavLog);
     return {
         api: { connection: connection.facade },
-        update: (next) => connection.update(next),
+        update(next) {
+            connection.update(next);
+            if (next.webdav === null) webdav = null;
+            else if (webdav === null) {
+                webdav = new WebDavClient(next.webdav, scope.fetch, webdavLog);
+            } else webdav.update(next.webdav);
+        },
         dispose: () => connection.dispose(),
     };
 }
