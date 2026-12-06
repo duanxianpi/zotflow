@@ -10,3 +10,21 @@ declare function structuredClone<T = unknown>(
     value: T,
     options?: { transfer?: unknown[] },
 ): T;
+
+/** Timers (window and worker alike), as the DOM and WebWorker libs declare them. */
+declare function setTimeout(
+    handler: (...args: unknown[]) => void,
+    timeout?: number,
+): number;
+declare function clearTimeout(id: number | undefined): void;
+
+/** The parts of AbortSignal shared code uses; the runtimes' libs declare the rest. */
+interface AbortSignal {
+    readonly aborted: boolean;
+    addEventListener(
+        type: "abort",
+        listener: () => void,
+        options?: { once?: boolean },
+    ): void;
+    removeEventListener(type: "abort", listener: () => void): void;
+}
