@@ -22,7 +22,12 @@ export const tasksFeature: Feature = {
         );
         const cancel = (taskId: string) => {
             ctx.worker.tasks.cancel(taskId).catch((error: unknown) => {
-                ctx.log.log("error", "Cancelling a task failed", "Tasks", error);
+                ctx.log.log(
+                    "error",
+                    "Cancelling a task failed",
+                    "Tasks",
+                    error,
+                );
             });
         };
         disposer.add(
@@ -31,7 +36,9 @@ export const tasksFeature: Feature = {
                 order: 30,
                 label: "Tasks",
                 icon: "list",
-                Component: () => <TasksView monitor={monitor} cancel={cancel} />,
+                Component: () => (
+                    <TasksView monitor={monitor} cancel={cancel} />
+                ),
             }),
         );
         return disposer;

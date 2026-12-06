@@ -20,17 +20,21 @@ export function syncNotices(task: ITaskInfo): SyncNotice[] {
             const failCount = task.result?.failCount ?? failures.length;
             if (failCount === 0) {
                 return [
-                    { type: "success", message: "Sync completed successfully!" },
+                    {
+                        type: "success",
+                        message: "Sync completed successfully!",
+                    },
                 ];
             }
             return [
-                ...failures.map(
-                    (f): SyncNotice => ({
-                        type: "error",
-                        message: `Library ${f.subject} Sync Failed: ${f.message}`,
-                    }),
-                ),
-                { type: "info", message: `Sync finished with ${failCount} errors.` },
+                ...failures.map((f): SyncNotice => ({
+                    type: "error",
+                    message: `Library ${f.subject} Sync Failed: ${f.message}`,
+                })),
+                {
+                    type: "info",
+                    message: `Sync finished with ${failCount} errors.`,
+                },
             ];
         }
         case "failed":
@@ -41,7 +45,9 @@ export function syncNotices(task: ITaskInfo): SyncNotice[] {
                 },
             ];
         case "cancelled":
-            return [{ type: "error", message: "Critical Sync Failure: Aborted" }];
+            return [
+                { type: "error", message: "Critical Sync Failure: Aborted" },
+            ];
         default:
             return [];
     }

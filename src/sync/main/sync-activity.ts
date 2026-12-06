@@ -45,9 +45,7 @@ export class SyncActivity implements Disposable {
                 this.updated();
             }),
         );
-        this.disposer.add(
-            deps.events.on("sync.changed", () => this.updated()),
-        );
+        this.disposer.add(deps.events.on("sync.changed", () => this.updated()));
         this.disposer.add(
             deps.events.on("app.connectionChanged", () => this.updated()),
         );
@@ -98,7 +96,12 @@ export class SyncActivity implements Disposable {
             try {
                 listener();
             } catch (error) {
-                this.deps.log.log("error", "A sync listener failed", "Sync", error);
+                this.deps.log.log(
+                    "error",
+                    "A sync listener failed",
+                    "Sync",
+                    error,
+                );
             }
         }
     }

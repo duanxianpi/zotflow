@@ -110,7 +110,10 @@ export class TaskMonitor implements Disposable {
     }
 
     private update(task: ITaskInfo): void {
-        this.duringLoad?.set(task.id, newer(this.duringLoad.get(task.id), task));
+        this.duringLoad?.set(
+            task.id,
+            newer(this.duringLoad.get(task.id), task),
+        );
         this.tasks.set(task.id, newer(this.tasks.get(task.id), task));
         this.changed();
     }

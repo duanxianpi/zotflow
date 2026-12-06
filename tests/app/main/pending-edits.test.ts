@@ -48,6 +48,10 @@ describe("PendingEdits", () => {
         await expect(edits.flushAll()).resolves.toBeUndefined();
 
         expect(other).toBe(true);
-        expect(log.entries.some((l) => l.level === "error" && /pending edit/.test(l.message))).toBe(true);
+        expect(
+            log.entries.some(
+                (l) => l.level === "error" && /pending edit/.test(l.message),
+            ),
+        ).toBe(true);
     });
 });

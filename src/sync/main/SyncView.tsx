@@ -270,27 +270,30 @@ export const SyncView: React.FC<{
     }, [sync]);
 
     // Ask Zotero what each library would download (one versions request each).
-    const checkRemote = useCallback(async (libs: LibraryRow[]) => {
-        const active = libs.filter((l) => l.mode !== "ignored");
-        setPullCounts(new Map(active.map((l) => [l.id, "loading"])));
-        await Promise.all(
-            active.map(async (lib) => {
-                let count: PullCount;
-                try {
-                    count = await sync.sync.countRemoteChanges(lib.id);
-                } catch (e) {
-                    sync.log.log(
-                        "warn",
-                        `Could not check ${lib.name} for remote changes`,
-                        "SyncView",
-                        e,
-                    );
-                    count = "error";
-                }
-                setPullCounts((prev) => new Map(prev).set(lib.id, count));
-            }),
-        );
-    }, [sync]);
+    const checkRemote = useCallback(
+        async (libs: LibraryRow[]) => {
+            const active = libs.filter((l) => l.mode !== "ignored");
+            setPullCounts(new Map(active.map((l) => [l.id, "loading"])));
+            await Promise.all(
+                active.map(async (lib) => {
+                    let count: PullCount;
+                    try {
+                        count = await sync.sync.countRemoteChanges(lib.id);
+                    } catch (e) {
+                        sync.log.log(
+                            "warn",
+                            `Could not check ${lib.name} for remote changes`,
+                            "SyncView",
+                            e,
+                        );
+                        count = "error";
+                    }
+                    setPullCounts((prev) => new Map(prev).set(lib.id, count));
+                }),
+            );
+        },
+        [sync],
+    );
 
     const refreshAll = useCallback(async () => {
         await checkRemote(await refresh());

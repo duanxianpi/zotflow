@@ -10,8 +10,10 @@ export const activityFeature: Feature = {
     id: "activity",
     register(ctx) {
         addIcon("zotero-icon", ZOTERO_ICON);
-        ctx.plugin.addRibbonIcon("zotero-icon", "ZotFlow: Activity Center", () =>
-            ctx.activity.open(),
+        ctx.plugin.addRibbonIcon(
+            "zotero-icon",
+            "ZotFlow: Activity Center",
+            () => ctx.activity.open(),
         );
         ctx.plugin.addCommand({
             id: "open-activity-center",

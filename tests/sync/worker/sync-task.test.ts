@@ -113,7 +113,11 @@ describe("sync task reporting", () => {
                         successCount: 2,
                         failCount: 1,
                         failures: [
-                            { libraryID: 42, name: "Group", message: "Forbidden" },
+                            {
+                                libraryID: 42,
+                                name: "Group",
+                                message: "Forbidden",
+                            },
                         ],
                         changedItems: [
                             { libraryID: LIB, itemKey: "A" },

@@ -17,7 +17,9 @@ describe("syncNotices", () => {
     test("a sync with no failure", () => {
         expect(
             syncNotices(sync("completed", { successCount: 2, failCount: 0 })),
-        ).toEqual([{ type: "success", message: "Sync completed successfully!" }]);
+        ).toEqual([
+            { type: "success", message: "Sync completed successfully!" },
+        ]);
     });
 
     test("each failed library, then the count", () => {
@@ -43,7 +45,10 @@ describe("syncNotices", () => {
         expect(
             syncNotices(sync("failed", undefined, "Invalid API key")),
         ).toEqual([
-            { type: "error", message: "Critical Sync Failure: Invalid API key" },
+            {
+                type: "error",
+                message: "Critical Sync Failure: Invalid API key",
+            },
         ]);
     });
 

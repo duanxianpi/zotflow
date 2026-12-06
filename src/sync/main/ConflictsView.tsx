@@ -97,7 +97,12 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
             setConflicts(conf);
             setSelectedConflict(shown.current.selected);
         } catch (e) {
-            sync.log.log("error", "Failed to load conflicts", "ConflictsView", e);
+            sync.log.log(
+                "error",
+                "Failed to load conflicts",
+                "ConflictsView",
+                e,
+            );
         } finally {
             setLoading(false);
         }
