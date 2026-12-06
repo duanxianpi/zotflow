@@ -1,11 +1,7 @@
-import type { AppEventName, AppEvents } from "app/shared/events";
+import type { AppEventName, AppEvents } from "app/protocol/events";
 import type { Logger } from "app/main/context";
 import type { Disposable } from "common/lifecycle";
-import type {
-    ITaskInfo,
-    TaskStatus,
-    TaskType,
-} from "modules/tasks/shared/tasks";
+import type { ITaskInfo, TaskStatus, TaskType } from "modules/tasks/core/tasks";
 
 /** The part of the event router the task watchers use. */
 export interface TaskEvents {

@@ -3,7 +3,7 @@ import * as Comlink from "comlink";
 import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type { RequestUrlParam } from "obsidian";
-import type { NetHost, NetResponse } from "app/shared/hosts";
+import type { NetHost, NetResponse } from "app/protocol/hosts";
 
 /** What `NetHost` needs of Obsidian's `requestUrl`. */
 export type RequestUrl = (request: RequestUrlParam) => Promise<{

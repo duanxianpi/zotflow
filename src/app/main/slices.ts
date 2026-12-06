@@ -2,7 +2,7 @@ import { CONNECTION_SETTINGS } from "modules/connection/main";
 import { SYNC_SETTINGS } from "modules/sync/main";
 import { WEBDAV_SETTINGS } from "modules/webdav/main";
 
-import type { SettingsSlice } from "modules/settings/shared/slice-types";
+import type { SettingsSlice } from "modules/settings/core/slice-types";
 
 /**
  * Every settings slice of the plugin (architecture decision 9). A module

@@ -7,12 +7,12 @@ import { PendingEdits } from "app/main/pending-edits";
 import { createNetHost } from "app/main/net-host";
 import { createWorkerClient } from "app/main/worker-client";
 import { Disposer } from "common/lifecycle";
-import { installErrorTransfer } from "common/rpc";
+import { installErrorTransfer } from "app/protocol/error-transfer";
 
 import type { Plugin } from "obsidian";
 import type { ActivitySlots } from "modules/activity/main";
-import type { HostApi } from "app/shared/hosts";
-import type { AppWorkerEntry, WorkerApi } from "app/shared/rpc";
+import type { HostApi } from "app/protocol/hosts";
+import type { AppWorkerEntry, WorkerApi } from "app/protocol/rpc";
 import type {
     AppContext,
     Connector,

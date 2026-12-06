@@ -2,7 +2,7 @@ import {
     deriveIndexFields,
     normalizeItem,
     toZoteroDate,
-} from "modules/store/shared/normalize";
+} from "modules/store/core/normalize";
 import {
     putGroup,
     readKey,
@@ -13,16 +13,16 @@ import {
     afterLocalDelete,
     afterLocalEdit,
     joinGroup,
-} from "modules/store/shared/decide";
-import { deriveSyncStatus } from "modules/store/shared/model";
+} from "modules/store/core/decide";
+import { deriveSyncStatus } from "modules/store/core/model";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
-import type { KeyState } from "modules/store/shared/model";
+import type { KeyState } from "modules/store/core/model";
 import type { ZotFlowDB } from "modules/store/worker/db";
 import type {
     AnyIDBZoteroItem,
     IDBZoteroItem,
-} from "modules/store/shared/schema";
+} from "modules/store/core/schema";
 import type { AnyZoteroItem, ZoteroItem } from "common/zotero/api";
 import type {
     ZoteroItemData,

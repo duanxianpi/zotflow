@@ -12,5 +12,5 @@
         "src/modules/*/main/**/*",
         "src/ui-kit/**/*"
     ],
-    "references": [{ "path": "./tsconfig.shared.json" }]
+    "references": [{ "path": "./tsconfig.neutral.json" }]
 }

@@ -13,7 +13,7 @@ import { createChildNote, deleteItems } from "../fakes/local-edits";
 import { BACKEND, createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
-import type { ConflictAction } from "modules/sync/shared/conflicts";
+import type { ConflictAction } from "modules/sync/protocol/conflicts";
 
 let h: SyncHarness;
 afterEach(() => h?.dispose());

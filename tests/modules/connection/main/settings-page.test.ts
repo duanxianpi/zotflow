@@ -6,7 +6,7 @@ import {
     describeWork,
 } from "modules/connection/main/settings-page";
 
-import type { ConnectionInfo } from "modules/connection/shared/rpc";
+import type { ConnectionInfo } from "modules/connection/protocol/rpc";
 
 const LOCAL_INFO: ConnectionInfo = {
     backend: "local",

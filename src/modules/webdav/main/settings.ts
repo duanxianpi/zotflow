@@ -1,4 +1,4 @@
-import { defineSlice } from "modules/settings/shared/slice";
+import { defineSlice } from "modules/settings/core/slice";
 
 /**
  * WebDAV for attachment files. Key names are 1.x's, so they carry over;

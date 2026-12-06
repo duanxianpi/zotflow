@@ -1,32 +1,34 @@
 import Dexie from "dexie";
 
-import { itemTitle } from "modules/store/shared/normalize";
+import { itemTitle } from "modules/store/core/normalize";
 import {
     migrateRowV7,
     needsWholeRow,
     planV7Migration,
     toV6Index,
-} from "modules/store/shared/migrate-v7";
+} from "modules/store/core/migrate-v7";
 import { BASE_FIELD_MAP } from "common/zotero/base-fields";
 
 import type { IndexableTypePart, Table } from "dexie";
 import type {
-    IDBZoteroFile,
     IDBZoteroCollection,
     IDBZoteroLibrary,
     AnyIDBZoteroItem,
     IDBZoteroKey,
     IDBZoteroGroup,
-    IDBCslCacheEntry,
-    IDBMetaRow,
     IDBSyncCache,
     IDBSyncConflict,
     IDBSyncDeleteLog,
     IDBSyncGroup,
     IDBSyncQueueEntry,
     IDBUploadJournal,
-} from "modules/store/shared/schema";
-import type { V6Index, V6Row } from "modules/store/shared/migrate-v7";
+} from "modules/store/core/schema";
+import type {
+    IDBCslCacheEntry,
+    IDBMetaRow,
+    IDBZoteroFile,
+} from "modules/store/worker/rows";
+import type { V6Index, V6Row } from "modules/store/core/migrate-v7";
 
 /**
  * A connection's store: the Dexie database with ZotFlow's IndexedDB schema.
@@ -148,7 +150,7 @@ export class ZotFlowDB extends Dexie {
         // `syncCache`, pending deletes in `syncDeleteLog`, conflicts (and
         // remote-deletion groups) in their tables, retries in `syncQueue`,
         // writes of unknown outcome in `uploadJournal`. `syncStatus` stays,
-        // derived. See src/modules/store/shared/migrate-v7.ts for the mapping.
+        // derived. See src/modules/store/core/migrate-v7.ts for the mapping.
         this.version(7)
             .stores({
                 syncCache: "&[libraryID+key]",

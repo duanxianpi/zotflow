@@ -1,6 +1,6 @@
-import { defineSlice } from "modules/settings/shared/slice";
+import { defineSlice } from "modules/settings/core/slice";
 
-import type { LibrarySyncMode } from "modules/sync/shared/sync";
+import type { LibrarySyncMode } from "modules/sync/core/sync";
 
 /** One library's sync configuration (1.x's shape). */
 export interface LibraryConfig {

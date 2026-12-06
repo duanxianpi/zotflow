@@ -5,7 +5,7 @@ import type { BackendCapabilities } from "modules/backend/worker/capabilities";
 import type {
     LocalAuthorization,
     LocalZoteroFacts,
-} from "modules/backend/shared/local";
+} from "modules/backend/protocol/local";
 import type {
     AccountFacts,
     Backend,

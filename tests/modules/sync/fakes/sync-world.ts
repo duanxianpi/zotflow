@@ -14,7 +14,7 @@
  * must be able to settle — sync, resolve everything as keep-local, repeat —
  * into one where both sides agree and every intent is on the server.
  */
-import { normalizeItem } from "modules/store/shared/normalize";
+import { normalizeItem } from "modules/store/core/normalize";
 import { db } from "./db";
 import {
     createChildNote,
@@ -29,8 +29,8 @@ import { BACKEND, createSyncHarness, USER_ID } from "./sync-harness";
 
 import type { SyncHarness } from "./sync-harness";
 import type { FakeLibraryHandle } from "./zotero-server";
-import type { AnyIDBZoteroItem } from "modules/store/shared/schema";
-import type { ConflictItemInfo } from "modules/sync/shared/conflicts";
+import type { AnyIDBZoteroItem } from "modules/store/core/schema";
+import type { ConflictItemInfo } from "modules/sync/protocol/conflicts";
 import type { ConflictResolver } from "modules/sync/worker";
 
 export const LIB = USER_ID;

@@ -1,7 +1,7 @@
 import { verifyWebDav } from "modules/webdav/worker/client";
 
-import type { WebDavCredentials } from "modules/webdav/shared/credentials";
-import type { WebDavFacade } from "modules/webdav/shared/rpc";
+import type { WebDavCredentials } from "modules/webdav/core/credentials";
+import type { WebDavFacade } from "modules/webdav/protocol/rpc";
 import type { WebDavFetch, WebDavLog } from "modules/webdav/worker/client";
 
 export { WebDavClient } from "modules/webdav/worker/client";

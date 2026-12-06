@@ -16,7 +16,7 @@ import { db, resetDb, seedItem, seedLibrary } from "../fakes/db";
 import { createFakeLog } from "../fakes/log";
 
 import type { FakeLog } from "../fakes/log";
-import type { IDBSyncConflict } from "modules/store/shared/schema";
+import type { IDBSyncConflict } from "modules/store/core/schema";
 
 const LIB = 1;
 const GROUP = 777;

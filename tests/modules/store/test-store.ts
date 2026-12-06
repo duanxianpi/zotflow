@@ -16,7 +16,7 @@ import type {
     IDBZoteroKey,
     AnyIDBZoteroItem,
     IDBZoteroCollection,
-} from "modules/store/shared/schema";
+} from "modules/store/core/schema";
 
 let stores = 0;
 

@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import { SettingsStore } from "modules/settings/main/store";
 
 import type { SettingsBackends } from "modules/settings/main/store";
-import type { SettingsSlice } from "modules/settings/shared/slice-types";
+import type { SettingsSlice } from "modules/settings/core/slice-types";
 
 export async function memorySettings(
     slices: readonly SettingsSlice<object>[],

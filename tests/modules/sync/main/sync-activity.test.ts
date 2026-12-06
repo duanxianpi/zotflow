@@ -10,9 +10,9 @@ import { PendingEdits } from "app/main/pending-edits";
 import { SyncActivity } from "modules/sync/main/sync-activity";
 
 import type { App } from "obsidian";
-import type { AsyncFacade } from "app/shared/connection";
-import type { ConflictsFacade, SyncFacade } from "modules/sync/shared/rpc";
-import type { ITaskInfo } from "modules/tasks/shared/tasks";
+import type { AsyncFacade } from "app/protocol/connection";
+import type { ConflictsFacade, SyncFacade } from "modules/sync/protocol/rpc";
+import type { ITaskInfo } from "modules/tasks/core/tasks";
 
 function setup() {
     const order: string[] = [];

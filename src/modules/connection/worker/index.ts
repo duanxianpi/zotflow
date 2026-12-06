@@ -17,8 +17,8 @@ import type {
     ConnectionInfo,
     LocalZoteroFacade,
     WebKeysFacade,
-} from "modules/connection/shared/rpc";
-import type { ConnectionConfig } from "modules/connection/shared/config";
+} from "modules/connection/protocol/rpc";
+import type { ConnectionConfig } from "modules/connection/core/config";
 import type { OpenedStore } from "modules/connection/worker/stores";
 import type { ZotFlowDB } from "modules/store/worker";
 

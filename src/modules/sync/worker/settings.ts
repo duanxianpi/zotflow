@@ -1,5 +1,5 @@
-import type { SyncModesFacade } from "modules/sync/shared/rpc";
-import type { LibrarySyncMode } from "modules/sync/shared/sync";
+import type { SyncModesFacade } from "modules/sync/protocol/rpc";
+import type { LibrarySyncMode } from "modules/sync/core/sync";
 
 type Modes = Readonly<Record<string, LibrarySyncMode>>;
 

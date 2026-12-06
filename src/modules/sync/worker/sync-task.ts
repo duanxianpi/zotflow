@@ -2,8 +2,8 @@ import { BaseTask } from "modules/tasks/worker";
 
 import type { ZotFlowDB } from "modules/store/worker";
 import type { Listeners } from "common/listeners";
-import type { ItemIdentifier, SyncResult } from "modules/sync/shared/sync";
-import type { TaskStatus } from "modules/tasks/shared/tasks";
+import type { ItemIdentifier, SyncResult } from "modules/sync/core/sync";
+import type { TaskStatus } from "modules/tasks/core/tasks";
 import type { TaskLog } from "modules/tasks/worker";
 import type { SyncEngine } from "modules/sync/worker/sync";
 

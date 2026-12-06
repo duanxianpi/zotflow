@@ -6,5 +6,5 @@
         "outDir": "node_modules/.cache/tsc/worker"
     },
     "include": ["src/app/worker/**/*", "src/modules/*/worker/**/*"],
-    "references": [{ "path": "./tsconfig.shared.json" }]
+    "references": [{ "path": "./tsconfig.neutral.json" }]
 }

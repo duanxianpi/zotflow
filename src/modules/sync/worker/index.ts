@@ -12,9 +12,9 @@ import { SyncTask } from "modules/sync/worker/sync-task";
 
 import type { Backend } from "modules/backend/worker";
 import type { Converter } from "modules/convert/worker";
-import type { AnyIDBZoteroItem } from "modules/store/shared/schema";
+import type { AnyIDBZoteroItem } from "modules/store/core/schema";
 import type { ZotFlowDB } from "modules/store/worker";
-import type { ConflictsFacade, SyncFacade } from "modules/sync/shared/rpc";
+import type { ConflictsFacade, SyncFacade } from "modules/sync/protocol/rpc";
 import type { TaskManager } from "modules/tasks/worker";
 import type { SyncLog } from "modules/sync/worker/sync";
 import type { SyncModes } from "modules/sync/worker/settings";

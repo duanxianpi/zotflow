@@ -15,7 +15,7 @@ import { db } from "../fakes/db";
 import { createLocalItems, newLocalItem } from "modules/store/worker";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
-import type { AnyIDBZoteroItem } from "modules/store/shared/schema";
+import type { AnyIDBZoteroItem } from "modules/store/core/schema";
 import type { SyncHarness } from "../fakes/sync-harness";
 
 let h: SyncHarness;

@@ -1,6 +1,6 @@
-import { defineSlice } from "modules/settings/shared/slice";
+import { defineSlice } from "modules/settings/core/slice";
 
-import type { Backend } from "modules/connection/shared/config";
+import type { Backend } from "modules/connection/core/config";
 
 /**
  * The Zotero account an API key belongs to, as last verified. Kept on this

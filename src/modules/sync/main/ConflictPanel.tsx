@@ -11,7 +11,7 @@ import type {
     ConflictResolution,
     FieldDiff,
     ResolutionOutcome,
-} from "modules/sync/shared/conflicts";
+} from "modules/sync/protocol/conflicts";
 import type { DiffSegment } from "modules/sync/main/word-diff";
 
 /* ================================================================ */

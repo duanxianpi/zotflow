@@ -10,7 +10,7 @@
     "include": ["**/*.ts"],
     "exclude": [".csl-fixtures"],
     "references": [
-        { "path": "../tsconfig.shared.json" },
+        { "path": "../tsconfig.neutral.json" },
         { "path": "../tsconfig.worker.json" },
         { "path": "../tsconfig.main.json" }
     ]

@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => ({
     plugins: [
         tsconfigPaths({
             projects: [
-                "tsconfig.shared.json",
+                "tsconfig.neutral.json",
                 "tsconfig.worker.json",
                 "tsconfig.main.json",
                 "tests/tsconfig.json",

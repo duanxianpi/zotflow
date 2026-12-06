@@ -6,7 +6,7 @@
  */
 import Dexie from "dexie";
 
-import { settleJournal } from "modules/store/shared/decide";
+import { settleJournal } from "modules/store/core/decide";
 import {
     leaveGroup,
     readKey,
@@ -14,7 +14,7 @@ import {
     SyncWriter,
 } from "modules/store/worker/commit";
 
-import type { IDBZoteroCollection } from "modules/store/shared/schema";
+import type { IDBZoteroCollection } from "modules/store/core/schema";
 import type { ZotFlowDB } from "modules/store/worker/db";
 
 function libraryRange(

@@ -1,5 +1,5 @@
 import type { LibraryConfig } from "modules/sync/main/settings";
-import type { LibrarySyncMode } from "modules/sync/shared/sync";
+import type { LibrarySyncMode } from "modules/sync/core/sync";
 
 /** The modes the worker takes (`syncModes.set`), from the settings. */
 export function syncModes(

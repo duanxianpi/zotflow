@@ -3,7 +3,7 @@
     // project that owns a file through these references.
     "files": [],
     "references": [
-        { "path": "./tsconfig.shared.json" },
+        { "path": "./tsconfig.neutral.json" },
         { "path": "./tsconfig.worker.json" },
         { "path": "./tsconfig.main.json" },
         { "path": "./tests/tsconfig.json" }

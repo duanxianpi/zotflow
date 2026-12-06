@@ -5,7 +5,7 @@ import { createWorkerClient } from "app/main/worker-client";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type * as Comlink from "comlink";
-import type { WorkerApi } from "app/shared/rpc";
+import type { WorkerApi } from "app/protocol/rpc";
 
 interface Echo {
     hi(name: string): Promise<string>;

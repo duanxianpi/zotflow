@@ -1,6 +1,10 @@
 import { toDisposable } from "common/lifecycle";
 
-import type { AppEventName, AppEvents, EventEnvelope } from "app/shared/events";
+import type {
+    AppEventName,
+    AppEvents,
+    EventEnvelope,
+} from "app/protocol/events";
 import type { GenerationTracker } from "app/main/generation";
 import type { Disposable } from "common/lifecycle";
 

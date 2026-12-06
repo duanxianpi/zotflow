@@ -1,4 +1,4 @@
-import type { IDBMetaClaim } from "modules/store/shared/schema";
+import type { IDBMetaClaim } from "modules/store/worker/rows";
 import type { ZotFlowDB } from "modules/store/worker/db";
 
 /** Which vault's connection a claim names. */

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { WorkerRuntime } from "app/worker/runtime";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
-import type { HostApi } from "app/shared/hosts";
+import type { HostApi } from "app/protocol/hosts";
 import type { ConnectionPart, LayerScope, Part } from "app/worker/runtime";
 
 interface Global {

@@ -5,7 +5,7 @@ import type {
     ITaskResult,
     TaskStatus,
     TaskType,
-} from "modules/tasks/shared/tasks";
+} from "modules/tasks/core/tasks";
 
 /** Where a task writes its log. */
 export type TaskLog = (

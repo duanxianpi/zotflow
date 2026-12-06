@@ -1,4 +1,4 @@
-import type { WebDavCredentials } from "modules/webdav/shared/credentials";
+import type { WebDavCredentials } from "modules/webdav/core/credentials";
 import type { WebDavSettings } from "modules/webdav/main/settings";
 
 /**

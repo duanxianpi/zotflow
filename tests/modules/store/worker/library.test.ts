@@ -15,7 +15,7 @@ import {
 import { createTestStore, seedItem, seedLibrary } from "../test-store";
 
 import type { ZotFlowDB } from "modules/store/worker";
-import type { IDBZoteroCollection } from "modules/store/shared/schema";
+import type { IDBZoteroCollection } from "modules/store/core/schema";
 
 const LIB = 1;
 

@@ -4,7 +4,7 @@ import { errorMessage } from "common/error";
 import type { SettingDefinitionPage, Setting } from "obsidian";
 import type { Logger, Notifier } from "app/main/context";
 import type { Settings, SettingsPage } from "modules/settings/main";
-import type { WebDavFacade } from "modules/webdav/shared/rpc";
+import type { WebDavFacade } from "modules/webdav/protocol/rpc";
 
 const CONTEXT = "Settings";
 

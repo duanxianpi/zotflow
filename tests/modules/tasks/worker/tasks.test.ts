@@ -12,7 +12,7 @@ import { BaseTask, TaskManager } from "modules/tasks/worker";
 import { createFakeLog } from "../../sync/fakes/log";
 
 import type { FakeLog } from "../../sync/fakes/log";
-import type { ITaskInfo } from "modules/tasks/shared/tasks";
+import type { ITaskInfo } from "modules/tasks/core/tasks";
 
 let host: FakeLog;
 let manager: TaskManager;

@@ -10,8 +10,8 @@ import {
     joinGroup,
     markForRecreation,
     onRemoteObject,
-} from "modules/store/shared/decide";
-import { normalizeCollection } from "modules/store/shared/normalize";
+} from "modules/store/core/decide";
+import { normalizeCollection } from "modules/store/core/normalize";
 import {
     deleteCollections,
     deleteQueueEntry,
@@ -32,23 +32,20 @@ import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { abortableSleep } from "common/timers";
 
 import type { Backend, LibraryRef } from "modules/backend/worker";
-import type {
-    AnyIDBZoteroItem,
-    ItemDataJSON,
-} from "modules/store/shared/schema";
+import type { AnyIDBZoteroItem, ItemDataJSON } from "modules/store/core/schema";
 import type {
     FollowUp,
     WriteObject,
     WriteResult,
-} from "modules/store/shared/decide";
-import type { KeyState } from "modules/store/shared/model";
+} from "modules/store/core/decide";
+import type { KeyState } from "modules/store/core/model";
 import type { ZotFlowDB } from "modules/store/worker";
 import type { AnyZoteroItem } from "common/zotero/api";
 import type {
     ItemIdentifier,
     LibrarySyncMode,
     SyncResult,
-} from "modules/sync/shared/sync";
+} from "modules/sync/core/sync";
 import type { LibraryModes } from "modules/sync/worker/library";
 
 /* ================================================================ */
@@ -175,7 +172,7 @@ function ref(libraryType: "user" | "group", libraryID: number): LibraryRef {
  * Bidirectional sync engine, after Zotero's (docs/sync-architecture.md §4):
  * per library, upload first and download after; a download is consistent
  * (one library version throughout) and moves the cursor only when complete;
- * every decision is a pure function in `modules/store/shared/decide.ts`, applied in a
+ * every decision is a pure function in `modules/store/core/decide.ts`, applied in a
  * Dexie transaction that re-reads the object's state first. It reads and
  * writes Zotero only through its backend.
  */

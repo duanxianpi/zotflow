@@ -3,7 +3,7 @@ import { WEBDAV_SETTINGS } from "modules/webdav/main/settings";
 import { WebDavSettingsPage } from "modules/webdav/main/settings-page";
 import { Disposer } from "common/lifecycle";
 
-import type { WebDavCredentials } from "modules/webdav/shared/credentials";
+import type { WebDavCredentials } from "modules/webdav/core/credentials";
 import type { Feature } from "app/main/context";
 
 /**

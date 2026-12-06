@@ -8,11 +8,7 @@ import { EventRouter } from "app/main/event-router";
 import { GenerationTracker } from "app/main/generation";
 import { onTaskFinished, TaskMonitor } from "modules/tasks/main/task-monitor";
 
-import type {
-    ITaskInfo,
-    TaskStatus,
-    TaskType,
-} from "modules/tasks/shared/tasks";
+import type { ITaskInfo, TaskStatus, TaskType } from "modules/tasks/core/tasks";
 
 function task(
     id: string,

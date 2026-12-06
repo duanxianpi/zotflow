@@ -8,8 +8,8 @@ import {
     mergeBase,
     mergeConflictFields,
     mergedData,
-} from "modules/store/shared/decide";
-import { sameContent } from "modules/store/shared/reconcile";
+} from "modules/store/core/decide";
+import { sameContent } from "modules/store/core/reconcile";
 import {
     deleteQueueEntry,
     putGroup,
@@ -26,8 +26,8 @@ import type {
     IDBSyncConflict,
     ItemDataJSON,
     SyncConflictKind,
-} from "modules/store/shared/schema";
-import type { KeyState } from "modules/store/shared/model";
+} from "modules/store/core/schema";
+import type { KeyState } from "modules/store/core/model";
 import type { ZotFlowDB } from "modules/store/worker";
 import type {
     ConflictAction,
@@ -38,7 +38,7 @@ import type {
     FieldMerge,
     ItemConflictType,
     ResolutionOutcome,
-} from "modules/sync/shared/conflicts";
+} from "modules/sync/protocol/conflicts";
 import type { SyncLog } from "modules/sync/worker/sync";
 
 /** Fields never shown in a conflict: identity, timestamps and ZotFlow-only flags. */

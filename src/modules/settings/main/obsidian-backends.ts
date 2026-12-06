@@ -1,4 +1,4 @@
-import { DEVICE_STORAGE_KEY } from "modules/settings/shared/files";
+import { DEVICE_STORAGE_KEY } from "modules/settings/core/files";
 
 import type { Plugin } from "obsidian";
 import type { SettingsBackends } from "modules/settings/main/store";

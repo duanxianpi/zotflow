@@ -7,7 +7,7 @@ import {
     parseDigestChallenge,
 } from "modules/webdav/worker/digest";
 
-import type { WebDavCredentials } from "modules/webdav/shared/credentials";
+import type { WebDavCredentials } from "modules/webdav/core/credentials";
 import type { DigestChallenge } from "modules/webdav/worker/digest";
 
 const CONTEXT = "WebDav";

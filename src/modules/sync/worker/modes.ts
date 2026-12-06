@@ -1,4 +1,4 @@
-import type { LibrarySyncMode } from "modules/sync/shared/sync";
+import type { LibrarySyncMode } from "modules/sync/core/sync";
 
 /**
  * The sync modes a library allows and the one it starts with: none but

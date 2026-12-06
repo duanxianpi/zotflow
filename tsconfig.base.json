@@ -1,6 +1,6 @@
 {
     // Compiler options shared by every project. The projects themselves
-    // (tsconfig.{shared,worker,main}.json, tests/tsconfig.json) add the
+    // (tsconfig.{neutral,worker,main}.json, tests/tsconfig.json) add the
     // runtime's `lib` and the files it may contain; tsconfig.json lists them.
     //
     // Projects are composite so the editor and `tsc -b` check each file

@@ -6,9 +6,10 @@ import { libraryModes } from "modules/sync/worker/modes";
 
 import type { AccountFacts } from "modules/backend/worker";
 import type { LibraryAccess } from "modules/backend/worker";
-import type { IDBZoteroKey } from "modules/store/shared/schema";
+import type { IDBZoteroKey } from "modules/store/core/schema";
 import type { ZotFlowDB } from "modules/store/worker";
-import type { LibraryRow, LibrarySyncMode } from "modules/sync/shared/sync";
+import type { LibrarySyncMode } from "modules/sync/core/sync";
+import type { LibraryRow } from "modules/sync/protocol/libraries";
 
 /** A version-0 library row's sync time: the time it was first stored (1.x). */
 function nowSeconds(): string {

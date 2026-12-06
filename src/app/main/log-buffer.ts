@@ -1,4 +1,4 @@
-import type { LogLevel } from "app/shared/hosts";
+import type { LogLevel } from "app/protocol/hosts";
 import type { Logger } from "app/main/context";
 
 /** One log record. */

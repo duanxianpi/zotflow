@@ -25,16 +25,16 @@ import {
     mutateItem,
     newLocalItem,
 } from "modules/store/worker";
-import { deriveIndexFields } from "modules/store/shared/normalize";
+import { deriveIndexFields } from "modules/store/core/normalize";
 import { db } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
 import type { FakeLibraryHandle } from "../fakes/zotero-server";
-import type { AnyIDBZoteroItem } from "modules/store/shared/schema";
+import type { AnyIDBZoteroItem } from "modules/store/core/schema";
 import type { ZoteroItem } from "common/zotero/api";
 import type { NoteData } from "common/zotero/item-data";
-import type { ConflictAction } from "modules/sync/shared/conflicts";
+import type { ConflictAction } from "modules/sync/protocol/conflicts";
 
 const STEPS = 30;
 const SEEDS = process.env.ZF_SYNC_MODEL_SEED

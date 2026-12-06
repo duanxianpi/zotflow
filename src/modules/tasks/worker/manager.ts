@@ -1,5 +1,5 @@
 import type { BaseTask, TaskLog } from "modules/tasks/worker/base";
-import type { ITaskInfo } from "modules/tasks/shared/tasks";
+import type { ITaskInfo } from "modules/tasks/core/tasks";
 
 /** Finished tasks kept for the Activity Center's history. */
 const MAX_TASKS = 50;

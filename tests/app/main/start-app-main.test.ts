@@ -5,8 +5,8 @@ import { toDisposable } from "common/lifecycle";
 
 import type * as Comlink from "comlink";
 import type { Plugin } from "obsidian";
-import type { HostApi } from "app/shared/hosts";
-import type { AppWorkerEntry } from "app/shared/rpc";
+import type { HostApi } from "app/protocol/hosts";
+import type { AppWorkerEntry } from "app/protocol/rpc";
 import type { AppContext, Feature } from "app/main/context";
 import type { Settings } from "modules/settings/main";
 

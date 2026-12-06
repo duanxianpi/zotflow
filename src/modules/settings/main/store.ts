@@ -4,16 +4,16 @@ import {
     parseDeviceFile,
     serializeDataFile,
     serializeDeviceFile,
-} from "modules/settings/shared/files";
-import { planOpen } from "modules/settings/shared/open";
-import { readSlice } from "modules/settings/shared/read";
-import { indexKeys, isUsable, sameValue } from "modules/settings/shared/slice";
+} from "modules/settings/core/files";
+import { planOpen } from "modules/settings/core/open";
+import { readSlice } from "modules/settings/core/read";
+import { indexKeys, isUsable, sameValue } from "modules/settings/core/slice";
 import { toDisposable } from "common/lifecycle";
 
-import type { LogLevel } from "app/shared/hosts";
-import type { SettingsSlice } from "modules/settings/shared/slice-types";
-import type { DataFile } from "modules/settings/shared/files";
-import type { IndexedKey } from "modules/settings/shared/slice";
+import type { LogLevel } from "app/protocol/hosts";
+import type { SettingsSlice } from "modules/settings/core/slice-types";
+import type { DataFile } from "modules/settings/core/files";
+import type { IndexedKey } from "modules/settings/core/slice";
 import type { Disposable } from "common/lifecycle";
 
 const CONTEXT = "Settings";

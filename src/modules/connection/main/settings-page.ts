@@ -9,13 +9,13 @@ import type {
     Setting,
 } from "obsidian";
 import type { Logger, Notifier } from "app/main/context";
-import type { Backend } from "modules/connection/shared/config";
+import type { Backend } from "modules/connection/core/config";
 import type {
     ConnectionManager,
     ConnectionStatus,
     LeaveCheck,
 } from "modules/connection/main/manager";
-import type { PendingWork } from "modules/sync/shared/rpc";
+import type { PendingWork } from "modules/sync/protocol/rpc";
 import type { Settings, SettingsPage } from "modules/settings/main";
 
 const CONTEXT = "Settings";

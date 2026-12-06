@@ -8,7 +8,7 @@
  * gets is plain (`<p>text</p>`): the editor's Markdown conversion has no
  * bearing on sync.
  */
-import { toZoteroDate } from "modules/store/shared/normalize";
+import { toZoteroDate } from "modules/store/core/normalize";
 import {
     createLocalItems,
     deleteLocalItems,
@@ -16,7 +16,7 @@ import {
     newLocalItem,
 } from "modules/store/worker";
 
-import type { AnyIDBZoteroItem } from "modules/store/shared/schema";
+import type { AnyIDBZoteroItem } from "modules/store/core/schema";
 import type { ZotFlowDB } from "modules/store/worker";
 import type { ZoteroItemData } from "common/zotero/item-data";
 

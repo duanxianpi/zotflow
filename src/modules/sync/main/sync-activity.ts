@@ -6,9 +6,9 @@ import { Disposer, toDisposable } from "common/lifecycle";
 import type { App } from "obsidian";
 import type { Logger, Notifier, PendingEdits } from "app/main/context";
 import type { Disposable } from "common/lifecycle";
-import type { AsyncFacade } from "app/shared/connection";
-import type { ConflictsFacade, SyncFacade } from "modules/sync/shared/rpc";
-import type { ConflictItemInfo } from "modules/sync/shared/conflicts";
+import type { AsyncFacade } from "app/protocol/connection";
+import type { ConflictsFacade, SyncFacade } from "modules/sync/protocol/rpc";
+import type { ConflictItemInfo } from "modules/sync/protocol/conflicts";
 import type { TaskEvents } from "modules/tasks/main";
 
 export interface SyncActivityDeps {

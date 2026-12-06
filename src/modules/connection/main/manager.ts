@@ -2,26 +2,26 @@ import {
     CONNECTION_SETTINGS,
     NO_WEB_ACCOUNT,
 } from "modules/connection/main/settings";
-import { connectionIdentity } from "modules/connection/shared/identity";
+import { connectionIdentity } from "modules/connection/core/identity";
 import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
 
-import type { ConnectOutcome } from "app/shared/connection";
+import type { ConnectOutcome } from "app/protocol/connection";
 import type { Logger, NoticeLink, Notifier } from "app/main/context";
 import type {
     LocalAuthorization,
     LocalZoteroFacts,
-} from "modules/backend/shared/local";
-import type { ConnectionInfo, WebKeyInfo } from "modules/connection/shared/rpc";
+} from "modules/backend/protocol/local";
 import type {
-    Backend,
-    ConnectionConfig,
-} from "modules/connection/shared/config";
+    ConnectionInfo,
+    WebKeyInfo,
+} from "modules/connection/protocol/rpc";
+import type { Backend, ConnectionConfig } from "modules/connection/core/config";
 import type {
     ConnectionSettings,
     LocalAccount,
     WebAccount,
 } from "modules/connection/main/settings";
-import type { PendingWork } from "modules/sync/shared/rpc";
+import type { PendingWork } from "modules/sync/protocol/rpc";
 import type { Settings } from "modules/settings/main";
 import type { Disposable } from "common/lifecycle";
 

@@ -11,22 +11,25 @@ import {
 } from "modules/connection/main/settings";
 import { hashApiKey } from "modules/connection/main/key-hash";
 import { ConnectionManager, KEYS_PAGE } from "modules/connection/main/manager";
-import { connectionIdentity } from "modules/connection/shared/identity";
+import { connectionIdentity } from "modules/connection/core/identity";
 import { SettingsStore } from "modules/settings/main/store";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { SYNC_SETTINGS } from "modules/sync/main/settings";
 import { WEBDAV_SETTINGS } from "modules/webdav/main/settings";
 
-import type { ConnectOutcome } from "app/shared/connection";
+import type { ConnectOutcome } from "app/protocol/connection";
 import type {
     LocalAuthorization,
     LocalZoteroFacts,
-} from "modules/backend/shared/local";
-import type { ConnectionInfo, WebKeyInfo } from "modules/connection/shared/rpc";
-import type { ConnectionConfig } from "modules/connection/shared/config";
+} from "modules/backend/protocol/local";
+import type {
+    ConnectionInfo,
+    WebKeyInfo,
+} from "modules/connection/protocol/rpc";
+import type { ConnectionConfig } from "modules/connection/core/config";
 import type { ConnectionManagerDeps } from "modules/connection/main/manager";
 import type { SettingsBackends } from "modules/settings/main/store";
-import type { PendingWork } from "modules/sync/shared/rpc";
+import type { PendingWork } from "modules/sync/protocol/rpc";
 
 const ALICE: WebKeyInfo = { userID: 7, username: "alice" };
 const BOB: WebKeyInfo = { userID: 8, username: "bob" };

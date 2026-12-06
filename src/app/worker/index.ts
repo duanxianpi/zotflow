@@ -1,7 +1,7 @@
-import { CONNECTION_FACADES } from "app/shared/rpc";
+import { CONNECTION_FACADES } from "app/protocol/rpc";
 import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
-import { connectionIdentity } from "modules/connection/shared/identity";
+import { connectionIdentity } from "modules/connection/core/identity";
 import {
     createLocalZotero,
     createWebKeys,
@@ -16,7 +16,7 @@ import {
 import { createTasksFacade, TaskManager } from "modules/tasks/worker";
 import { createWebDav } from "modules/webdav/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
-import { installErrorTransfer } from "common/rpc";
+import { installErrorTransfer } from "app/protocol/error-transfer";
 import { abortableSleep } from "common/timers";
 
 import type {
@@ -24,10 +24,10 @@ import type {
     ConnectionApi,
     GlobalApi,
     WorkerApi,
-} from "app/shared/rpc";
+} from "app/protocol/rpc";
 import type { ConnectionPart, LayerScope, Part } from "app/worker/runtime";
-import type { HostApi, LogLevel } from "app/shared/hosts";
-import type { ConnectionConfig } from "modules/connection/shared/config";
+import type { HostApi, LogLevel } from "app/protocol/hosts";
+import type { ConnectionConfig } from "modules/connection/core/config";
 import type { WebDavGlobal } from "modules/webdav/worker";
 
 /** Global facades the composition builds; the runtime adds `runtime` itself. */
@@ -36,7 +36,7 @@ type BuiltGlobalApi = Omit<GlobalApi, "runtime">;
 /**
  * The worker's composition root (architecture decision 7): the one place
  * that knows which module goes into which layer. A module that moves in
- * adds its factory call here and its facade to `app/shared/rpc`.
+ * adds its factory call here and its facade to `app/protocol/rpc`.
  */
 /** A layer's log, under one context; nobody waits for it. */
 function logTo(scope: LayerScope, context: string) {

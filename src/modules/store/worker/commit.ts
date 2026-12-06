@@ -12,10 +12,10 @@
  * await nothing but Dexie inside it. The database is the connection's
  * store, passed in: there is no module-level one.
  */
-import { deriveIndexFields } from "modules/store/shared/normalize";
-import { deriveSyncStatus, treeFingerprint } from "modules/store/shared/model";
+import { deriveIndexFields } from "modules/store/core/normalize";
+import { deriveSyncStatus, treeFingerprint } from "modules/store/core/model";
 
-import type { KeyState } from "modules/store/shared/model";
+import type { KeyState } from "modules/store/core/model";
 import type { ZotFlowDB } from "modules/store/worker/db";
 import type { Table } from "dexie";
 import type {
@@ -23,7 +23,7 @@ import type {
     IDBSyncConflict,
     IDBSyncGroup,
     IDBSyncQueueEntry,
-} from "modules/store/shared/schema";
+} from "modules/store/core/schema";
 
 /** The tables a sync transaction spans. */
 export function syncTables(db: ZotFlowDB): Table[] {

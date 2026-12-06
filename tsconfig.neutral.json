@@ -1,0 +1,16 @@
+{
+    // Code tied to neither thread: src/common, what the threads exchange
+    // (protocol/) and each module's model and pure rules (core/). Plain
+    // ECMAScript: no DOM, no worker globals.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ES2022"],
+        "outDir": "node_modules/.cache/tsc/neutral"
+    },
+    "include": [
+        "src/common/**/*",
+        "src/app/protocol/**/*",
+        "src/modules/*/protocol/**/*",
+        "src/modules/*/core/**/*"
+    ]
+}

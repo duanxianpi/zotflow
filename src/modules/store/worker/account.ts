@@ -1,4 +1,4 @@
-import type { IDBZoteroGroup, IDBZoteroKey } from "modules/store/shared/schema";
+import type { IDBZoteroGroup, IDBZoteroKey } from "modules/store/core/schema";
 import type { ZotFlowDB } from "modules/store/worker/db";
 
 /**

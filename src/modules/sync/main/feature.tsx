@@ -12,7 +12,7 @@ import { SYNC_SETTINGS } from "modules/sync/main/settings";
 
 import type { Feature } from "app/main/context";
 import type { SyncSettings } from "modules/sync/main/settings";
-import type { LibrarySyncMode } from "modules/sync/shared/sync";
+import type { LibrarySyncMode } from "modules/sync/core/sync";
 
 /**
  * Sync on the main thread: the "Sync all libraries" command, the notices

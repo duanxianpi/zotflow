@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 
 import type { App } from "obsidian";
 import type { Root } from "react-dom/client";
-import type { ConflictItemInfo } from "modules/sync/shared/conflicts";
+import type { ConflictItemInfo } from "modules/sync/protocol/conflicts";
 
 function formatTime(iso: string | undefined): string {
     if (!iso) return "";

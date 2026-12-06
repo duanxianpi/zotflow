@@ -67,7 +67,7 @@ const inlineWorkerPlugin = {
 
         build.onLoad({ filter: /.*/, namespace: "worker-code" }, async () => {
             const workerEntry = path.resolve("src/app/worker/entry.ts");
-            // The worker bundle draws on every module's worker/ and shared/
+            // The worker bundle draws on every module's worker/, core/ and protocol/
             // and on src/common: watch the whole tree.
             const absoluteWatchFiles = (await listFilesRecursive("src")).map(
                 (file) => path.join("src", file),

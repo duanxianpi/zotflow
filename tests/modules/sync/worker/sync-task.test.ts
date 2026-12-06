@@ -21,9 +21,9 @@ import { createFakeZoteroServer } from "../fakes/zotero-server";
 
 import type { FakeLog } from "../fakes/log";
 import type { FakeZoteroServer } from "../fakes/zotero-server";
-import type { ItemIdentifier, SyncResult } from "modules/sync/shared/sync";
+import type { ItemIdentifier, SyncResult } from "modules/sync/core/sync";
 import type { AfterSync, SyncEngine } from "modules/sync/worker";
-import type { ITaskInfo } from "modules/tasks/shared/tasks";
+import type { ITaskInfo } from "modules/tasks/core/tasks";
 
 const LIB = 1;
 
