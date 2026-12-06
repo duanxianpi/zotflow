@@ -1,8 +1,10 @@
-import { App, Modal } from "obsidian";
-import { createRoot, type Root } from "react-dom/client";
+import { Modal } from "obsidian";
 import * as React from "react";
+import { createRoot } from "react-dom/client";
 
-import type { ConflictItemInfo } from "worker/services/conflict";
+import type { App } from "obsidian";
+import type { Root } from "react-dom/client";
+import type { ConflictItemInfo } from "sync/contracts/conflicts";
 
 function formatTime(iso: string | undefined): string {
     if (!iso) return "";
@@ -103,13 +105,13 @@ export class ConflictDetailsModal extends Modal {
         this.setTitle("Why is this a conflict?");
     }
 
-    onOpen() {
+    override onOpen() {
         this.contentEl.empty();
         this.root = createRoot(this.contentEl);
         this.root.render(<ConflictDetails entry={this.entry} />);
     }
 
-    onClose() {
+    override onClose() {
         this.root?.unmount();
         this.root = null;
         this.contentEl.empty();

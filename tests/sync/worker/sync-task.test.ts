@@ -112,6 +112,9 @@ describe("sync task reporting", () => {
                     result({
                         successCount: 2,
                         failCount: 1,
+                        failures: [
+                            { libraryID: 42, name: "Group", message: "Forbidden" },
+                        ],
                         changedItems: [
                             { libraryID: LIB, itemKey: "A" },
                             { libraryID: LIB, itemKey: "B" },
@@ -126,6 +129,7 @@ describe("sync task reporting", () => {
         expect(task.getInfo().result).toEqual({
             successCount: 2,
             failCount: 1,
+            failures: [{ subject: "42", message: "Forbidden" }],
             details: { libraries: 3, synced: 2, failed: 1, changedItems: 2 },
         });
     });
@@ -502,6 +506,26 @@ describe("the sync layer", () => {
         await finished(tasks, sync.sync.sync());
 
         expect(changed).toEqual([[USER_ID]]);
+    });
+
+    test("the remote count looks the library's type up", async () => {
+        const { sync, tasks } = layer();
+        await finished(tasks, sync.sync.sync());
+        server.library(USER_ID).addItem({ key: "AAAAAAAA" });
+        server.library(777).addItem({ key: "BBBBBBBB" });
+        server.library(777).addItem({ key: "CCCCCCCC" });
+
+        expect(await sync.sync.countRemoteChanges(USER_ID)).toBe(1);
+        expect(await sync.sync.countRemoteChanges(777)).toBe(2);
+        expect(server.requestsFor("/groups/777/items")).not.toHaveLength(0);
+    });
+
+    test("the remote count of a library not stored is refused", async () => {
+        const { sync } = layer();
+
+        await expect(sync.sync.countRemoteChanges(USER_ID)).rejects.toThrow(
+            /not stored/,
+        );
     });
 
     test("task updates are reported", async () => {

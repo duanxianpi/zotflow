@@ -1,3 +1,4 @@
+import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { Listeners } from "shared/listeners";
 import { libraryRows, storeAccount } from "sync/worker/account";
 import { ConflictResolver } from "sync/worker/conflict";
@@ -145,6 +146,17 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
                     await store.keys.get(deps.accountKey()),
                     modes,
                 );
+            },
+            async countRemoteChanges(libraryID) {
+                const library = await store.libraries.get(libraryID);
+                if (library === undefined) {
+                    throw new ZotFlowError(
+                        ZotFlowErrorCode.RESOURCE_MISSING,
+                        "SyncFacade",
+                        `Library ${libraryID} is not stored`,
+                    );
+                }
+                return engine.countRemoteChanges(library.type, libraryID);
             },
             snapshot: () => libraries.snapshot(),
         },

@@ -1,5 +1,6 @@
 import type { App, Plugin } from "obsidian";
 
+import type { ActivitySlots } from "activity/main";
 import type { ConnectOutcome } from "app/contracts/connection";
 import type { LogLevel } from "app/contracts/hosts";
 import type { EventRouter } from "app/main/event-router";
@@ -30,6 +31,20 @@ export interface NoticeLink {
 export interface Notifier {
     /** A notice with a link stays until dismissed, so it can be clicked. */
     notify(type: NoticeType, message: string, link?: NoticeLink): void;
+}
+
+/** Writes an editor's waiting edits now; resolves once the worker has them. */
+export type EditFlusher = () => Promise<void>;
+
+/**
+ * Edits open editors hold back while the user types, written on demand
+ * (before a sync). An editor registers its flusher while it is open.
+ */
+export interface PendingEdits {
+    /** Registers `flush`; returns the unregister function. */
+    register(flush: EditFlusher): () => void;
+    /** Writes every waiting edit. Never rejects: a failed write is logged. */
+    flushAll(): Promise<void>;
 }
 
 /**
@@ -64,6 +79,10 @@ export interface AppContext {
     readonly settings: Settings;
     /** Add pages to ZotFlow's settings tab. */
     readonly settingsPages: SettingsPageSlots;
+    /** Add pages to the Activity Center, and open it. */
+    readonly activity: ActivitySlots;
+    /** Edits open editors hold back; written before a sync. */
+    readonly pendingEdits: PendingEdits;
 }
 
 /**

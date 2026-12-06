@@ -131,3 +131,11 @@ export const MarkdownRenderer = {
         MarkdownRenderer.calls.length = 0;
     },
 };
+
+export function addIcon(): never {
+    return notAvailable("addIcon");
+}
+
+export function setIcon(): never {
+    return notAvailable("setIcon");
+}

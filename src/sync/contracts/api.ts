@@ -26,6 +26,11 @@ export interface SyncFacade {
     refreshAccount(): Promise<AccountSummary>;
     /** The account's libraries, for the settings page and the Sync page. */
     libraries(): Promise<LibraryRow[]>;
+    /**
+     * How many items a sync of the library would download or remove, asked
+     * of the server (one versions request; two when something was deleted).
+     */
+    countRemoteChanges(libraryID: number): Promise<number>;
     /** Every library's mode and access, for the main thread's mirror. */
     snapshot(): Promise<LibrarySnapshotEntry[]>;
 }

@@ -45,6 +45,7 @@ function deps(features: Feature[]) {
                 notify,
                 settings: {} as Settings,
                 settingsPages: { register: vi.fn(), refresh: vi.fn() },
+                activity: { register: vi.fn(), open: vi.fn() },
                 features,
             }),
     };

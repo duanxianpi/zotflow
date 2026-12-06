@@ -3,12 +3,12 @@
  * written on demand before a sync.
  */
 import { describe, test, expect } from "vitest";
-import { PendingEdits } from "services/pending-edits";
-import { LogService } from "services/log-service";
+import { PendingEdits } from "app/main/pending-edits";
+import { LogBuffer } from "app/main/log-buffer";
 
 describe("PendingEdits", () => {
     test("flushAll waits for every registered editor's write", async () => {
-        const edits = new PendingEdits(new LogService());
+        const edits = new PendingEdits(new LogBuffer());
         const written: string[] = [];
         edits.register(async () => {
             await new Promise((r) => setTimeout(r, 5));
@@ -24,7 +24,7 @@ describe("PendingEdits", () => {
     });
 
     test("an unregistered editor is not flushed", async () => {
-        const edits = new PendingEdits(new LogService());
+        const edits = new PendingEdits(new LogBuffer());
         let flushed = false;
         const unregister = edits.register(async () => {
             flushed = true;
@@ -37,7 +37,7 @@ describe("PendingEdits", () => {
     });
 
     test("a failed write is logged and does not stop the others", async () => {
-        const log = new LogService();
+        const log = new LogBuffer();
         const edits = new PendingEdits(log);
         let other = false;
         edits.register(() => Promise.reject(new Error("worker gone")));
@@ -48,6 +48,6 @@ describe("PendingEdits", () => {
         await expect(edits.flushAll()).resolves.toBeUndefined();
 
         expect(other).toBe(true);
-        expect(log.logs.some((l) => l.level === "error" && /pending edit/.test(l.message))).toBe(true);
+        expect(log.entries.some((l) => l.level === "error" && /pending edit/.test(l.message))).toBe(true);
     });
 });

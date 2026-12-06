@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
 
@@ -16,6 +17,17 @@ export default defineConfig({
             ],
         }),
     ],
+    resolve: {
+        alias: {
+            // The obsidian package ships types only. Main-thread modules a
+            // test pulls in may import its runtime: an inert stub that throws
+            // if a test ever calls into it.
+            obsidian: path.resolve(
+                import.meta.dirname,
+                "tests/stubs/obsidian.ts",
+            ),
+        },
+    },
     test: {
         environment: "node",
         include: ["tests/**/*.test.ts"],

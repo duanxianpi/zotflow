@@ -1,15 +1,15 @@
-import React, { useState, useEffect, useCallback } from "react";
 import { Platform } from "obsidian";
-import { ObsidianIcon } from "../ObsidianIcon";
-import { workerBridge } from "bridge";
-import { services } from "services/services";
-import { startSync } from "ui/start-sync";
-import { ConflictPanel, groupConflicts } from "./ConflictPanel";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+
+import { ConflictPanel, groupConflicts } from "sync/main/ConflictPanel";
+import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
 import type {
     ConflictItemInfo,
     ConflictResolution,
-} from "worker/services/conflict";
+} from "sync/contracts/conflicts";
+import type { ConflictEntry } from "sync/main/ConflictPanel";
+import type { SyncActivity } from "sync/main/sync-activity";
 
 const RESOLVED_LABEL: Record<ConflictResolution, string> = {
     "keep-local": "kept local",
@@ -18,11 +18,53 @@ const RESOLVED_LABEL: Record<ConflictResolution, string> = {
     "accept-remote-copy": "accepted remote, all fields",
 };
 
-/** React component listing merge conflicts and resolving them one by one. */
-export const ConflictsView: React.FC<{
-    /** Told the number of conflicts whenever the list is (re)loaded. */
-    onCountChange?: (count: number) => void;
-}> = ({ onCountChange }) => {
+/** The Conflicts tab's badge: how many conflicts wait, kept current. */
+export function useConflictCount(sync: SyncActivity): number {
+    const [count, setCount] = useState(0);
+    useEffect(() => {
+        let live = true;
+        const load = async () => {
+            try {
+                const list = await sync.conflicts.list();
+                if (live) setCount(groupConflicts(list).length);
+            } catch (e) {
+                if (live) setCount(0);
+                sync.log.log("debug", "Failed to count conflicts", "Sync", e);
+            }
+        };
+        void load();
+        const subscription = sync.onUpdate(() => void load());
+        return () => {
+            live = false;
+            subscription.dispose();
+        };
+    }, [sync]);
+    return count;
+}
+
+/**
+ * Which conflict to show after a reload: the same one if it is still there;
+ * else the one that took its place (a resolution), else the first. A phone
+ * starts from the list, and goes back to it after a resolution.
+ */
+function nextSelection(
+    previous: ConflictEntry[],
+    selected: string | null,
+    entries: ConflictEntry[],
+): string | null {
+    if (selected !== null && entries.some((e) => e.id === selected)) {
+        return selected;
+    }
+    if (Platform.isPhone) return null;
+    const position = previous.findIndex((e) => e.id === selected);
+    if (position >= 0) {
+        return entries[Math.min(position, entries.length - 1)]?.id ?? null;
+    }
+    return entries[0]?.id ?? null;
+}
+
+/** The Conflicts page: every conflict, resolved one by one. */
+export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
     const [conflicts, setConflicts] = useState<ConflictItemInfo[]>([]);
     const [libraryNames, setLibraryNames] = useState<Map<number, string>>(
         new Map(),
@@ -33,125 +75,87 @@ export const ConflictsView: React.FC<{
     const [loading, setLoading] = useState(true);
     const [hasResolvedConflicts, setHasResolvedConflicts] = useState(false);
     const [syncing, setSyncing] = useState(false);
-
-    const show = useCallback(
-        (
-            list: ConflictItemInfo[],
-            select: (prev: string | null) => string | null,
-        ) => {
-            setConflicts(list);
-            setSelectedConflict(select);
-            onCountChange?.(groupConflicts(list).length);
-        },
-        [onCountChange],
+    // What is shown now, for the next reload's selection.
+    const shown = useRef<{ entries: ConflictEntry[]; selected: string | null }>(
+        { entries: [], selected: null },
     );
+    shown.current.selected = selectedConflict;
 
     const refresh = useCallback(async () => {
         try {
             const [conf, libs] = await Promise.all([
-                workerBridge.conflict.getItemConflicts(),
-                workerBridge.key.getLibraryRows(services.settings),
+                sync.conflicts.list(),
+                sync.sync.libraries(),
             ]);
             setLibraryNames(new Map(libs.map((l) => [l.id, l.name])));
             const entries = groupConflicts(conf);
-            // Keep the selection; else open the first conflict, so the panel
-            // never starts empty — except on a phone, which starts from the list.
-            show(conf, (prev) =>
-                entries.some((e) => e.id === prev)
-                    ? prev
-                    : Platform.isPhone
-                      ? null
-                      : (entries[0]?.id ?? null),
-            );
+            const { entries: previous, selected } = shown.current;
+            shown.current = {
+                entries,
+                selected: nextSelection(previous, selected, entries),
+            };
+            setConflicts(conf);
+            setSelectedConflict(shown.current.selected);
         } catch (e) {
-            services.logService.error(
-                "Failed to load conflicts",
-                "ConflictsView",
-                e,
-            );
+            sync.log.log("error", "Failed to load conflicts", "ConflictsView", e);
         } finally {
             setLoading(false);
         }
-    }, [show]);
+    }, [sync]);
 
     useEffect(() => {
         void refresh();
     }, [refresh]);
 
-    // A sync can raise or settle conflicts.
-    useEffect(
-        () =>
-            services.eventHub.syncFinished.subscribe((task) => {
-                if (task.status === "completed" || task.status === "failed") {
-                    void refresh();
-                }
-            }),
-        [refresh],
-    );
+    // A sync can raise or settle conflicts; a resolution settles them.
+    useEffect(() => {
+        const subscription = sync.onUpdate(() => void refresh());
+        return () => subscription.dispose();
+    }, [sync, refresh]);
 
     const handleResolve = useCallback(
         async (entry: ConflictItemInfo, action: ConflictResolution) => {
             const { libraryID, key } = entry;
-            const position = groupConflicts(conflicts).findIndex(
-                (e) =>
-                    e.primary.libraryID === libraryID && e.primary.key === key,
-            );
             try {
-                await workerBridge.conflict.resolveItemConflict(
-                    libraryID,
-                    key,
-                    action,
-                );
-
-                services.logService.info(
+                await sync.conflicts.resolve(libraryID, key, action);
+                sync.log.log(
+                    "info",
                     `Conflict resolved (${action}): ${key}`,
                     "ConflictsView",
                 );
-                services.notificationService.notify(
+                sync.notify.notify(
                     "success",
                     `Conflict resolved: ${RESOLVED_LABEL[action]}.`,
                 );
-
                 setHasResolvedConflicts(true);
-
-                // Reload: resolving a group member resolves the whole group.
-                // Then move on to the conflict that took this one's place.
-                const remaining =
-                    await workerBridge.conflict.getItemConflicts();
-                // Move on to the conflict that took this one's place; a
-                // phone goes back to the list instead.
-                const entries = groupConflicts(remaining);
-                const next = entries[Math.min(position, entries.length - 1)];
-                show(remaining, () =>
-                    Platform.isPhone ? null : (next?.id ?? null),
-                );
+                // Resolving a group member resolves the whole group; the
+                // reload moves on to the conflict that took its place.
+                await refresh();
             } catch (e) {
-                services.logService.error(
+                sync.log.log(
+                    "error",
                     "Conflict resolution failed",
                     "ConflictsView",
                     e,
                 );
-                services.notificationService.notify(
-                    "error",
-                    "Failed to resolve conflict.",
-                );
+                sync.notify.notify("error", "Failed to resolve conflict.");
             }
         },
-        [conflicts, show],
+        [sync, refresh],
     );
 
     const handleSync = useCallback(async () => {
         setSyncing(true);
         try {
-            await startSync();
-            services.notificationService.notify("success", "Sync started.");
+            await sync.start();
+            sync.notify.notify("success", "Sync started.");
         } catch (e) {
-            services.logService.error("Sync all failed", "ConflictsView", e);
-            services.notificationService.notify("error", "Sync failed.");
+            sync.log.log("error", "Sync all failed", "ConflictsView", e);
+            sync.notify.notify("error", "Sync failed.");
         } finally {
             setSyncing(false);
         }
-    }, []);
+    }, [sync]);
 
     if (loading) {
         return (
@@ -172,6 +176,7 @@ export const ConflictsView: React.FC<{
                 selectedKey={selectedConflict}
                 onSelect={setSelectedConflict}
                 onResolve={handleResolve}
+                onExplain={(entry) => sync.explain(entry)}
             />
             {hasResolvedConflicts && conflicts.length === 0 && (
                 <div className="zotflow-sync-reminder">

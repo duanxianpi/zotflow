@@ -1,12 +1,9 @@
-import React, { useMemo, useState } from "react";
 import { Platform } from "obsidian";
-import { ObsidianIcon } from "../ObsidianIcon";
-import { services } from "services/services";
-import { ConflictDetailsModal } from "./conflict-details-modal";
-import { itemTypeLabel } from "types/zotero-item-type-labels";
-import { diffText } from "./word-diff";
+import React, { useMemo, useState } from "react";
 
-import type { DiffSegment } from "./word-diff";
+import { itemTypeLabel } from "shared/zotero/item-type-labels";
+import { diffText } from "sync/rules/word-diff";
+import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
 import type {
     ConflictAction,
@@ -14,7 +11,8 @@ import type {
     ConflictResolution,
     FieldDiff,
     ResolutionOutcome,
-} from "worker/services/conflict";
+} from "sync/contracts/conflicts";
+import type { DiffSegment } from "sync/rules/word-diff";
 
 /* ================================================================ */
 /*  Helpers                                                         */
@@ -183,7 +181,16 @@ export const ConflictPanel: React.FC<{
         entry: ConflictItemInfo,
         action: ConflictResolution,
     ) => Promise<void>;
-}> = ({ entries, libraryNames, selectedKey, onSelect, onResolve }) => {
+    /** Shows why `entry` is a conflict (the "?" button). */
+    onExplain: (entry: ConflictItemInfo) => void;
+}> = ({
+    entries,
+    libraryNames,
+    selectedKey,
+    onSelect,
+    onResolve,
+    onExplain,
+}) => {
     const selected = entries.find((e) => e.id === selectedKey);
     // A phone has no room for both: the list, or one conflict full-screen.
     const phone = Platform.isPhone;
@@ -241,6 +248,7 @@ export const ConflictPanel: React.FC<{
             members={selected.members}
             libraryName={libraryNames.get(selected.primary.libraryID)}
             onResolve={onResolve}
+            onExplain={onExplain}
             onBack={phone ? () => onSelect(null) : undefined}
         />
     );
@@ -292,9 +300,10 @@ const ConflictResolver: React.FC<{
         entry: ConflictItemInfo,
         action: ConflictResolution,
     ) => Promise<void>;
+    onExplain: (entry: ConflictItemInfo) => void;
     /** Phones: back to the conflict list. */
     onBack?: () => void;
-}> = ({ entry, title, members, libraryName, onResolve, onBack }) => {
+}> = ({ entry, title, members, libraryName, onResolve, onExplain, onBack }) => {
     const isMerge = entry.kind === "changed";
     const isGroup = members.length > 1;
     // A group is described as a whole; its members' own summaries describe each item.
@@ -352,9 +361,7 @@ const ConflictResolver: React.FC<{
                         className="clickable-icon zotflow-conflict-why-btn"
                         aria-label="Why is this a conflict?"
                         title="Why is this a conflict?"
-                        onClick={() =>
-                            new ConflictDetailsModal(services.app, entry).open()
-                        }
+                        onClick={() => onExplain(entry)}
                     >
                         <ObsidianIcon icon="help-circle" />
                     </button>

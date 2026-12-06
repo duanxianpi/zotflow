@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useCallback } from "react";
-import { ObsidianIcon } from "../ObsidianIcon";
-import { workerBridge } from "bridge";
-import { services } from "services/services";
 
-import type { ITaskInfo, TaskType } from "types/tasks";
+import { ObsidianIcon } from "ui-kit/ObsidianIcon";
+
+import type { ITaskInfo, TaskType } from "tasks/contracts/tasks";
+import type { TaskMonitor } from "tasks/main/task-monitor";
 
 const TASK_TYPE_ICONS: Record<TaskType, string> = {
     sync: "refresh-cw",
@@ -45,7 +45,8 @@ const ActiveTaskCard: React.FC<{
     task: ITaskInfo;
     expanded: boolean;
     onToggle: () => void;
-}> = ({ task, expanded, onToggle }) => {
+    cancel: (taskId: string) => void;
+}> = ({ task, expanded, onToggle, cancel }) => {
     const icon = TASK_TYPE_ICONS[task.type] ?? "list";
     const isIndeterminate =
         task.status === "running" && task.progress.total <= 1;
@@ -57,9 +58,9 @@ const ActiveTaskCard: React.FC<{
     const handleCancel = useCallback(
         (e: React.MouseEvent) => {
             e.stopPropagation();
-            workerBridge.cancelTask(task.id);
+            cancel(task.id);
         },
-        [task.id],
+        [task.id, cancel],
     );
 
     const inputJson = formatDetailsJson(task.input);
@@ -220,15 +221,15 @@ const HistoryItem: React.FC<{
 /*  Tasks View                                                      */
 /* ================================================================ */
 
-/** React component displaying active background tasks and session task history. */
-export const TasksView: React.FC = () => {
+/** The Tasks page: running tasks, and this session's finished ones. */
+export const TasksView: React.FC<{
+    monitor: TaskMonitor;
+    cancel: (taskId: string) => void;
+}> = ({ monitor, cancel }) => {
     const [tasks, setTasks] = useState<ITaskInfo[]>([]);
     const [expandedId, setExpandedId] = useState<string | null>(null);
 
-    useEffect(() => {
-        const unsubscribe = services.taskMonitor.subscribe(setTasks);
-        return unsubscribe;
-    }, []);
+    useEffect(() => monitor.subscribe(setTasks), [monitor]);
 
     const activeTasks = tasks.filter(
         (t) => t.status === "running" || t.status === "pending",
@@ -267,6 +268,7 @@ export const TasksView: React.FC = () => {
                                         expandedId === task.id ? null : task.id,
                                     )
                                 }
+                                cancel={cancel}
                             />
                         ))}
                     </div>

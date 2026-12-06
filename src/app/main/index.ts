@@ -3,12 +3,14 @@ import * as Comlink from "comlink";
 import { EventRouter } from "app/main/event-router";
 import { FEATURES } from "app/main/features";
 import { GenerationTracker } from "app/main/generation";
+import { PendingEdits } from "app/main/pending-edits";
 import { createNetHost } from "app/main/net-host";
 import { createWorkerClient } from "app/main/worker-client";
 import { Disposer } from "shared/lifecycle";
 import { installErrorTransfer } from "shared/rpc";
 
 import type { Plugin } from "obsidian";
+import type { ActivitySlots } from "activity/main";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
 import type {
@@ -27,7 +29,7 @@ const CONTEXT = "AppMain";
 /**
  * What `main.ts` hands the composition root: the plugin, the worker's
  * entry, Obsidian's `requestUrl`, the log and notice sinks, the opened
- * settings and the settings tab's page slot.
+ * settings, and the page slots of the settings tab and the Activity Center.
  */
 export interface AppMainDeps {
     plugin: Plugin;
@@ -37,6 +39,7 @@ export interface AppMainDeps {
     notify: Notifier;
     settings: Settings;
     settingsPages: SettingsPageSlots;
+    activity: ActivitySlots;
     /** Defaults to `FEATURES`; tests pass their own. */
     features?: readonly Feature[];
     /** Defaults to `CONNECTION_FACADES`; tests pass their own. */
@@ -116,6 +119,8 @@ export async function startAppMain(deps: AppMainDeps): Promise<Disposable> {
         notify: deps.notify,
         settings: deps.settings,
         settingsPages: deps.settingsPages,
+        activity: deps.activity,
+        pendingEdits: new PendingEdits(log),
     };
 
     for (const feature of deps.features ?? FEATURES) {

@@ -20,10 +20,19 @@ export interface ITaskProgress {
     message: string;
 }
 
+/** One part of a task that failed while the rest went on. */
+export interface TaskFailure {
+    /** What failed, as its task type names it (a sync: the library id). */
+    subject: string;
+    message: string;
+}
+
 /** Final outcome of a completed task. */
 export interface ITaskResult {
     successCount: number;
     failCount: number;
+    /** The parts that failed, for the notices and the Tasks page. */
+    failures?: TaskFailure[];
     // Structured details for display in the Activity Center (e.g. { items: 50, updated: 3 })
     details?: Record<string, string | number>;
 }

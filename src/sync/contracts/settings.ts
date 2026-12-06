@@ -7,14 +7,14 @@ export interface LibraryConfig {
     mode: LibrarySyncMode;
 }
 
-/** Sync settings. Key names are 1.x's, so they carry over. */
+/**
+ * Sync settings. Key names are 1.x's, so they carry over. 1.x's `autoSync`
+ * and `syncInterval` wait for auto-sync (deferred); their stored values are
+ * kept untouched in data.json.
+ */
 export interface SyncSettings {
     /** Each library's mode, by library id; the settings page fills in defaults. */
     librariesConfig: Record<string, LibraryConfig>;
-    /** Sync on a timer. */
-    autoSync: boolean;
-    /** Minutes between automatic syncs. */
-    syncInterval: number;
 }
 
 const MODES: readonly unknown[] = ["bidirectional", "readonly", "ignored"];
@@ -33,12 +33,6 @@ function isLibrariesConfig(
     );
 }
 
-function isInterval(value: unknown): value is number {
-    return typeof value === "number" && Number.isFinite(value) && value >= 1;
-}
-
 export const SYNC_SETTINGS = defineSlice<SyncSettings>("sync", {
     librariesConfig: { area: "shared", default: {}, valid: isLibrariesConfig },
-    autoSync: { area: "shared", default: false },
-    syncInterval: { area: "shared", default: 30, valid: isInterval },
 });

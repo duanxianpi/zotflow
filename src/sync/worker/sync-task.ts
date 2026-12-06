@@ -61,6 +61,10 @@ export class SyncTask extends BaseTask {
         this.result = {
             successCount: result.successCount,
             failCount: result.failCount,
+            failures: result.failures.map((f) => ({
+                subject: String(f.libraryID),
+                message: f.message,
+            })),
             details: {
                 libraries: result.successCount + result.failCount,
                 synced: result.successCount,

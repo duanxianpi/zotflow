@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { ObsidianIcon } from "../ObsidianIcon";
-import { workerBridge } from "bridge";
-import { services } from "services/services";
-import { startSync } from "ui/start-sync";
-import { CountChip } from "./ConflictPanel";
 
-import type { LibraryRow } from "worker/services/key";
+import { CountChip } from "sync/main/ConflictPanel";
+import { ObsidianIcon } from "ui-kit/ObsidianIcon";
+
+import type { LibraryRow } from "sync/contracts/sync";
+import type { SyncActivity } from "sync/main/sync-activity";
 
 /** A library's pull count: known, being checked, or unreachable. */
 type PullCount = number | "loading" | "error";
@@ -26,14 +25,6 @@ function formatSyncTime(iso: string): string {
         minute: "2-digit",
         second: "2-digit",
     });
-}
-
-/* ================================================================ */
-/*  Data loading                                                    */
-/* ================================================================ */
-
-async function loadLibraries(): Promise<LibraryRow[]> {
-    return workerBridge.key.getLibraryRows(services.settings);
 }
 
 /* ================================================================ */
@@ -252,9 +243,10 @@ function pullTitle(count: PullCount | undefined): string {
 
 /** React component showing library sync controls. */
 export const SyncView: React.FC<{
+    sync: SyncActivity;
     /** Switches the Activity Center to its Conflicts tab. */
     onOpenConflicts?: () => void;
-}> = ({ onOpenConflicts }) => {
+}> = ({ sync, onOpenConflicts }) => {
     const [libraries, setLibraries] = useState<LibraryRow[]>([]);
     const [pullCounts, setPullCounts] = useState<Map<number, PullCount>>(
         new Map(),
@@ -266,20 +258,16 @@ export const SyncView: React.FC<{
     // Local state only: libraries, push and conflict counts.
     const refresh = useCallback(async () => {
         try {
-            const libs = await loadLibraries();
+            const libs = await sync.sync.libraries();
             setLibraries(libs);
             return libs;
         } catch (e) {
-            services.logService.error(
-                "Failed to load sync data",
-                "SyncView",
-                e,
-            );
+            sync.log.log("error", "Failed to load sync data", "SyncView", e);
             return [];
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [sync]);
 
     // Ask Zotero what each library would download (one versions request each).
     const checkRemote = useCallback(async (libs: LibraryRow[]) => {
@@ -289,12 +277,10 @@ export const SyncView: React.FC<{
             active.map(async (lib) => {
                 let count: PullCount;
                 try {
-                    count = await workerBridge.sync.countRemoteChanges(
-                        lib.type,
-                        lib.id,
-                    );
+                    count = await sync.sync.countRemoteChanges(lib.id);
                 } catch (e) {
-                    services.logService.warn(
+                    sync.log.log(
+                        "warn",
                         `Could not check ${lib.name} for remote changes`,
                         "SyncView",
                         e,
@@ -304,7 +290,7 @@ export const SyncView: React.FC<{
                 setPullCounts((prev) => new Map(prev).set(lib.id, count));
             }),
         );
-    }, []);
+    }, [sync]);
 
     const refreshAll = useCallback(async () => {
         await checkRemote(await refresh());
@@ -314,53 +300,49 @@ export const SyncView: React.FC<{
         void refreshAll();
     }, [refreshAll]);
 
-    // Auto-refresh when a sync task completes or fails
-    useEffect(
-        () =>
-            services.eventHub.syncFinished.subscribe((task) => {
-                if (task.status === "completed" || task.status === "failed") {
-                    void refreshAll();
-                }
-            }),
-        [refreshAll],
-    );
+    // A finished sync, a resolution or a new connection: read again.
+    useEffect(() => {
+        const subscription = sync.onUpdate(() => void refreshAll());
+        return () => subscription.dispose();
+    }, [sync, refreshAll]);
 
     // Sync all libraries
     const handleSyncAll = useCallback(async () => {
         setSyncingAll(true);
         try {
-            await startSync();
-            services.notificationService.notify("success", "Sync started.");
+            await sync.start();
+            sync.notify.notify("success", "Sync started.");
         } catch (e) {
-            services.logService.error("Sync all failed", "SyncView", e);
-            services.notificationService.notify("error", "Sync failed.");
+            sync.log.log("error", "Sync all failed", "SyncView", e);
+            sync.notify.notify("error", "Sync failed.");
         } finally {
             setSyncingAll(false);
             // Refresh libraries to get updated sync times
             void refresh();
         }
-    }, [refresh]);
+    }, [sync, refresh]);
 
     // Sync a single library
     const handleSyncLibrary = useCallback(
         async (libId: number) => {
             setSyncingLibId(libId);
             try {
-                await startSync(libId);
-                services.notificationService.notify("success", "Sync started.");
+                await sync.start(libId);
+                sync.notify.notify("success", "Sync started.");
             } catch (e) {
-                services.logService.error(
+                sync.log.log(
+                    "error",
                     `Sync library ${libId} failed`,
                     "SyncView",
                     e,
                 );
-                services.notificationService.notify("error", "Sync failed.");
+                sync.notify.notify("error", "Sync failed.");
             } finally {
                 setSyncingLibId(null);
                 void refresh();
             }
         },
-        [refresh],
+        [sync, refresh],
     );
 
     if (loading) {
