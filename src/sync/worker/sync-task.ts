@@ -31,7 +31,9 @@ export class SyncTask extends BaseTask {
     ) {
         super("sync", log);
         this.displayText =
-            libraryId !== undefined ? `Syncing Library ${libraryId}` : "Syncing Libraries";
+            libraryId !== undefined
+                ? `Syncing Library ${libraryId}`
+                : "Syncing Libraries";
     }
 
     protected async run(signal: AbortSignal): Promise<void> {
@@ -51,7 +53,8 @@ export class SyncTask extends BaseTask {
 
         const result = await this.engine.startSync(
             signal,
-            (completed, total, message) => this.reportProgress(completed, total, message),
+            (completed, total, message) =>
+                this.reportProgress(completed, total, message),
             this.libraryId,
         );
 
@@ -70,7 +73,10 @@ export class SyncTask extends BaseTask {
         // Listeners never fail the sync: `run` reports their errors.
         await this.afterSync.run({
             result,
-            noteBearingItems: await noteBearingItems(this.store, result.changedItems),
+            noteBearingItems: await noteBearingItems(
+                this.store,
+                result.changedItems,
+            ),
             signal,
         });
     }
@@ -105,7 +111,12 @@ export async function noteBearingItems(
     for (const { libraryID, itemKey } of changed) {
         let item = await store.items.get([libraryID, itemKey]);
         let depth = 0;
-        while (item && CHILD_TYPES.has(item.itemType) && item.parentItem && depth < MAX_DEPTH) {
+        while (
+            item &&
+            CHILD_TYPES.has(item.itemType) &&
+            item.parentItem &&
+            depth < MAX_DEPTH
+        ) {
             item = await store.items.get([libraryID, item.parentItem]);
             depth++;
         }

@@ -19,7 +19,12 @@
  * `ZF_SYNC_MODEL_SEED=<seed>`; run more with `ZF_SYNC_MODEL_SEEDS=<count>`.
  */
 import { describe, test, expect, afterEach } from "vitest";
-import { createLocalItems, deleteLocalItems, mutateItem, newLocalItem } from "store/worker";
+import {
+    createLocalItems,
+    deleteLocalItems,
+    mutateItem,
+    newLocalItem,
+} from "store/worker";
 import { deriveIndexFields } from "store/rules/normalize";
 import { db } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
@@ -51,7 +56,7 @@ function rng(seed: number) {
     };
     return {
         next,
-        pick: <T,>(items: readonly T[]): T | undefined =>
+        pick: <T>(items: readonly T[]): T | undefined =>
             items[Math.floor(next() * items.length)],
     };
 }
@@ -114,7 +119,8 @@ class Run {
         if (!target) return;
         this.trace.push(`localDelete ${target.key}`);
         // The user's own delete answers a conflict on the item.
-        if (this.conflicts.has(target.key)) this.resolvedThisStep.add(target.key);
+        if (this.conflicts.has(target.key))
+            this.resolvedThisStep.add(target.key);
         await deleteLocalItems(db, USER_ID, [target.key]);
         this.intent.tags.delete(target.key);
         this.intent.deleted.add(target.key);
@@ -131,7 +137,12 @@ class Run {
             {
                 key,
                 version: 0,
-                library: { type: "user", id: USER_ID, name: "Library", links: {} },
+                library: {
+                    type: "user",
+                    id: USER_ID,
+                    name: "Library",
+                    links: {},
+                },
                 links: {},
                 meta: { numChildren: 0 },
                 data: {
@@ -198,7 +209,10 @@ class Run {
         this.trace.push("sync (edit during push)");
         const real = globalThis.fetch;
         let fired = false;
-        globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        globalThis.fetch = async (
+            input: RequestInfo | URL,
+            init?: RequestInit,
+        ) => {
             const response = await real(input, init);
             if (!fired && init?.method === "POST") {
                 fired = true;
@@ -268,8 +282,12 @@ class Run {
         const conflicts = await service.getItemConflicts();
         const target = this.r.pick(conflicts);
         if (!target) return;
-        const chosen = action ?? (this.r.next() < 0.5 ? "keep-local" : "accept-remote");
-        const blocked = chosen === "keep-local" ? target.keepLocalBlocked : target.acceptRemoteBlocked;
+        const chosen =
+            action ?? (this.r.next() < 0.5 ? "keep-local" : "accept-remote");
+        const blocked =
+            chosen === "keep-local"
+                ? target.keepLocalBlocked
+                : target.acceptRemoteBlocked;
         if (blocked) return;
 
         this.trace.push(`resolve ${target.key} ${chosen}`);
@@ -289,8 +307,14 @@ class Run {
                 (await service.getItemConflicts()).map((c) => c.key),
             );
             const remaining = new Set((await this.rows()).map((r) => r.key));
-            for (const key of [...this.intent.tags.keys(), ...this.intent.deleted]) {
-                if ((before.has(key) && !still.has(key)) || !remaining.has(key)) {
+            for (const key of [
+                ...this.intent.tags.keys(),
+                ...this.intent.deleted,
+            ]) {
+                if (
+                    (before.has(key) && !still.has(key)) ||
+                    !remaining.has(key)
+                ) {
                     this.intent.tags.delete(key);
                     if (before.has(key) && !still.has(key)) {
                         this.intent.deleted.delete(key);
@@ -304,7 +328,10 @@ class Run {
 /** Row invariants that must hold after every step. */
 function checkRow(row: AnyIDBZoteroItem, listed: Set<string>) {
     const where = `${row.key} (${row.syncStatus})`;
-    expect(listed.has(row.key), `${where}: conflict status iff listed as a conflict`).toBe(row.syncStatus === "conflict");
+    expect(
+        listed.has(row.key),
+        `${where}: conflict status iff listed as a conflict`,
+    ).toBe(row.syncStatus === "conflict");
     const derived = deriveIndexFields(row.raw.data);
     expect(
         {
@@ -323,11 +350,15 @@ function checkRow(row: AnyIDBZoteroItem, listed: Set<string>) {
 async function checkRows(run: Run) {
     const rows = await run.rows();
     const byKey = new Map(rows.map((r) => [r.key, r]));
-    const listed = new Set((await run.h.conflicts.getItemConflicts()).map((c) => c.key));
+    const listed = new Set(
+        (await run.h.conflicts.getItemConflicts()).map((c) => c.key),
+    );
     for (const row of rows) {
         checkRow(row, listed);
         if (row.parentItem) {
-            expect(byKey.has(row.parentItem), `${row.key}: orphaned`).toBe(true);
+            expect(byKey.has(row.parentItem), `${row.key}: orphaned`).toBe(
+                true,
+            );
         }
     }
 
@@ -336,7 +367,9 @@ async function checkRows(run: Run) {
     for (const key of run.conflicts) {
         if (run.resolvedThisStep.has(key) || listed.has(key)) continue;
         const bothDeleted = !byKey.has(key) && !run.lib.items.has(key);
-        expect(bothDeleted, `${key}: conflict ended without the user`).toBe(true);
+        expect(bothDeleted, `${key}: conflict ended without the user`).toBe(
+            true,
+        );
     }
     run.conflicts = listed;
     run.resolvedThisStep.clear();
@@ -354,8 +387,14 @@ async function settle(run: Run) {
             if (next.length === conflicts.length) break; // only blocked ones left
             conflicts = next;
         }
-        const dirty = (await run.rows()).filter((r) => r.syncStatus !== "synced");
-        if (dirty.length === 0 && (await service.getItemConflicts()).length === 0) return;
+        const dirty = (await run.rows()).filter(
+            (r) => r.syncStatus !== "synced",
+        );
+        if (
+            dirty.length === 0 &&
+            (await service.getItemConflicts()).length === 0
+        )
+            return;
     }
     const left = (await run.rows())
         .filter((r) => r.syncStatus !== "synced")
@@ -378,12 +417,17 @@ async function checkConverged(run: Run) {
     }
     for (const [key, tag] of run.intent.tags) {
         const tags = (server.get(key)?.data.tags ?? []) as { tag: string }[];
-        expect(tags.map((t) => t.tag), `${key}: user's edit lost`).toContain(tag);
+        expect(
+            tags.map((t) => t.tag),
+            `${key}: user's edit lost`,
+        ).toContain(tag);
     }
     for (const key of run.intent.deleted) {
         // Notes are trashed, annotations removed.
         const item = server.get(key);
-        expect(!item || !!item.data.deleted, `${key}: user's delete lost`).toBe(true);
+        expect(!item || !!item.data.deleted, `${key}: user's delete lost`).toBe(
+            true,
+        );
     }
 }
 

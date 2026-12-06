@@ -15,12 +15,20 @@ import type { TaskManager } from "tasks/worker";
 import type { SyncLog } from "sync/worker/sync";
 import type { AfterSync } from "sync/worker/sync-task";
 
-export { countLocalChanges, libraryRows, storeAccount } from "sync/worker/account";
+export {
+    countLocalChanges,
+    libraryRows,
+    storeAccount,
+} from "sync/worker/account";
 export { ConflictResolver } from "sync/worker/conflict";
 export type { ConflictResolverDeps } from "sync/worker/conflict";
 export { LibraryModes } from "sync/worker/library";
 export { SyncEngine } from "sync/worker/sync";
-export type { SyncEngineDeps, SyncEngineOptions, SyncLog } from "sync/worker/sync";
+export type {
+    SyncEngineDeps,
+    SyncEngineOptions,
+    SyncLog,
+} from "sync/worker/sync";
 export { noteBearingItems, SyncTask } from "sync/worker/sync-task";
 export type { AfterSync } from "sync/worker/sync-task";
 
@@ -71,7 +79,13 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
     const libraries = new LibraryModes(modes, () =>
         store.keys.get(deps.accountKey()),
     );
-    const engine = new SyncEngine({ store, backend, libraries, log, onItemsRemoved });
+    const engine = new SyncEngine({
+        store,
+        backend,
+        libraries,
+        log,
+        onItemsRemoved,
+    });
     const resolver = new ConflictResolver({
         store,
         log,
@@ -90,17 +104,30 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
         }
     };
     afterSync.add(({ result }) => {
-        const libraryIDs = [...new Set(result.changedItems.map((i) => i.libraryID))];
+        const libraryIDs = [
+            ...new Set(result.changedItems.map((i) => i.libraryID)),
+        ];
         if (libraryIDs.length > 0) deps.changed(libraryIDs);
     });
 
     return {
         sync: {
             sync(libraryID) {
-                const scope = libraryID === undefined ? "Sync" : `Sync of library ${libraryID}`;
+                const scope =
+                    libraryID === undefined
+                        ? "Sync"
+                        : `Sync of library ${libraryID}`;
                 return deps.tasks.startOnce(
                     scope,
-                    () => new SyncTask(log, store, engine, afterSync, libraryID, ensureAccount),
+                    () =>
+                        new SyncTask(
+                            log,
+                            store,
+                            engine,
+                            afterSync,
+                            libraryID,
+                            ensureAccount,
+                        ),
                 );
             },
             async refreshAccount() {
@@ -113,7 +140,11 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
                 };
             },
             async libraries() {
-                return libraryRows(store, await store.keys.get(deps.accountKey()), modes);
+                return libraryRows(
+                    store,
+                    await store.keys.get(deps.accountKey()),
+                    modes,
+                );
             },
             snapshot: () => libraries.snapshot(),
         },

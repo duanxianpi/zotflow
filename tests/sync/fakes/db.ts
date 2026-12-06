@@ -30,7 +30,9 @@ type Rest<F> = F extends (store: ZotFlowDB, ...rest: infer R) => infer T
     ? (...rest: R) => T
     : never;
 
-export const seedLibrary: Rest<typeof seedLibraryIn> = (...a) => seedLibraryIn(db, ...a);
+export const seedLibrary: Rest<typeof seedLibraryIn> = (...a) =>
+    seedLibraryIn(db, ...a);
 export const seedKey: Rest<typeof seedKeyIn> = (...a) => seedKeyIn(db, ...a);
 export const seedItem: Rest<typeof seedItemIn> = (...a) => seedItemIn(db, ...a);
-export const seedCollection: Rest<typeof seedCollectionIn> = (...a) => seedCollectionIn(db, ...a);
+export const seedCollection: Rest<typeof seedCollectionIn> = (...a) =>
+    seedCollectionIn(db, ...a);

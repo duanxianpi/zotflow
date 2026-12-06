@@ -63,7 +63,8 @@ function syncTask(
         host.log,
         db,
         engine,
-        options.afterSync ?? new Listeners<AfterSync>((message) => host.log("error", message)),
+        options.afterSync ??
+            new Listeners<AfterSync>((message) => host.log("error", message)),
         options.libraryId,
         options.beforeSync,
     );
@@ -72,15 +73,24 @@ function syncTask(
 describe("sync task reporting", () => {
     test("a library-scoped sync names the library once it is known", async () => {
         await seedLibrary({ id: LIB, type: "user", name: "My Library" });
-        const task = syncTask(fakeEngine(() => Promise.resolve(result())), { libraryId: LIB });
+        const task = syncTask(
+            fakeEngine(() => Promise.resolve(result())),
+            { libraryId: LIB },
+        );
 
         await task.execute(new AbortController().signal);
 
-        expect(task.getInfo().input).toEqual({ library: "My Library", libraryId: LIB });
+        expect(task.getInfo().input).toEqual({
+            library: "My Library",
+            libraryId: LIB,
+        });
     });
 
     test("an unknown library falls back to its id", async () => {
-        const task = syncTask(fakeEngine(() => Promise.resolve(result())), { libraryId: 99 });
+        const task = syncTask(
+            fakeEngine(() => Promise.resolve(result())),
+            { libraryId: 99 },
+        );
 
         await task.execute(new AbortController().signal);
 
@@ -126,12 +136,18 @@ describe("sync task reporting", () => {
         expect(ok.getInfo().displayText).toBe("Synced 2 libraries");
 
         const partial = syncTask(
-            fakeEngine(() => Promise.resolve(result({ successCount: 1, failCount: 2 }))),
+            fakeEngine(() =>
+                Promise.resolve(result({ successCount: 1, failCount: 2 })),
+            ),
         );
         await partial.execute(new AbortController().signal);
-        expect(partial.getInfo().displayText).toBe("Synced 1 libraries (2 failed)");
+        expect(partial.getInfo().displayText).toBe(
+            "Synced 1 libraries (2 failed)",
+        );
 
-        const failed = syncTask(fakeEngine(() => Promise.reject(new Error("boom"))));
+        const failed = syncTask(
+            fakeEngine(() => Promise.reject(new Error("boom"))),
+        );
         await failed.execute(new AbortController().signal);
         expect(failed.getInfo().displayText).toBe("Sync — Failed");
 
@@ -175,7 +191,10 @@ describe("sync task reporting", () => {
             beforeSync: () => Promise.reject(new Error("no account")),
         });
         await failing.execute(new AbortController().signal);
-        expect(failing.getInfo()).toMatchObject({ status: "failed", error: "no account" });
+        expect(failing.getInfo()).toMatchObject({
+            status: "failed",
+            error: "no account",
+        });
         expect(order).toEqual(["before", "sync"]);
     });
 });
@@ -183,7 +202,9 @@ describe("sync task reporting", () => {
 describe("after a sync", () => {
     function listen() {
         const seen: AfterSync[] = [];
-        const afterSync = new Listeners<AfterSync>((message) => host.log("error", message));
+        const afterSync = new Listeners<AfterSync>((message) =>
+            host.log("error", message),
+        );
         afterSync.add((event) => {
             seen.push(event);
         });
@@ -192,17 +213,31 @@ describe("after a sync", () => {
 
     test("listeners get the result and the note-bearing items", async () => {
         await seedItem({ libraryID: LIB, key: "PARENT01" });
-        await seedItem({ libraryID: LIB, key: "NOTE0001", itemType: "note", parentItem: "PARENT01" });
+        await seedItem({
+            libraryID: LIB,
+            key: "NOTE0001",
+            itemType: "note",
+            parentItem: "PARENT01",
+        });
         const { afterSync, seen } = listen();
-        const changed: ItemIdentifier[] = [{ libraryID: LIB, itemKey: "NOTE0001" }];
+        const changed: ItemIdentifier[] = [
+            { libraryID: LIB, itemKey: "NOTE0001" },
+        ];
 
-        await syncTask(fakeEngine(() => Promise.resolve(result({ changedItems: changed }))), {
-            afterSync,
-        }).execute(new AbortController().signal);
+        await syncTask(
+            fakeEngine(() =>
+                Promise.resolve(result({ changedItems: changed })),
+            ),
+            {
+                afterSync,
+            },
+        ).execute(new AbortController().signal);
 
         expect(seen).toHaveLength(1);
         expect(seen[0]!.result.changedItems).toEqual(changed);
-        expect(seen[0]!.noteBearingItems).toEqual([{ libraryID: LIB, itemKey: "PARENT01" }]);
+        expect(seen[0]!.noteBearingItems).toEqual([
+            { libraryID: LIB, itemKey: "PARENT01" },
+        ]);
     });
 
     test("a cancelled sync tells no one", async () => {
@@ -223,13 +258,18 @@ describe("after a sync", () => {
     test("a failing listener never fails the sync", async () => {
         const { afterSync, seen } = listen();
         afterSync.add(() => Promise.reject(new Error("purge failed")));
-        const task = syncTask(fakeEngine(() => Promise.resolve(result())), { afterSync });
+        const task = syncTask(
+            fakeEngine(() => Promise.resolve(result())),
+            { afterSync },
+        );
 
         await task.execute(new AbortController().signal);
 
         expect(task.getInfo().status).toBe("completed");
         expect(seen).toHaveLength(1);
-        expect(host.logsAt("error").some((l) => /purge failed/.test(l.message))).toBe(true);
+        expect(
+            host.logsAt("error").some((l) => /purge failed/.test(l.message)),
+        ).toBe(true);
     });
 });
 
@@ -289,15 +329,17 @@ describe("note-bearing items", () => {
             { libraryID: LIB, itemKey: "PARENT01" },
         ]);
 
-        expect(calls[0]!.items).toEqual([{ libraryID: LIB, itemKey: "PARENT01" }]);
+        expect(calls[0]!.items).toEqual([
+            { libraryID: LIB, itemKey: "PARENT01" },
+        ]);
     });
 
     test("a trashed top-level item is not refreshed", async () => {
         await seedItem({ libraryID: LIB, key: "TRASHED1", trashed: 1 });
 
-        expect(await runWith([{ libraryID: LIB, itemKey: "TRASHED1" }])).toEqual(
-            [],
-        );
+        expect(
+            await runWith([{ libraryID: LIB, itemKey: "TRASHED1" }]),
+        ).toEqual([]);
     });
 
     test("a trashed child still refreshes its live top-level item", async () => {
@@ -323,9 +365,9 @@ describe("note-bearing items", () => {
             parentItem: "GONEATT0",
         });
 
-        expect(await runWith([{ libraryID: LIB, itemKey: "ORPHANAN" }])).toEqual(
-            [],
-        );
+        expect(
+            await runWith([{ libraryID: LIB, itemKey: "ORPHANAN" }]),
+        ).toEqual([]);
     });
 
     test("a standalone attachment is not itself a note-bearing item", async () => {
@@ -339,9 +381,9 @@ describe("note-bearing items", () => {
             parentItem: "",
         });
 
-        expect(await runWith([{ libraryID: LIB, itemKey: "LONEATT0" }])).toEqual(
-            [],
-        );
+        expect(
+            await runWith([{ libraryID: LIB, itemKey: "LONEATT0" }]),
+        ).toEqual([]);
     });
 
     test("a chain deeper than the depth bound is abandoned", async () => {
@@ -356,15 +398,15 @@ describe("note-bearing items", () => {
             });
         }
 
-        expect(await runWith([{ libraryID: LIB, itemKey: "CHAIN000" }])).toEqual(
-            [],
-        );
+        expect(
+            await runWith([{ libraryID: LIB, itemKey: "CHAIN000" }]),
+        ).toEqual([]);
     });
 
     test("an item that is no longer in the DB is skipped", async () => {
-        expect(await runWith([{ libraryID: LIB, itemKey: "MISSING1" }])).toEqual(
-            [],
-        );
+        expect(
+            await runWith([{ libraryID: LIB, itemKey: "MISSING1" }]),
+        ).toEqual([]);
     });
 
     test("nothing changed means no refresh task", async () => {
@@ -378,7 +420,11 @@ describe("the sync layer", () => {
     let changed: number[][];
 
     beforeEach(() => {
-        server = createFakeZoteroServer({ apiKey: API_KEY, userID: USER_ID, joinedGroups: [777] });
+        server = createFakeZoteroServer({
+            apiKey: API_KEY,
+            userID: USER_ID,
+            joinedGroups: [777],
+        });
         server.install();
         updates = [];
         changed = [];
@@ -386,13 +432,21 @@ describe("the sync layer", () => {
 
     afterEach(() => server.restore());
 
-    function layer(modes: Record<string, "bidirectional" | "readonly" | "ignored"> = { [USER_ID]: "bidirectional" }) {
+    function layer(
+        modes: Record<string, "bidirectional" | "readonly" | "ignored"> = {
+            [USER_ID]: "bidirectional",
+        },
+    ) {
         const web = new ZoteroWebApi(API_KEY);
         const sleep = () => Promise.resolve();
         const tasks = new TaskManager((info) => updates.push(info), host.log);
         const sync = createSyncLayer({
             store: db,
-            backend: new WebBackend({ client: () => web.client, log: host.log, sleep }),
+            backend: new WebBackend({
+                client: () => web.client,
+                log: host.log,
+                sleep,
+            }),
             accountKey: () => API_KEY,
             modes,
             tasks,
@@ -417,8 +471,14 @@ describe("the sync layer", () => {
         const info = await finished(tasks, sync.sync.sync());
 
         expect(info.status).toBe("completed");
-        expect(await db.keys.get(API_KEY)).toMatchObject({ userID: USER_ID, joinedGroups: [777] });
-        expect((await db.libraries.toArray()).map((l) => l.id).sort()).toEqual([USER_ID, 777]);
+        expect(await db.keys.get(API_KEY)).toMatchObject({
+            userID: USER_ID,
+            joinedGroups: [777],
+        });
+        expect((await db.libraries.toArray()).map((l) => l.id).sort()).toEqual([
+            USER_ID,
+            777,
+        ]);
         expect(await db.items.count()).toBe(1);
         expect(server.requestsFor("/keys/current")).toHaveLength(1);
 

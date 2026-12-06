@@ -85,9 +85,11 @@ export interface FakeLibraryHandle {
     readonly collections: Map<string, FakeZoteroCollection>;
 
     /** Add an item as if written by another client. Bumps the library version. */
-    addItem(
-        item: { key: string; data?: Record<string, unknown>; csljson?: Record<string, unknown> },
-    ): FakeZoteroItem;
+    addItem(item: {
+        key: string;
+        data?: Record<string, unknown>;
+        csljson?: Record<string, unknown>;
+    }): FakeZoteroItem;
     /** Patch an existing item's data. Bumps the library version. */
     updateItem(key: string, data: Record<string, unknown>): FakeZoteroItem;
     /** Delete an item and leave a tombstone. Bumps the library version. */
@@ -97,7 +99,10 @@ export interface FakeLibraryHandle {
         key: string;
         data?: Record<string, unknown>;
     }): FakeZoteroCollection;
-    updateCollection(key: string, data: Record<string, unknown>): FakeZoteroCollection;
+    updateCollection(
+        key: string,
+        data: Record<string, unknown>,
+    ): FakeZoteroCollection;
     deleteCollection(key: string): void;
 
     /* -- write-outcome controls ---------------------------------------
@@ -168,7 +173,11 @@ interface LibraryState {
 }
 
 /** Delete an item and, as the real API does, its descendants; log them all. */
-function deleteWithChildren(lib: LibraryState, key: string, version: number): void {
+function deleteWithChildren(
+    lib: LibraryState,
+    key: string,
+    version: number,
+): void {
     if (!lib.items.has(key)) return;
     for (const [k, item] of [...lib.items]) {
         if (item.data.parentItem === key) deleteWithChildren(lib, k, version);
@@ -227,7 +236,10 @@ export function createFakeZoteroServer(
     /*  Test-facing library handle                                      */
     /* ---------------------------------------------------------------- */
 
-    function handle(id: number, type: "user" | "group" = "user"): FakeLibraryHandle {
+    function handle(
+        id: number,
+        type: "user" | "group" = "user",
+    ): FakeLibraryHandle {
         const lib = state(id, type);
         return {
             id: lib.id,
@@ -274,7 +286,13 @@ export function createFakeZoteroServer(
                     key,
                     version,
                     library: libraryStub(lib),
-                    data: { key, version, name: `Collection ${key}`, parentCollection: false, ...data },
+                    data: {
+                        key,
+                        version,
+                        name: `Collection ${key}`,
+                        parentCollection: false,
+                        ...data,
+                    },
                 };
                 lib.collections.set(key, collection);
                 lib.deletedCollections.delete(key);
@@ -282,7 +300,8 @@ export function createFakeZoteroServer(
             },
             updateCollection(key, data) {
                 const existing = lib.collections.get(key);
-                if (!existing) throw new Error(`fake server: no collection ${key}`);
+                if (!existing)
+                    throw new Error(`fake server: no collection ${key}`);
                 const version = ++lib.version;
                 const collection: FakeZoteroCollection = {
                     ...existing,
@@ -328,7 +347,12 @@ export function createFakeZoteroServer(
                     username: options.username ?? "test-user",
                     displayName: "Test User",
                     access: {
-                        user: { library: true, files: true, notes: true, write: true },
+                        user: {
+                            library: true,
+                            files: true,
+                            notes: true,
+                            write: true,
+                        },
                         groups: { all: { library: true, write: true } },
                     },
                 },
@@ -338,7 +362,9 @@ export function createFakeZoteroServer(
 
         const libMatch = /^\/(users|groups)\/(\d+)(\/.*)?$/.exec(path);
         if (!libMatch) {
-            throw new Error(`fake zotero server: unmodelled path ${method} ${path}`);
+            throw new Error(
+                `fake zotero server: unmodelled path ${method} ${path}`,
+            );
         }
 
         const type = libMatch[1] === "users" ? "user" : "group";
@@ -389,7 +415,9 @@ export function createFakeZoteroServer(
                     return json(map, lib.version);
                 }
 
-                const keyParam = query.get(isItems ? "itemKey" : "collectionKey");
+                const keyParam = query.get(
+                    isItems ? "itemKey" : "collectionKey",
+                );
                 const wanted = keyParam
                     ? keyParam.split(",").filter(Boolean)
                     : [...store.keys()];
@@ -420,14 +448,26 @@ export function createFakeZoteroServer(
                 // precondition (412 as a whole when stale), keys the server
                 // lacks are ignored, children go with their parent and are
                 // logged, and the library moves by one version per request.
-                const unmodifiedSince = headers.get("If-Unmodified-Since-Version");
+                const unmodifiedSince = headers.get(
+                    "If-Unmodified-Since-Version",
+                );
                 if (unmodifiedSince === null) {
-                    return json({ message: "If-Unmodified-Since-Version not provided" }, lib.version, 428);
+                    return json(
+                        { message: "If-Unmodified-Since-Version not provided" },
+                        lib.version,
+                        428,
+                    );
                 }
                 if (Number(unmodifiedSince) < lib.version) {
-                    return json({ message: "Precondition failed" }, lib.version, 412);
+                    return json(
+                        { message: "Precondition failed" },
+                        lib.version,
+                        412,
+                    );
                 }
-                const keys = (query.get("itemKey") ?? "").split(",").filter(Boolean);
+                const keys = (query.get("itemKey") ?? "")
+                    .split(",")
+                    .filter(Boolean);
                 const newVersion = ++lib.version;
                 for (const k of keys) deleteWithChildren(lib, k, newVersion);
                 return new Response(null, {
@@ -439,7 +479,11 @@ export function createFakeZoteroServer(
             if (method === "POST" && isItems) {
                 const unmodified = headers.get("If-Unmodified-Since-Version");
                 if (unmodified !== null && Number(unmodified) < lib.version) {
-                    return json({ message: "Precondition failed" }, lib.version, 412);
+                    return json(
+                        { message: "Precondition failed" },
+                        lib.version,
+                        412,
+                    );
                 }
 
                 const payload = (req.body ?? []) as Record<string, any>[];
@@ -488,7 +532,8 @@ export function createFakeZoteroServer(
                     if (sentVersion === undefined && unmodified === null) {
                         failed[slot] = {
                             code: 428,
-                            message: "Either If-Unmodified-Since-Version or 'version' property must be provided for 'key'-based writes",
+                            message:
+                                "Either If-Unmodified-Since-Version or 'version' property must be provided for 'key'-based writes",
                         };
                         return;
                     }
@@ -501,7 +546,10 @@ export function createFakeZoteroServer(
                     }
                     if (sentVersion !== undefined && sentVersion > 0) {
                         if (!existing) {
-                            failed[slot] = { code: 404, message: "Item doesn't exist" };
+                            failed[slot] = {
+                                code: 404,
+                                message: "Item doesn't exist",
+                            };
                             return;
                         }
                         if (sentVersion < existing.version) {
@@ -534,14 +582,22 @@ export function createFakeZoteroServer(
                     const newVersion = ++lib.version;
                     // An update merges the fields sent (the real API applies a
                     // partial object as a patch); a create starts fresh.
-                    const { key: _k, version: _v, library: _l, links: _ln, meta: _m, ...sent } =
-                        fields;
+                    const {
+                        key: _k,
+                        version: _v,
+                        library: _l,
+                        links: _ln,
+                        meta: _m,
+                        ...sent
+                    } = fields;
                     const stored: FakeZoteroItem = {
                         key,
                         version: newVersion,
                         library: libraryStub(lib),
                         data: {
-                            ...(existing && key === submitted ? existing.data : {}),
+                            ...(existing && key === submitted
+                                ? existing.data
+                                : {}),
                             ...sent,
                             key,
                             version: newVersion,
@@ -569,7 +625,11 @@ export function createFakeZoteroServer(
             }
             const unmodified = headers.get("If-Unmodified-Since-Version");
             if (unmodified !== null && Number(unmodified) < existing.version) {
-                return json({ message: "Precondition failed" }, lib.version, 412);
+                return json(
+                    { message: "Precondition failed" },
+                    lib.version,
+                    412,
+                );
             }
             deleteWithChildren(lib, key, ++lib.version);
             return new Response(null, {
@@ -678,7 +738,8 @@ export function createFakeZoteroServer(
             }
         },
         install() {
-            if (originalFetch) throw new Error("fake zotero server already installed");
+            if (originalFetch)
+                throw new Error("fake zotero server already installed");
             originalFetch = globalThis.fetch;
             globalThis.fetch = fakeFetch;
         },
@@ -687,7 +748,8 @@ export function createFakeZoteroServer(
             originalFetch = null;
         },
         requests,
-        requestsFor: (needle) => requests.filter((r) => r.path.includes(needle)),
+        requestsFor: (needle) =>
+            requests.filter((r) => r.path.includes(needle)),
         failNext: (spec) => {
             failures.push(spec);
         },

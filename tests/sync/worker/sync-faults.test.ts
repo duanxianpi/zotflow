@@ -60,7 +60,8 @@ async function syncedItem() {
 }
 
 async function conflictKind(key: string) {
-    return (await h.conflicts.getItemConflicts()).find((c) => c.key === key)?.kind;
+    return (await h.conflicts.getItemConflicts()).find((c) => c.key === key)
+        ?.kind;
 }
 
 async function syncCleanly() {
@@ -211,7 +212,12 @@ describe("a lost answer followed by more local work", () => {
         // The create landed; the server copy equals what was sent, so it is
         // recognised as ours and the later edit goes on top of it.
         const lib = await syncedItem();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created", version: 0 });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+            version: 0,
+        });
         failFirst("lost-response", "POST");
         await h.sync.startSync();
         await mutateItem(db, USER_ID, "NEWITEM1", (d) => {
@@ -222,7 +228,9 @@ describe("a lost answer followed by more local work", () => {
 
         expect(await conflictKind("NEWITEM1")).toBeUndefined();
         expect((await row("NEWITEM1"))!.syncStatus).toBe("synced");
-        expect(lib.items.get("NEWITEM1")!.data.tags).toEqual([{ tag: "after the lost create" }]);
+        expect(lib.items.get("NEWITEM1")!.data.tags).toEqual([
+            { tag: "after the lost create" },
+        ]);
     });
 
     test("after a second lost answer, a remote edit of the same field is a conflict, not a silent win", async () => {
@@ -268,7 +276,9 @@ describe("a lost answer followed by more local work", () => {
         await syncCleanly();
 
         expect(await conflictKind("AAAAAAAA")).toBe("changed");
-        expect(lib.items.get("AAAAAAAA")!.data.tags).toEqual([{ tag: "theirs" }]);
+        expect(lib.items.get("AAAAAAAA")!.data.tags).toEqual([
+            { tag: "theirs" },
+        ]);
     });
 
     test("a lost create under a parent deleted remotely, then deleted, never reaches the server", async () => {
@@ -305,7 +315,9 @@ describe("a lost answer followed by more local work", () => {
         await syncCleanly();
 
         expect((await row("AAAAAAAA"))!.syncStatus).toBe("synced");
-        expect(lib.items.get("AAAAAAAA")!.data.tags).toEqual([{ tag: "second" }]);
+        expect(lib.items.get("AAAAAAAA")!.data.tags).toEqual([
+            { tag: "second" },
+        ]);
     });
 
     test("a remote edit of another field after it merges", async () => {
@@ -321,7 +333,11 @@ describe("a lost answer followed by more local work", () => {
 
         await syncCleanly();
 
-        expect((await row("AAAAAAAA"))!).toMatchObject({ syncStatus: "synced", title: "another client", searchTags: ["first"] });
+        expect((await row("AAAAAAAA"))!).toMatchObject({
+            syncStatus: "synced",
+            title: "another client",
+            searchTags: ["first"],
+        });
     });
 
     test("a remote edit of the same field after it is a conflict", async () => {
@@ -370,7 +386,10 @@ describe("a pull interrupted partway", () => {
         // The versions listing succeeds; fetching the items does not.
         let calls = 0;
         const real = globalThis.fetch;
-        globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        globalThis.fetch = async (
+            input: RequestInfo | URL,
+            init?: RequestInit,
+        ) => {
             const url =
                 typeof input === "string"
                     ? input
@@ -427,7 +446,9 @@ describe("another client writing while we push", () => {
         });
         await h.sync.startSync();
 
-        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(lib.version);
+        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(
+            lib.version,
+        );
     });
 
     test("with no one else writing, our own writes are not pulled back", async () => {
@@ -437,6 +458,8 @@ describe("another client writing while we push", () => {
         });
         await h.sync.startSync();
 
-        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(lib.version);
+        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(
+            lib.version,
+        );
     });
 });

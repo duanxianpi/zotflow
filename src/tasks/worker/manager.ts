@@ -43,7 +43,10 @@ export class TaskManager {
     public startOnce(scope: string, create: () => BaseTask): string {
         const existing = this.scopes.get(scope);
         if (existing !== undefined) {
-            this.log("info", `${scope} already in progress; reusing task ${existing}.`);
+            this.log(
+                "info",
+                `${scope} already in progress; reusing task ${existing}.`,
+            );
             return existing;
         }
         const task = create();
@@ -57,7 +60,8 @@ export class TaskManager {
 
     /** Cancel every running task (the connection is closing). */
     public cancelAll(): void {
-        for (const controller of this.activeControllers.values()) controller.abort();
+        for (const controller of this.activeControllers.values())
+            controller.abort();
     }
 
     public getTasks(): ITaskInfo[] {

@@ -86,7 +86,11 @@ export abstract class BaseTask {
         return `${this.displayText} — Failed`;
     }
 
-    protected reportProgress(completed: number, total: number, message: string) {
+    protected reportProgress(
+        completed: number,
+        total: number,
+        message: string,
+    ) {
         this.progress = { completed, total, message };
         this.emitUpdate();
     }

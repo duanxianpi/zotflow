@@ -94,7 +94,10 @@ describe("an edit made while its upload is in flight", () => {
         const second = (posts[1]!.body as Record<string, unknown>[])[0]!;
         expect(second).toHaveProperty("extra", "second");
         expect(second).not.toHaveProperty("tags");
-        expect(lib.items.get(KEY)!.data).toMatchObject({ tags: [{ tag: "first" }], extra: "second" });
+        expect(lib.items.get(KEY)!.data).toMatchObject({
+            tags: [{ tag: "first" }],
+            extra: "second",
+        });
     });
 
     test("an unedited item is simply marked synced", async () => {
@@ -112,7 +115,12 @@ describe("an edit made while its upload is in flight", () => {
 describe("a created item changed while its create is in flight", () => {
     async function createdItem() {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: KEY, syncStatus: "created", version: 0 });
+        await seedItem({
+            libraryID: USER_ID,
+            key: KEY,
+            syncStatus: "created",
+            version: 0,
+        });
         return h.server.library(USER_ID);
     }
 
@@ -149,7 +157,14 @@ describe("a later batch, after rows changed while an earlier batch was sent", ()
         for (let i = 0; i < 51; i++) {
             const key = `NOTE${String(i).padStart(4, "0")}`;
             keys.push(key);
-            await seedItem({ libraryID: USER_ID, key, itemType: "note", parentItem: "PARENT01", syncStatus: "created", version: 0 });
+            await seedItem({
+                libraryID: USER_ID,
+                key,
+                itemType: "note",
+                parentItem: "PARENT01",
+                syncStatus: "created",
+                version: 0,
+            });
         }
         return { lib, last: keys.at(-1)! };
     }
@@ -158,12 +173,16 @@ describe("a later batch, after rows changed while an earlier batch was sent", ()
     function onPosts(during: () => Promise<unknown>, loseSecond: boolean) {
         const real = globalThis.fetch;
         let posts = 0;
-        globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        globalThis.fetch = async (
+            input: RequestInfo | URL,
+            init?: RequestInit,
+        ) => {
             const response = await real(input, init);
             if (init?.method === "POST") {
                 posts++;
                 if (posts === 1) await during();
-                if (posts === 2 && loseSecond) throw new TypeError("answer lost");
+                if (posts === 2 && loseSecond)
+                    throw new TypeError("answer lost");
             }
             return response;
         };
@@ -204,7 +223,9 @@ describe("a later batch, after rows changed while an earlier batch was sent", ()
 
         await h.sync.startSync();
 
-        expect(lib.items.get(last)!.data.note).toBe("<p>edited before its batch</p>");
+        expect(lib.items.get(last)!.data.note).toBe(
+            "<p>edited before its batch</p>",
+        );
         expect((await row(last))!.syncStatus).toBe("synced");
     });
 });
@@ -289,10 +310,17 @@ describe("overlapping syncs", () => {
         };
 
         // "Sync all" and "sync this library" started together.
-        const results = await Promise.all([h.sync.startSync(), h.sync.startSync(undefined, undefined, USER_ID)]);
+        const results = await Promise.all([
+            h.sync.startSync(),
+            h.sync.startSync(undefined, undefined, USER_ID),
+        ]);
 
         expect(results.map((r) => r.failCount)).toEqual([0, 0]);
         expect(spans).toEqual(["start", "end", "start", "end"]);
-        expect(h.host.logsAt("info").some((l) => /already syncing; waiting/.test(l.message))).toBe(true);
+        expect(
+            h.host
+                .logsAt("info")
+                .some((l) => /already syncing; waiting/.test(l.message)),
+        ).toBe(true);
     });
 });

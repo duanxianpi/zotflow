@@ -27,7 +27,10 @@ export class Listeners<T> {
             try {
                 await listener(value);
             } catch (error) {
-                this.onError(`A listener failed: ${errorMessage(error)}`, error);
+                this.onError(
+                    `A listener failed: ${errorMessage(error)}`,
+                    error,
+                );
             }
         }
     }

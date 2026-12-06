@@ -53,6 +53,8 @@ describe("countRemoteChanges", () => {
         h = await createSyncHarness();
         h.server.failNext({ status: 500 });
 
-        await expect(h.sync.countRemoteChanges("user", USER_ID)).rejects.toThrow(/Could not check library/);
+        await expect(
+            h.sync.countRemoteChanges("user", USER_ID),
+        ).rejects.toThrow(/Could not check library/);
     });
 });

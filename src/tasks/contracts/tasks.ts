@@ -1,10 +1,6 @@
 /** Lifecycle state of a background task. */
 export type TaskStatus =
-    | "pending"
-    | "running"
-    | "completed"
-    | "failed"
-    | "cancelled";
+    "pending" | "running" | "completed" | "failed" | "cancelled";
 
 /** Identifier for the kind of background task. */
 export type TaskType =

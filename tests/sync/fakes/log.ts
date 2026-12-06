@@ -9,7 +9,11 @@ export interface LogRecord {
 
 export interface FakeLog {
     /** Pass as the `log` of the code under test. */
-    log: (level: LogLevel, message: string, details?: Record<string, unknown>) => void;
+    log: (
+        level: LogLevel,
+        message: string,
+        details?: Record<string, unknown>,
+    ) => void;
     /** Every line, in order. */
     logs: LogRecord[];
     logsAt(level: LogLevel): LogRecord[];

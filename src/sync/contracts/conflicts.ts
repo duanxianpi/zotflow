@@ -1,7 +1,4 @@
-import type {
-    ItemDataJSON,
-    SyncConflictKind,
-} from "store/contracts/db-schema";
+import type { ItemDataJSON, SyncConflictKind } from "store/contracts/db-schema";
 
 export type { FieldChoice } from "store/rules/decide";
 
@@ -13,7 +10,8 @@ export type ConflictAction = "keep-local" | "accept-remote";
  * exist for an item changed on both sides only: one side's copy whole, so
  * the other side's changes that did not conflict are given up too.
  */
-export type ConflictResolution = ConflictAction | "keep-local-copy" | "accept-remote-copy";
+export type ConflictResolution =
+    ConflictAction | "keep-local-copy" | "accept-remote-copy";
 
 /** Where a merge takes a field from. */
 export type FieldMerge =

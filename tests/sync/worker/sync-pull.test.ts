@@ -24,10 +24,15 @@ describe("item pull", () => {
 
         expect(result.failCount).toBe(0);
         const stored = await db.items.toArray();
-        expect(stored.map((i) => i.key).sort()).toEqual(["AAAAAAAA", "BBBBBBBB"]);
+        expect(stored.map((i) => i.key).sort()).toEqual([
+            "AAAAAAAA",
+            "BBBBBBBB",
+        ]);
         expect(stored.every((i) => i.syncStatus === "synced")).toBe(true);
         expect(stored.find((i) => i.key === "AAAAAAAA")!.title).toBe("First");
-        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(lib.version);
+        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(
+            lib.version,
+        );
     });
 
     test("no remote change means no batch fetch", async () => {
@@ -40,7 +45,9 @@ describe("item pull", () => {
 
         // The delta probe still runs; nothing follows it.
         expect(
-            h.server.requestsFor("/items").filter((r) => r.query.has("itemKey")),
+            h.server
+                .requestsFor("/items")
+                .filter((r) => r.query.has("itemKey")),
         ).toHaveLength(0);
         expect(await db.items.count()).toBe(1);
     });
@@ -127,7 +134,12 @@ describe("item pull conflicts", () => {
         lib.addItem({ key: "AAAAAAAA", data: { title: "Original" } });
         await h.sync.startSync();
 
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "My local title"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "My local title"),
+        );
         lib.updateItem("AAAAAAAA", { title: "Remote title" });
 
         await h.sync.startSync();
@@ -137,7 +149,11 @@ describe("item pull conflicts", () => {
         // Local edits survive; the server copy waits on the conflict.
         expect(stored!.title).toBe("My local title");
         const conflict = (await db.syncConflicts.get([USER_ID, "AAAAAAAA"]))!;
-        expect(conflict).toMatchObject({ kind: "changed", fields: ["title"], remoteVersion: lib.items.get("AAAAAAAA")!.version });
+        expect(conflict).toMatchObject({
+            kind: "changed",
+            fields: ["title"],
+            remoteVersion: lib.items.get("AAAAAAAA")!.version,
+        });
         expect(conflict.remote!.title).toBe("Remote title");
         // Nothing was uploaded over the remote change.
         expect(lib.items.get("AAAAAAAA")!.data.title).toBe("Remote title");
@@ -146,10 +162,18 @@ describe("item pull conflicts", () => {
     test("edits of different fields merge, and the merge is uploaded as a patch", async () => {
         h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
-        lib.addItem({ key: "AAAAAAAA", data: { title: "Original", extra: "" } });
+        lib.addItem({
+            key: "AAAAAAAA",
+            data: { title: "Original", extra: "" },
+        });
         await h.sync.startSync();
 
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.extra = "local extra"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.extra = "local extra"),
+        );
         lib.updateItem("AAAAAAAA", { title: "Remote title" });
         h.server.clearRequests();
 
@@ -157,8 +181,14 @@ describe("item pull conflicts", () => {
 
         const stored = (await db.items.get([USER_ID, "AAAAAAAA"]))!;
         expect(stored.syncStatus).toBe("synced");
-        expect(stored.raw.data).toMatchObject({ title: "Remote title", extra: "local extra" });
-        expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({ title: "Remote title", extra: "local extra" });
+        expect(stored.raw.data).toMatchObject({
+            title: "Remote title",
+            extra: "local extra",
+        });
+        expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({
+            title: "Remote title",
+            extra: "local extra",
+        });
         const posts = h.server.requests.filter((r) => r.method === "POST");
         const last = (posts.at(-1)!.body as Record<string, unknown>[])[0]!;
         expect(last).toHaveProperty("extra", "local extra");
@@ -169,8 +199,22 @@ describe("item pull conflicts", () => {
         h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "PARENT01" });
-        lib.addItem({ key: "ATTACH01", data: { itemType: "attachment", parentItem: "PARENT01", linkMode: "linked_url" } });
-        lib.addItem({ key: "ANNOTAT1", data: { itemType: "annotation", parentItem: "ATTACH01", annotationComment: "c" } });
+        lib.addItem({
+            key: "ATTACH01",
+            data: {
+                itemType: "attachment",
+                parentItem: "PARENT01",
+                linkMode: "linked_url",
+            },
+        });
+        lib.addItem({
+            key: "ANNOTAT1",
+            data: {
+                itemType: "annotation",
+                parentItem: "ATTACH01",
+                annotationComment: "c",
+            },
+        });
         await h.sync.startSync();
 
         await deleteLocalItems(db, USER_ID, ["ANNOTAT1"]);
@@ -178,7 +222,9 @@ describe("item pull conflicts", () => {
         await h.sync.startSync();
 
         expect(await db.items.get([USER_ID, "ANNOTAT1"])).toBeUndefined();
-        expect(await db.syncConflicts.get([USER_ID, "ANNOTAT1"])).toMatchObject({ kind: "local-deleted" });
+        expect(await db.syncConflicts.get([USER_ID, "ANNOTAT1"])).toMatchObject(
+            { kind: "local-deleted" },
+        );
         // The DELETE waits for the user.
         expect(lib.items.has("ANNOTAT1")).toBe(true);
     });
@@ -188,7 +234,12 @@ describe("item pull conflicts", () => {
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "AAAAAAAA", data: { title: "Original" } });
         await h.sync.startSync();
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Local"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "Local"),
+        );
         lib.updateItem("AAAAAAAA", { title: "Remote 1" });
         await h.sync.startSync();
 
@@ -197,7 +248,9 @@ describe("item pull conflicts", () => {
 
         const conflict = (await db.syncConflicts.get([USER_ID, "AAAAAAAA"]))!;
         expect(conflict.remote!.title).toBe("Remote 2");
-        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.title).toBe("Local");
+        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.title).toBe(
+            "Local",
+        );
     });
 
     test("a remote edit to a clean local item overwrites it in place", async () => {
@@ -247,7 +300,9 @@ describe("item pull deletions", () => {
         lib.deleteItem("AAAAAAAA");
         await h.sync.startSync();
 
-        expect((await db.items.toArray()).map((i) => i.key)).toEqual(["BBBBBBBB"]);
+        expect((await db.items.toArray()).map((i) => i.key)).toEqual([
+            "BBBBBBBB",
+        ]);
     });
 
     test("deleting a parent cascades to descendants", async () => {
@@ -296,14 +351,27 @@ describe("item pull deletions", () => {
         // One conflict for the deletion: the changed row and the ancestors
         // it needs to be restored with.
         for (const key of ["PARENT01", "ATTACH01"]) {
-            expect((await db.items.get([USER_ID, key]))!.syncStatus).toBe("conflict");
-            expect(await db.syncConflicts.get([USER_ID, key])).toMatchObject({ kind: "remote-deleted", group: "PARENT01" });
+            expect((await db.items.get([USER_ID, key]))!.syncStatus).toBe(
+                "conflict",
+            );
+            expect(await db.syncConflicts.get([USER_ID, key])).toMatchObject({
+                kind: "remote-deleted",
+                group: "PARENT01",
+            });
         }
-        expect((await db.syncGroups.get([USER_ID, "PARENT01"]))!.members.sort()).toEqual(["ATTACH01", "PARENT01"]);
+        expect(
+            (await db.syncGroups.get([USER_ID, "PARENT01"]))!.members.sort(),
+        ).toEqual(["ATTACH01", "PARENT01"]);
         // Nothing was destroyed.
         expect(await db.items.count()).toBe(2);
         expect(
-            h.host.logsAt("warn").some((l) => /PARENT01 was deleted in Zotero but holds local changes/.test(l.message)),
+            h.host
+                .logsAt("warn")
+                .some((l) =>
+                    /PARENT01 was deleted in Zotero but holds local changes/.test(
+                        l.message,
+                    ),
+                ),
         ).toBe(true);
     });
 
@@ -344,10 +412,21 @@ describe("item pull deletions", () => {
         h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "PARENT01" });
-        lib.addItem({ key: "ATTACH01", data: { itemType: "attachment", parentItem: "PARENT01", linkMode: "imported_file" } });
+        lib.addItem({
+            key: "ATTACH01",
+            data: {
+                itemType: "attachment",
+                parentItem: "PARENT01",
+                linkMode: "imported_file",
+            },
+        });
         lib.addItem({
             key: "ANNOTAT1",
-            data: { itemType: "annotation", parentItem: "ATTACH01", annotationType: "image" },
+            data: {
+                itemType: "annotation",
+                parentItem: "ATTACH01",
+                annotationType: "image",
+            },
         });
         lib.addItem({ key: "KEEPME01" });
         await h.sync.startSync();
@@ -358,7 +437,11 @@ describe("item pull deletions", () => {
 
         expect(h.removed).toHaveLength(1);
         expect(h.removed[0]!.libraryID).toBe(USER_ID);
-        expect([...h.removed[0]!.keys].sort()).toEqual(["ANNOTAT1", "ATTACH01", "PARENT01"]);
+        expect([...h.removed[0]!.keys].sort()).toEqual([
+            "ANNOTAT1",
+            "ATTACH01",
+            "PARENT01",
+        ]);
     });
 
     test("a removal hook that fails does not break the sync", async () => {
@@ -366,8 +449,9 @@ describe("item pull deletions", () => {
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "ANNOTAT1" });
         await h.sync.startSync();
-        (h.sync as unknown as { onItemsRemoved: () => Promise<void> }).onItemsRemoved = () =>
-            Promise.reject(new Error("EPERM"));
+        (
+            h.sync as unknown as { onItemsRemoved: () => Promise<void> }
+        ).onItemsRemoved = () => Promise.reject(new Error("EPERM"));
 
         lib.deleteItem("ANNOTAT1");
         const result = await h.sync.startSync();
@@ -375,7 +459,13 @@ describe("item pull deletions", () => {
         // The item is gone from the DB; only what goes with it is left.
         expect(result.failCount).toBe(0);
         expect(await db.items.get([USER_ID, "ANNOTAT1"])).toBeUndefined();
-        expect(h.host.logsAt("warn").some((l) => /Cleaning up after 1 removed items failed/.test(l.message))).toBe(true);
+        expect(
+            h.host
+                .logsAt("warn")
+                .some((l) =>
+                    /Cleaning up after 1 removed items failed/.test(l.message),
+                ),
+        ).toBe(true);
     });
 
     test("a cyclic parentItem does not stall the deletion cascade", async () => {
@@ -388,7 +478,9 @@ describe("item pull deletions", () => {
         lib.addItem({ key: "ITEMAAAA" });
         await h.sync.startSync();
 
-        await db.items.update([USER_ID, "ITEMAAAA"], { parentItem: "ITEMBBBB" });
+        await db.items.update([USER_ID, "ITEMAAAA"], {
+            parentItem: "ITEMBBBB",
+        });
         await seedItem({
             libraryID: USER_ID,
             key: "ITEMBBBB",
@@ -412,7 +504,9 @@ describe("item pull deletions", () => {
         lib.deleteItem("NEVERHAD");
         await h.sync.startSync();
 
-        expect((await db.items.toArray()).map((i) => i.key)).toEqual(["AAAAAAAA"]);
+        expect((await db.items.toArray()).map((i) => i.key)).toEqual([
+            "AAAAAAAA",
+        ]);
         expect(h.host.logsAt("error")).toHaveLength(0);
     });
 

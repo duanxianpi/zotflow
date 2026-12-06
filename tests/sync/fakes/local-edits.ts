@@ -149,7 +149,10 @@ export async function createHighlight(
         annotationColor: "#ffd400",
         annotationPageLabel: "1",
         annotationSortIndex: "00000|000300|00200",
-        annotationPosition: JSON.stringify({ pageIndex: 0, rects: [[10, 30, 100, 40]] }),
+        annotationPosition: JSON.stringify({
+            pageIndex: 0,
+            rects: [[10, 30, 100, 40]],
+        }),
     });
     (row as { annotationImageVersion?: number }).annotationImageVersion = 1;
     await createLocalItems(store, libraryID, [row]);

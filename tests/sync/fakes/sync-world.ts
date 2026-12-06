@@ -63,7 +63,15 @@ export interface Universe {
 /*  Actions                                                           */
 /* ------------------------------------------------------------------ */
 
-export type ActionKind = "local" | "remote" | "sync" | "fault" | "mid-push" | "combo" | "resolve" | "shortcut";
+export type ActionKind =
+    | "local"
+    | "remote"
+    | "sync"
+    | "fault"
+    | "mid-push"
+    | "combo"
+    | "resolve"
+    | "shortcut";
 
 export interface Action {
     kind: ActionKind;
@@ -75,7 +83,9 @@ export interface Action {
 export function userContent(data: unknown): string {
     const d = data as Record<string, unknown>;
     return JSON.stringify({
-        tags: (d.tags as { tag: string }[] | undefined ?? []).map((t) => t.tag).sort(),
+        tags: ((d.tags as { tag: string }[] | undefined) ?? [])
+            .map((t) => t.tag)
+            .sort(),
         title: d.title ?? null,
         note: d.note ?? null,
         comment: d.annotationComment ?? null,
@@ -83,7 +93,8 @@ export function userContent(data: unknown): string {
     });
 }
 
-const sameUserContent = (a: unknown, b: unknown) => userContent(a) === userContent(b);
+const sameUserContent = (a: unknown, b: unknown) =>
+    userContent(a) === userContent(b);
 
 /**
  * The next value after `prev` for a side ("L", "R" or "O"): never repeating,
@@ -248,7 +259,12 @@ export class World {
 
     private focus(key: string): boolean {
         const f = this.universe.focus;
-        return !f || f.includes(key) || key.startsWith("NEW") || key.startsWith("RNOTE");
+        return (
+            !f ||
+            f.includes(key) ||
+            key.startsWith("NEW") ||
+            key.startsWith("RNOTE")
+        );
     }
 
     /* --------------------------- snapshots -------------------------- */
@@ -274,19 +290,35 @@ export class World {
      * Between steps nothing is running; drop the finished ones.
      */
     private pruneFinishedTransactions(): void {
-        const raw = (db.backendDB() as unknown as { _rawDatabase?: { transactions: { _state: string }[] } })._rawDatabase;
-        if (raw) raw.transactions = raw.transactions.filter((t) => t._state !== "finished");
+        const raw = (
+            db.backendDB() as unknown as {
+                _rawDatabase?: { transactions: { _state: string }[] };
+            }
+        )._rawDatabase;
+        if (raw)
+            raw.transactions = raw.transactions.filter(
+                (t) => t._state !== "finished",
+            );
     }
 
     async restore(s: Snapshot): Promise<void> {
         this.pruneFinishedTransactions();
-        await db.transaction("rw", TABLES.map((t) => db.table(t)), async () => {
-            for (const t of TABLES) await db.table(t).clear();
-            await db.items.bulkPut(structuredClone(s.items));
-            await db.collections.bulkPut(structuredClone(s.collections) as never[]);
-            await db.libraries.bulkPut(structuredClone(s.libraries) as never[]);
-            for (const [t, rows] of Object.entries(s.sync)) await db.table(t).bulkPut(structuredClone(rows));
-        });
+        await db.transaction(
+            "rw",
+            TABLES.map((t) => db.table(t)),
+            async () => {
+                for (const t of TABLES) await db.table(t).clear();
+                await db.items.bulkPut(structuredClone(s.items));
+                await db.collections.bulkPut(
+                    structuredClone(s.collections) as never[],
+                );
+                await db.libraries.bulkPut(
+                    structuredClone(s.libraries) as never[],
+                );
+                for (const [t, rows] of Object.entries(s.sync))
+                    await db.table(t).bulkPut(structuredClone(rows));
+            },
+        );
         this.h.server.loadState(s.server);
         this.intent = structuredClone(s.intent);
         this.conflicts = [...s.conflicts];
@@ -294,15 +326,32 @@ export class World {
 
     /** Identity of a state for de-duplication: versions made relative. */
     hash(s: Snapshot): string {
-        const server = (s.server as { id: number; version: number; items: Map<string, { version: number; data: Record<string, unknown> }>; deletedItems: Map<string, number> }[])
-            .find((l) => l.id === LIB)!;
+        const server = (
+            s.server as {
+                id: number;
+                version: number;
+                items: Map<
+                    string,
+                    { version: number; data: Record<string, unknown> }
+                >;
+                deletedItems: Map<string, number>;
+            }[]
+        ).find((l) => l.id === LIB)!;
         const versions = [
             server.version,
             ...[...server.items.values()].map((i) => i.version),
             ...s.items.map((r) => r.version),
-            ...(s.libraries as { itemVersion?: number }[]).map((l) => l.itemVersion ?? 0),
+            ...(s.libraries as { itemVersion?: number }[]).map(
+                (l) => l.itemVersion ?? 0,
+            ),
             ...Object.values(s.sync).flatMap((rows) =>
-                (rows as { version?: number; remoteVersion?: number; baseVersion?: number }[]).flatMap((r) => [
+                (
+                    rows as {
+                        version?: number;
+                        remoteVersion?: number;
+                        baseVersion?: number;
+                    }[]
+                ).flatMap((r) => [
                     r.version ?? 0,
                     r.remoteVersion ?? 0,
                     r.baseVersion ?? 0,
@@ -310,7 +359,8 @@ export class World {
             ),
         ].filter((v) => v > 0);
         const base = versions.length > 0 ? Math.min(...versions) - 1 : 0;
-        const rel = (v: number | undefined) => (v && v > 0 ? v - base : v ?? 0);
+        const rel = (v: number | undefined) =>
+            v && v > 0 ? v - base : (v ?? 0);
         const strip = (d: Record<string, unknown> | undefined) => {
             if (!d) return d;
             const { dateModified: _m, dateAdded: _a, version: _v, ...rest } = d;
@@ -319,35 +369,70 @@ export class World {
         const local = s.items
             .filter((r) => r.libraryID === LIB)
             .map((r) => {
-                const { dateModified: _m, syncedAt: _s, lastAccessedAt: _l, dateAdded: _a, ...rest } = r;
+                const {
+                    dateModified: _m,
+                    syncedAt: _s,
+                    lastAccessedAt: _l,
+                    dateAdded: _a,
+                    ...rest
+                } = r;
                 return {
                     ...rest,
                     version: rel(r.version),
-                    raw: { ...r.raw, version: rel(r.raw?.version), data: strip(r.raw?.data as unknown as Record<string, unknown>) },
+                    raw: {
+                        ...r.raw,
+                        version: rel(r.raw?.version),
+                        data: strip(
+                            r.raw?.data as unknown as Record<string, unknown>,
+                        ),
+                    },
                 };
             })
             .sort((a, b) => a.key.localeCompare(b.key));
         const remote = [...server.items.values()]
             .map((i) => ({ v: rel(i.version), data: strip(i.data) }))
-            .sort((a, b) => String(a.data?.key).localeCompare(String(b.data?.key)));
-        const lib = (s.libraries as { id: number; itemVersion?: number }[]).find((l) => l.id === LIB);
+            .sort((a, b) =>
+                String(a.data?.key).localeCompare(String(b.data?.key)),
+            );
+        const lib = (
+            s.libraries as { id: number; itemVersion?: number }[]
+        ).find((l) => l.id === LIB);
         const book = Object.fromEntries(
             Object.entries(s.sync).map(([t, rows]) => [
                 t,
                 (rows as Record<string, unknown>[])
                     .map((r) => {
-                        const { createdAt: _c, sentAt: _t, dateDeleted: _d, lastCheck: _l, snapshot: _s, ...rest } = r;
+                        const {
+                            createdAt: _c,
+                            sentAt: _t,
+                            dateDeleted: _d,
+                            lastCheck: _l,
+                            snapshot: _s,
+                            ...rest
+                        } = r;
                         return {
                             ...rest,
                             version: rel(r.version as number | undefined),
-                            remoteVersion: rel(r.remoteVersion as number | undefined),
-                            baseVersion: rel(r.baseVersion as number | undefined),
-                            data: strip(r.data as Record<string, unknown> | undefined),
-                            sent: strip(r.sent as Record<string, unknown> | undefined),
-                            remote: strip(r.remote as Record<string, unknown> | undefined),
+                            remoteVersion: rel(
+                                r.remoteVersion as number | undefined,
+                            ),
+                            baseVersion: rel(
+                                r.baseVersion as number | undefined,
+                            ),
+                            data: strip(
+                                r.data as Record<string, unknown> | undefined,
+                            ),
+                            sent: strip(
+                                r.sent as Record<string, unknown> | undefined,
+                            ),
+                            remote: strip(
+                                r.remote as Record<string, unknown> | undefined,
+                            ),
                         };
                     })
-                    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+                    .sort((a, b) =>
+                        JSON.stringify(a).localeCompare(JSON.stringify(b)),
+                    ),
             ]),
         );
         return JSON.stringify({
@@ -357,7 +442,11 @@ export class World {
             deleted: [...server.deletedItems.keys()].sort(),
             cursor: rel(lib?.itemVersion),
             libVersion: rel(server.version),
-            intent: { ...s.intent, lastLocal: undefined, lastRemote: undefined },
+            intent: {
+                ...s.intent,
+                lastLocal: undefined,
+                lastRemote: undefined,
+            },
             conflicts: s.conflicts,
         });
     }
@@ -382,7 +471,11 @@ export class World {
     }
 
     private markDeleted(key: string) {
-        if (!this.inSync && !this.intent.everOnServer.includes(key) && !this.lib.items.has(key)) {
+        if (
+            !this.inSync &&
+            !this.intent.everOnServer.includes(key) &&
+            !this.lib.items.has(key)
+        ) {
             this.intent.deletedUnseen.push(key);
         }
         delete this.intent.values[key];
@@ -392,19 +485,25 @@ export class World {
     /** Another client acted on `key`: it and everything under it changed. */
     private async noteRemoteChange(key: string) {
         const parents = new Map<string, string>();
-        for (const r of await this.rows()) if (r.parentItem) parents.set(r.key, r.parentItem);
+        for (const r of await this.rows())
+            if (r.parentItem) parents.set(r.key, r.parentItem);
         for (const [k, it] of this.lib.items) {
             const p = it.data.parentItem as string | undefined;
             if (p) parents.set(k, p);
         }
         const under = (k: string): boolean => {
-            for (let p = parents.get(k), n = 0; p && n < 10; p = parents.get(p), n++) {
+            for (
+                let p = parents.get(k), n = 0;
+                p && n < 10;
+                p = parents.get(p), n++
+            ) {
                 if (p === key) return true;
             }
             return false;
         };
         for (const k of new Set([key, ...parents.keys()])) {
-            if (k === key || under(k)) this.intent.touched[k] = (this.intent.touched[k] ?? 0) + 1;
+            if (k === key || under(k))
+                this.intent.touched[k] = (this.intent.touched[k] ?? 0) + 1;
         }
     }
 
@@ -424,8 +523,13 @@ export class World {
         } finally {
             this.inSync = false;
         }
-        const keys = new Set([...Object.keys(this.intent.touched), ...this.lib.items.keys()]);
-        const infos = new Map((await this.conflictInfos()).map((c) => [c.key, c]));
+        const keys = new Set([
+            ...Object.keys(this.intent.touched),
+            ...this.lib.items.keys(),
+        ]);
+        const infos = new Map(
+            (await this.conflictInfos()).map((c) => [c.key, c]),
+        );
         for (const key of keys) {
             const r = await this.row(key);
             const server = this.lib.items.get(key);
@@ -454,7 +558,12 @@ export class World {
     private async localActions(): Promise<Action[]> {
         const out: Action[] = [];
         for (const r of await this.rows()) {
-            if (r.itemType === "attachment" && this.universe.newAnnotations && this.intent.localAnnotations < 1 && this.editable(r)) {
+            if (
+                r.itemType === "attachment" &&
+                this.universe.newAnnotations &&
+                this.intent.localAnnotations < 1 &&
+                this.editable(r)
+            ) {
                 const attachmentKey = r.key;
                 out.push({
                     kind: "local",
@@ -462,7 +571,10 @@ export class World {
                     run: async () => {
                         const key = `NEWANNO${++this.intent.localAnnotations}`;
                         const attachment = await this.row(attachmentKey);
-                        if (!attachment) return this.drop(`new annotation on ${attachmentKey}`);
+                        if (!attachment)
+                            return this.drop(
+                                `new annotation on ${attachmentKey}`,
+                            );
                         await createHighlight(db, LIB, attachmentKey, key);
                         this.setIntent(key, "");
                     },
@@ -475,7 +587,8 @@ export class World {
                     kind: "local",
                     label: `edit note ${key}`,
                     run: async () => {
-                        if (!(await this.row(key))) return this.drop(`edit note ${key}`);
+                        if (!(await this.row(key)))
+                            return this.drop(`edit note ${key}`);
                         const v = this.localValue(key);
                         await editNote(db, LIB, key, v);
                         this.setIntent(key, v);
@@ -485,7 +598,8 @@ export class World {
                     kind: "local",
                     label: `delete note ${key}`,
                     run: async () => {
-                        if (!(await this.row(key))) return this.drop(`delete note ${key}`);
+                        if (!(await this.row(key)))
+                            return this.drop(`delete note ${key}`);
                         await deleteItems(db, LIB, [key]);
                         this.markDeleted(key);
                     },
@@ -495,7 +609,8 @@ export class World {
                     kind: "local",
                     label: `edit annotation ${key}`,
                     run: async () => {
-                        if (!(await this.row(key))) return this.drop(`edit annotation ${key}`);
+                        if (!(await this.row(key)))
+                            return this.drop(`edit annotation ${key}`);
                         const v = this.localValue(key);
                         await editAnnotationComment(db, LIB, key, v);
                         this.setIntent(key, v);
@@ -505,7 +620,8 @@ export class World {
                     kind: "local",
                     label: `delete annotation ${key}`,
                     run: async () => {
-                        if (!(await this.row(key))) return this.drop(`delete annotation ${key}`);
+                        if (!(await this.row(key)))
+                            return this.drop(`delete annotation ${key}`);
                         await deleteItems(db, LIB, [key]);
                         this.markDeleted(key);
                     },
@@ -515,7 +631,8 @@ export class World {
                     kind: "local",
                     label: `tag ${key}`,
                     run: async () => {
-                        if (!(await this.row(key))) return this.drop(`tag ${key}`);
+                        if (!(await this.row(key)))
+                            return this.drop(`tag ${key}`);
                         const v = this.localValue(key);
                         await setTags(db, LIB, key, [{ tag: v }]);
                         this.setIntent(key, v);
@@ -533,7 +650,11 @@ export class World {
                             let i = 0;
                             Math.random = () => ((n * 7 + i++ * 13) % 33) / 33;
                             try {
-                                const created = await createChildNote(db, LIB, key);
+                                const created = await createChildNote(
+                                    db,
+                                    LIB,
+                                    key,
+                                );
                                 this.setIntent(created, "");
                             } finally {
                                 Math.random = random;
@@ -551,16 +672,40 @@ export class World {
         const out: Action[] = [];
         for (const [key, item] of this.lib.items) {
             if (!this.focus(key) || item.data.deleted) continue;
-            out.push({ kind: "remote", label: `remote edit ${key}`, run: () => this.remoteEdit(key) });
-            out.push({ kind: "remote", label: `remote edit other field of ${key}`, run: () => this.remoteEditOther(key) });
-            out.push({ kind: "remote", label: `remote delete ${key}`, run: () => this.remoteDelete(key) });
-            if (item.data.itemType !== "note" && item.data.itemType !== "attachment" && item.data.itemType !== "annotation" && this.intent.remoteNotes < 1) {
+            out.push({
+                kind: "remote",
+                label: `remote edit ${key}`,
+                run: () => this.remoteEdit(key),
+            });
+            out.push({
+                kind: "remote",
+                label: `remote edit other field of ${key}`,
+                run: () => this.remoteEditOther(key),
+            });
+            out.push({
+                kind: "remote",
+                label: `remote delete ${key}`,
+                run: () => this.remoteDelete(key),
+            });
+            if (
+                item.data.itemType !== "note" &&
+                item.data.itemType !== "attachment" &&
+                item.data.itemType !== "annotation" &&
+                this.intent.remoteNotes < 1
+            ) {
                 out.push({
                     kind: "remote",
                     label: `remote new note under ${key}`,
                     run: async () => {
                         const k = `RNOTE${String(++this.intent.remoteNotes).padStart(3, "0")}`;
-                        this.lib.addItem({ key: k, data: { itemType: "note", parentItem: key, note: "<p>remote</p>" } });
+                        this.lib.addItem({
+                            key: k,
+                            data: {
+                                itemType: "note",
+                                parentItem: key,
+                                note: "<p>remote</p>",
+                            },
+                        });
                     },
                 });
             }
@@ -579,7 +724,9 @@ export class World {
                     delete this.intent.contested[key];
                     // The server had deleted it, so a delete of the user's
                     // was carried out; the re-creation is a new remote change.
-                    this.intent.deleted = this.intent.deleted.filter((k) => k !== key);
+                    this.intent.deleted = this.intent.deleted.filter(
+                        (k) => k !== key,
+                    );
                 },
             });
         }
@@ -598,7 +745,8 @@ export class World {
         const t = item.data.itemType;
         await this.noteRemoteChange(key);
         if (t === "note") this.lib.updateItem(key, { note: `<p>${v}</p>` });
-        else if (t === "annotation") this.lib.updateItem(key, { annotationComment: v });
+        else if (t === "annotation")
+            this.lib.updateItem(key, { annotationComment: v });
         else this.lib.updateItem(key, { tags: [{ tag: v }] });
         // With nothing pending locally, the remote change simply wins;
         // otherwise the two are in conflict.
@@ -627,7 +775,8 @@ export class World {
         const family = [key];
         for (let i = 0; i < family.length; i++) {
             for (const [k, it] of this.lib.items) {
-                if (it.data.parentItem === family[i] && !family.includes(k)) family.push(k);
+                if (it.data.parentItem === family[i] && !family.includes(k))
+                    family.push(k);
             }
         }
         for (const k of family) {
@@ -641,12 +790,26 @@ export class World {
     }
 
     /** Sync with `hook` deciding, per request, what happens to it. */
-    private async syncThrough(hook: (n: number, method: string, url: string, send: () => Promise<Response>) => Promise<Response>) {
+    private async syncThrough(
+        hook: (
+            n: number,
+            method: string,
+            url: string,
+            send: () => Promise<Response>,
+        ) => Promise<Response>,
+    ) {
         const real = globalThis.fetch;
         let n = 0;
         globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-            return hook(n++, (init?.method ?? "GET").toUpperCase(), url, () => real(input, init));
+            const url =
+                typeof input === "string"
+                    ? input
+                    : input instanceof URL
+                      ? input.href
+                      : input.url;
+            return hook(n++, (init?.method ?? "GET").toUpperCase(), url, () =>
+                real(input, init),
+            );
         };
         try {
             await this.runSync(() => this.h.sync.startSync());
@@ -670,11 +833,14 @@ export class World {
                     label: `sync, write #${w} ${mode === "lost" ? "applied, answer lost" : "not sent"}`,
                     run: () => {
                         let writes = 0;
-                        return this.syncThrough(async (_n, method, _url, send) => {
-                            if (method === "GET" || writes++ !== w) return send();
-                            if (mode === "lost") await send();
-                            throw new TypeError("Failed to fetch");
-                        });
+                        return this.syncThrough(
+                            async (_n, method, _url, send) => {
+                                if (method === "GET" || writes++ !== w)
+                                    return send();
+                                if (mode === "lost") await send();
+                                throw new TypeError("Failed to fetch");
+                            },
+                        );
                     },
                 });
             }
@@ -685,7 +851,8 @@ export class World {
             run: () => {
                 let hit = false;
                 return this.syncThrough(async (_n, method, url, send) => {
-                    if (hit || method !== "GET" || !url.includes("itemKey=")) return send();
+                    if (hit || method !== "GET" || !url.includes("itemKey="))
+                        return send();
                     hit = true;
                     throw new TypeError("Failed to fetch");
                 });
@@ -777,11 +944,23 @@ export class World {
         }
         for (const r of await this.rows()) {
             const key = r.key;
-            if (!this.editable(r) || !this.focus(key) || !this.lib.items.has(key)) continue;
+            if (
+                !this.editable(r) ||
+                !this.focus(key) ||
+                !this.lib.items.has(key)
+            )
+                continue;
             const edit =
-                find(`tag ${key}`) ?? find(`edit note ${key}`) ?? find(`edit annotation ${key}`);
-            const del = find(`delete note ${key}`) ?? find(`delete annotation ${key}`);
-            const route = (label: string, local: Action, remote: () => Promise<void>): Action => ({
+                find(`tag ${key}`) ??
+                find(`edit note ${key}`) ??
+                find(`edit annotation ${key}`);
+            const del =
+                find(`delete note ${key}`) ?? find(`delete annotation ${key}`);
+            const route = (
+                label: string,
+                local: Action,
+                remote: () => Promise<void>,
+            ): Action => ({
                 kind: "shortcut",
                 label: `conflict: ${label}`,
                 run: async () => {
@@ -791,14 +970,33 @@ export class World {
                 },
             });
             if (edit) {
-                out.push(route(`both edited ${key}`, edit, () => this.remoteEdit(key)));
-                out.push(route(`${key} edited, deleted remotely`, edit, () => this.remoteDelete(key)));
+                out.push(
+                    route(`both edited ${key}`, edit, () =>
+                        this.remoteEdit(key),
+                    ),
+                );
+                out.push(
+                    route(`${key} edited, deleted remotely`, edit, () =>
+                        this.remoteDelete(key),
+                    ),
+                );
                 const parent = r.parentItem;
                 if (parent && this.lib.items.has(parent)) {
-                    out.push(route(`${key} edited, its parent deleted remotely`, edit, () => this.remoteDelete(parent)));
+                    out.push(
+                        route(
+                            `${key} edited, its parent deleted remotely`,
+                            edit,
+                            () => this.remoteDelete(parent),
+                        ),
+                    );
                 }
             }
-            if (del) out.push(route(`${key} deleted, edited remotely`, del, () => this.remoteEdit(key)));
+            if (del)
+                out.push(
+                    route(`${key} deleted, edited remotely`, del, () =>
+                        this.remoteEdit(key),
+                    ),
+                );
             if (edit) {
                 out.push({
                     kind: "shortcut",
@@ -806,12 +1004,14 @@ export class World {
                     run: async () => {
                         await edit.run();
                         let first = true;
-                        await this.syncThrough(async (_n, method, _url, send) => {
-                            if (method === "GET" || !first) return send();
-                            first = false;
-                            await send();
-                            throw new TypeError("Failed to fetch");
-                        });
+                        await this.syncThrough(
+                            async (_n, method, _url, send) => {
+                                if (method === "GET" || !first) return send();
+                                first = false;
+                                await send();
+                                throw new TypeError("Failed to fetch");
+                            },
+                        );
                     },
                 });
             }
@@ -824,12 +1024,22 @@ export class World {
         const infos = await this.conflictService.getItemConflicts();
         for (const c of infos) {
             for (const action of ["keep-local", "accept-remote"] as const) {
-                const blocked = action === "keep-local" ? c.keepLocalBlocked : c.acceptRemoteBlocked;
+                const blocked =
+                    action === "keep-local"
+                        ? c.keepLocalBlocked
+                        : c.acceptRemoteBlocked;
                 if (blocked) continue;
                 out.push({
                     kind: "resolve",
                     label: `${action} ${c.key}`,
-                    run: () => this.resolve(action, () => this.conflictService.resolveItemConflict(LIB, c.key, action)),
+                    run: () =>
+                        this.resolve(action, () =>
+                            this.conflictService.resolveItemConflict(
+                                LIB,
+                                c.key,
+                                action,
+                            ),
+                        ),
                 });
             }
         }
@@ -838,7 +1048,12 @@ export class World {
                 out.push({
                     kind: "resolve",
                     label: `${action} all`,
-                    run: () => this.resolve(action, () => this.conflictService.resolveAllItemConflicts(action)),
+                    run: () =>
+                        this.resolve(action, () =>
+                            this.conflictService.resolveAllItemConflicts(
+                                action,
+                            ),
+                        ),
                 });
             }
         }
@@ -846,7 +1061,10 @@ export class World {
     }
 
     /** Run a resolution; accept-remote gives up the local side of what it ended. */
-    private async resolve(action: "keep-local" | "accept-remote", run: () => Promise<unknown>) {
+    private async resolve(
+        action: "keep-local" | "accept-remote",
+        run: () => Promise<unknown>,
+    ) {
         const infos = await this.conflictInfos();
         const listed = new Map(infos.map((c) => [c.key, c.conflictFields]));
         const before = infos.map((c) => c.key).sort();
@@ -860,17 +1078,23 @@ export class World {
                 // Keeping the local side of a field the conflict listed is
                 // the user's choice over the remote value there.
                 const other = this.intent.remoteOther[key];
-                if (other && listed.get(key)?.includes(other.field)) delete this.intent.remoteOther[key];
+                if (other && listed.get(key)?.includes(other.field))
+                    delete this.intent.remoteOther[key];
             }
             return;
         }
         const present = new Set((await this.rows()).map((r) => r.key));
-        for (const key of [...Object.keys(this.intent.values), ...this.intent.deleted]) {
+        for (const key of [
+            ...Object.keys(this.intent.values),
+            ...this.intent.deleted,
+        ]) {
             if (ended.includes(key)) {
                 this.forget(key);
             } else if (!present.has(key) && key in this.intent.values) {
                 // Accept-remote may only give up what the conflict list showed.
-                throw new Violation(`${key}: accept-remote discarded a change that was not listed as a conflict`);
+                throw new Violation(
+                    `${key}: accept-remote discarded a change that was not listed as a conflict`,
+                );
             }
         }
     }
@@ -895,7 +1119,9 @@ export class World {
     async checkStep(kind: ActionKind, label = ""): Promise<void> {
         const rows = await this.rows();
         const byKey = new Map(rows.map((r) => [r.key, r]));
-        const infos = new Map((await this.conflictInfos()).map((c) => [c.key, c]));
+        const infos = new Map(
+            (await this.conflictInfos()).map((c) => [c.key, c]),
+        );
         const conflictsNow = [...infos.keys()].sort();
         for (const r of rows) {
             const n = normalizeItem(r.raw, LIB);
@@ -909,33 +1135,58 @@ export class World {
                 collections: x.collections,
             });
             if (JSON.stringify(cols(r)) !== JSON.stringify(cols(n))) {
-                throw new Violation(`${r.key}: index columns out of step with raw (${JSON.stringify(cols(r))} vs ${JSON.stringify(cols(n))})`);
+                throw new Violation(
+                    `${r.key}: index columns out of step with raw (${JSON.stringify(cols(r))} vs ${JSON.stringify(cols(n))})`,
+                );
             }
             const info = infos.get(r.key);
             if (r.syncStatus === "synced" && info) {
-                throw new Violation(`${r.key}: synced but listed as a conflict`);
+                throw new Violation(
+                    `${r.key}: synced but listed as a conflict`,
+                );
             }
             if (r.syncStatus === "conflict" && !info) {
-                throw new Violation(`${r.key}: marked as a conflict the conflict list does not show`);
+                throw new Violation(
+                    `${r.key}: marked as a conflict the conflict list does not show`,
+                );
             }
-            if (info?.kind === "changed" && info.remoteData && sameUserContent(r.raw.data, info.remoteData)) {
-                throw new Violation(`${r.key}: a conflict with nothing to choose (both sides hold the same content)`);
+            if (
+                info?.kind === "changed" &&
+                info.remoteData &&
+                sameUserContent(r.raw.data, info.remoteData)
+            ) {
+                throw new Violation(
+                    `${r.key}: a conflict with nothing to choose (both sides hold the same content)`,
+                );
             }
             if (r.parentItem && !byKey.has(r.parentItem)) {
-                throw new Violation(`${r.key}: orphaned (parent ${r.parentItem} missing)`);
+                throw new Violation(
+                    `${r.key}: orphaned (parent ${r.parentItem} missing)`,
+                );
             }
         }
         if (kind !== "resolve") {
             for (const key of this.conflicts) {
                 if (infos.has(key)) continue;
                 // Deleting the item is the user's answer to its conflict.
-                if (kind === "local" && label.startsWith("delete ") && label.endsWith(` ${key}`)) continue;
-                const intended = key in this.intent.values || this.intent.deleted.includes(key);
+                if (
+                    kind === "local" &&
+                    label.startsWith("delete ") &&
+                    label.endsWith(` ${key}`)
+                )
+                    continue;
+                const intended =
+                    key in this.intent.values ||
+                    this.intent.deleted.includes(key);
                 // Deleted on both sides: the user's intent holds already.
-                const settled = this.intent.deleted.includes(key) && !this.lib.items.has(key);
+                const settled =
+                    this.intent.deleted.includes(key) &&
+                    !this.lib.items.has(key);
                 if (intended && !settled) {
                     const r = byKey.get(key);
-                    throw new Violation(`${key}: conflict ended without the user (now ${r ? r.syncStatus : "gone"})`);
+                    throw new Violation(
+                        `${key}: conflict ended without the user (now ${r ? r.syncStatus : "gone"})`,
+                    );
                 }
             }
         }
@@ -947,13 +1198,24 @@ export class World {
             // or, for a remote deletion, on the deleted item above it (a row
             // created after that deletion joins its conflict).
             const refused = info.kind === "refused";
-            const changed = (k: string) => this.touched(k) !== (this.intent.cleanAt[k] ?? 0);
-            const viaRoot = info.kind === "remote-deleted" && !!info.group && changed(info.group);
+            const changed = (k: string) =>
+                this.touched(k) !== (this.intent.cleanAt[k] ?? 0);
+            const viaRoot =
+                info.kind === "remote-deleted" &&
+                !!info.group &&
+                changed(info.group);
             if (!refused && !changed(key) && !viaRoot) {
-                throw new Violation(`${key}: a conflict without any remote change behind it`);
+                throw new Violation(
+                    `${key}: a conflict without any remote change behind it`,
+                );
             }
-            if (key in this.intent.kept && this.touched(key) === this.intent.kept[key]) {
-                throw new Violation(`${key}: a conflict resolved as keep-local came back without a new remote change`);
+            if (
+                key in this.intent.kept &&
+                this.touched(key) === this.intent.kept[key]
+            ) {
+                throw new Violation(
+                    `${key}: a conflict resolved as keep-local came back without a new remote change`,
+                );
             }
         }
         for (const [key, value] of Object.entries(this.intent.contested)) {
@@ -969,7 +1231,9 @@ export class World {
                 delete this.intent.contested[key];
                 continue;
             }
-            throw new Violation(`${key}: another client's change (${value}) was overwritten without a conflict`);
+            throw new Violation(
+                `${key}: another client's change (${value}) was overwritten without a conflict`,
+            );
         }
         for (const r of rows) {
             if (r.syncStatus === "synced") {
@@ -980,10 +1244,14 @@ export class World {
             }
         }
         for (const key of this.lib.items.keys()) {
-            if (!this.intent.everOnServer.includes(key)) this.intent.everOnServer.push(key);
+            if (!this.intent.everOnServer.includes(key))
+                this.intent.everOnServer.push(key);
         }
         for (const key of this.intent.deletedUnseen) {
-            if (this.lib.items.has(key)) throw new Violation(`${key}: a local-only item the user deleted reached the server`);
+            if (this.lib.items.has(key))
+                throw new Violation(
+                    `${key}: a local-only item the user deleted reached the server`,
+                );
         }
         this.conflicts = conflictsNow;
     }
@@ -996,26 +1264,48 @@ export class World {
             for (let i = 0; i < 20; i++) {
                 const [c] = await this.conflictService.getItemConflicts();
                 if (!c) break;
-                if (c.key in this.intent.kept && this.touched(c.key) === this.intent.kept[c.key]) {
-                    throw new Violation(`${c.key}: a conflict resolved as keep-local came back without a new remote change`);
+                if (
+                    c.key in this.intent.kept &&
+                    this.touched(c.key) === this.intent.kept[c.key]
+                ) {
+                    throw new Violation(
+                        `${c.key}: a conflict resolved as keep-local came back without a new remote change`,
+                    );
                 }
                 const blocked = !!c.keepLocalBlocked;
-                await this.conflictService.resolveItemConflict(LIB, c.key, blocked ? "accept-remote" : "keep-local");
+                await this.conflictService.resolveItemConflict(
+                    LIB,
+                    c.key,
+                    blocked ? "accept-remote" : "keep-local",
+                );
                 if (!blocked) {
                     this.intent.kept[c.key] = this.intent.seen[c.key] ?? 0;
                     const other = this.intent.remoteOther[c.key];
-                    if (other && c.conflictFields.includes(other.field)) delete this.intent.remoteOther[c.key];
+                    if (other && c.conflictFields.includes(other.field))
+                        delete this.intent.remoteOther[c.key];
                 }
             }
             await this.runSync(() => this.h.sync.startSync());
-            const dirty = (await this.rows()).filter((r) => r.syncStatus !== "synced");
+            const dirty = (await this.rows()).filter(
+                (r) => r.syncStatus !== "synced",
+            );
             const open = await this.conflictInfos();
             if (dirty.length === 0 && open.length === 0) break;
             if (round === 7) {
-                const reasons = new Map(open.map((c) => [c.key, `${c.kind}:${c.syncError}`]));
+                const reasons = new Map(
+                    open.map((c) => [c.key, `${c.kind}:${c.syncError}`]),
+                );
                 throw new Violation(
-                    `does not settle: ${[...new Set([...dirty.map((r) => r.key), ...reasons.keys()])]
-                        .map((k) => `${k}:${dirty.find((r) => r.key === k)?.syncStatus ?? "-"}:${reasons.get(k) ?? ""}`)
+                    `does not settle: ${[
+                        ...new Set([
+                            ...dirty.map((r) => r.key),
+                            ...reasons.keys(),
+                        ]),
+                    ]
+                        .map(
+                            (k) =>
+                                `${k}:${dirty.find((r) => r.key === k)?.syncStatus ?? "-"}:${reasons.get(k) ?? ""}`,
+                        )
                         .join(" ")}`,
                 );
             }
@@ -1025,24 +1315,43 @@ export class World {
         const server = this.lib.items;
         const localKeys = [...local.keys()].sort().join(",");
         const serverKeys = [...server.keys()].sort().join(",");
-        if (localKeys !== serverKeys) throw new Violation(`sides disagree on items: local [${localKeys}] server [${serverKeys}]`);
+        if (localKeys !== serverKeys)
+            throw new Violation(
+                `sides disagree on items: local [${localKeys}] server [${serverKeys}]`,
+            );
         for (const [key, item] of server) {
             const r = local.get(key)!;
-            if (r.version !== item.version) throw new Violation(`${key}: version ${r.version} locally, ${item.version} on the server`);
-            for (const field of ["tags", "note", "annotationComment", "deleted"] as const) {
+            if (r.version !== item.version)
+                throw new Violation(
+                    `${key}: version ${r.version} locally, ${item.version} on the server`,
+                );
+            for (const field of [
+                "tags",
+                "note",
+                "annotationComment",
+                "deleted",
+            ] as const) {
                 const read = (d: unknown) => {
                     const v = (d as Record<string, unknown>)[field];
                     // `deleted` is false, 0 or absent when not deleted.
-                    return JSON.stringify(field === "deleted" ? !!v : v ?? null);
+                    return JSON.stringify(
+                        field === "deleted" ? !!v : (v ?? null),
+                    );
                 };
                 const a = read(r.raw.data);
                 const b = read(item.data);
-                if (a !== b) throw new Violation(`${key}: ${field} differs (local ${a}, server ${b})`);
+                if (a !== b)
+                    throw new Violation(
+                        `${key}: ${field} differs (local ${a}, server ${b})`,
+                    );
             }
         }
         for (const [key, value] of Object.entries(this.intent.values)) {
             const item = server.get(key);
-            if (!item || item.data.deleted) throw new Violation(`${key}: the user's change (${value || "new"}) is not on the server`);
+            if (!item || item.data.deleted)
+                throw new Violation(
+                    `${key}: the user's change (${value || "new"}) is not on the server`,
+                );
             if (value === "") continue;
             const d = item.data;
             const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -1050,21 +1359,36 @@ export class World {
                 JSON.stringify(d.tags ?? []).includes(`"${value}"`) ||
                 text(d.note).includes(value) ||
                 text(d.annotationComment).includes(value);
-            if (!has) throw new Violation(`${key}: the user's change (${value}) was lost; server has ${JSON.stringify({ tags: d.tags, note: d.note, comment: d.annotationComment })}`);
+            if (!has)
+                throw new Violation(
+                    `${key}: the user's change (${value}) was lost; server has ${JSON.stringify({ tags: d.tags, note: d.note, comment: d.annotationComment })}`,
+                );
         }
         for (const key of this.intent.deleted) {
             const item = server.get(key);
-            if (item && !item.data.deleted) throw new Violation(`${key}: the user's delete was lost`);
+            if (item && !item.data.deleted)
+                throw new Violation(`${key}: the user's delete was lost`);
         }
-        for (const [key, { field, value }] of Object.entries(this.intent.remoteOther)) {
+        for (const [key, { field, value }] of Object.entries(
+            this.intent.remoteOther,
+        )) {
             const item = server.get(key);
             if (!item) continue;
             const v = item.data[field];
-            const kept = field === "title" ? v === value : JSON.stringify(v ?? []).includes(`"${value}"`);
-            if (!kept) throw new Violation(`${key}: another client's ${field} (${value}) was overwritten; server has ${JSON.stringify(v)}`);
+            const kept =
+                field === "title"
+                    ? v === value
+                    : JSON.stringify(v ?? []).includes(`"${value}"`);
+            if (!kept)
+                throw new Violation(
+                    `${key}: another client's ${field} (${value}) was overwritten; server has ${JSON.stringify(v)}`,
+                );
         }
         for (const key of this.intent.deletedUnseen) {
-            if (server.has(key)) throw new Violation(`${key}: a local-only item the user deleted reached the server`);
+            if (server.has(key))
+                throw new Violation(
+                    `${key}: a local-only item the user deleted reached the server`,
+                );
         }
     }
 }

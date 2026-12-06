@@ -1,9 +1,15 @@
-import { groupLibraryAccess, userLibraryAccess } from "connection/rules/key-access";
+import {
+    groupLibraryAccess,
+    userLibraryAccess,
+} from "connection/rules/key-access";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 
 import type { LibraryAccess } from "connection/rules/key-access";
 import type { IDBZoteroKey } from "store/contracts/db-schema";
-import type { LibrarySnapshotEntry, LibrarySyncMode } from "sync/contracts/sync";
+import type {
+    LibrarySnapshotEntry,
+    LibrarySyncMode,
+} from "sync/contracts/sync";
 
 const NO_ACCESS: LibraryAccess = { library: false, write: false, notes: false };
 
@@ -64,10 +70,19 @@ export class LibraryModes {
         try {
             key = await this.account();
         } catch (e) {
-            throw ZotFlowError.wrap(e, ZotFlowErrorCode.DB_OPEN_FAILED, "LibraryModes", "Failed to query Key DB");
+            throw ZotFlowError.wrap(
+                e,
+                ZotFlowErrorCode.DB_OPEN_FAILED,
+                "LibraryModes",
+                "Failed to query Key DB",
+            );
         }
         if (key === undefined) {
-            throw new ZotFlowError(ZotFlowErrorCode.AUTH_INVALID, "LibraryModes", "API Key not found in local DB");
+            throw new ZotFlowError(
+                ZotFlowErrorCode.AUTH_INVALID,
+                "LibraryModes",
+                "API Key not found in local DB",
+            );
         }
         return [key.userID, ...(key.joinedGroups ?? [])];
     }

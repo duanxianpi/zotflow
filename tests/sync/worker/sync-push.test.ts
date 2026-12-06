@@ -26,7 +26,10 @@ function postedPayload(harness: SyncHarness): Record<string, any>[] {
 async function syncedItem(data: Record<string, unknown> = {}) {
     h = await createSyncHarness();
     const lib = h.server.library(USER_ID);
-    lib.addItem({ key: "AAAAAAAA", data: { title: "Original", extra: "", ...data } });
+    lib.addItem({
+        key: "AAAAAAAA",
+        data: { title: "Original", extra: "", ...data },
+    });
     await h.sync.startSync();
     h.server.clearRequests();
     return lib;
@@ -39,16 +42,38 @@ describe("eligibility", () => {
 
         await h.sync.startSync();
 
-        expect(h.server.requests.filter((r) => r.method === "POST")).toHaveLength(0);
+        expect(
+            h.server.requests.filter((r) => r.method === "POST"),
+        ).toHaveLength(0);
     });
 
     test("only created and updated rows are pushed", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "CREATED1", syncStatus: "created" });
-        await seedItem({ libraryID: USER_ID, key: "UPDATED1", syncStatus: "updated" });
-        await seedItem({ libraryID: USER_ID, key: "SYNCED01", syncStatus: "synced" });
-        await seedItem({ libraryID: USER_ID, key: "IGNORED1", syncStatus: "ignore" });
-        await seedItem({ libraryID: USER_ID, key: "CONFLIC1", syncStatus: "conflict" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "CREATED1",
+            syncStatus: "created",
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "UPDATED1",
+            syncStatus: "updated",
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "SYNCED01",
+            syncStatus: "synced",
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "IGNORED1",
+            syncStatus: "ignore",
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "CONFLIC1",
+            syncStatus: "conflict",
+        });
 
         await h.sync.startSync();
 
@@ -64,23 +89,44 @@ describe("eligibility", () => {
 
     test("notes are held back when the key lacks notes permission", async () => {
         h = await createSyncHarness({
-            access: { user: { library: true, files: true, notes: false, write: true } },
+            access: {
+                user: { library: true, files: true, notes: false, write: true },
+            },
         });
-        await seedItem({ libraryID: USER_ID, key: "NOTEITEM", itemType: "note", syncStatus: "created" });
-        await seedItem({ libraryID: USER_ID, key: "ARTICLE1", syncStatus: "created" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NOTEITEM",
+            itemType: "note",
+            syncStatus: "created",
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "ARTICLE1",
+            syncStatus: "created",
+        });
 
         await h.sync.startSync();
 
         expect(postedPayload(h).map((i) => i.key)).toEqual(["ARTICLE1"]);
-        expect(h.host.logsAt("warn").some((l) => /Skipping 1 dirty note item/.test(l.message))).toBe(true);
+        expect(
+            h.host
+                .logsAt("warn")
+                .some((l) => /Skipping 1 dirty note item/.test(l.message)),
+        ).toBe(true);
         // Held back, not dropped: it can sync once permissions change.
-        expect((await db.items.get([USER_ID, "NOTEITEM"]))!.syncStatus).toBe("created");
+        expect((await db.items.get([USER_ID, "NOTEITEM"]))!.syncStatus).toBe(
+            "created",
+        );
     });
 
     test("writes are chunked at 50 objects", async () => {
         h = await createSyncHarness();
         for (let i = 0; i < 51; i++) {
-            await seedItem({ libraryID: USER_ID, key: `NEW${String(i).padStart(5, "0")}`, syncStatus: "created" });
+            await seedItem({
+                libraryID: USER_ID,
+                key: `NEW${String(i).padStart(5, "0")}`,
+                syncStatus: "created",
+            });
         }
 
         await h.sync.startSync();
@@ -94,49 +140,97 @@ describe("eligibility", () => {
 
     test("a new parent is sent before its new children", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "ZZPARENT", syncStatus: "created" });
-        await seedItem({ libraryID: USER_ID, key: "AACHILD1", itemType: "note", parentItem: "ZZPARENT", syncStatus: "created" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "ZZPARENT",
+            syncStatus: "created",
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "AACHILD1",
+            itemType: "note",
+            parentItem: "ZZPARENT",
+            syncStatus: "created",
+        });
 
         await h.sync.startSync();
 
-        expect(postedPayload(h).map((i) => i.key)).toEqual(["ZZPARENT", "AACHILD1"]);
+        expect(postedPayload(h).map((i) => i.key)).toEqual([
+            "ZZPARENT",
+            "AACHILD1",
+        ]);
         expect(h.server.library(USER_ID).items.has("AACHILD1")).toBe(true);
     });
 
     test("a child waits while its new parent cannot be sent", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "PARENT01", syncStatus: "conflict", version: 0 });
-        await seedItem({ libraryID: USER_ID, key: "CHILD001", itemType: "note", parentItem: "PARENT01", syncStatus: "created" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "PARENT01",
+            syncStatus: "conflict",
+            version: 0,
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "CHILD001",
+            itemType: "note",
+            parentItem: "PARENT01",
+            syncStatus: "created",
+        });
 
         await h.sync.startSync();
 
-        expect(h.server.requests.filter((r) => r.method === "POST")).toHaveLength(0);
-        expect((await db.items.get([USER_ID, "CHILD001"]))!.syncStatus).toBe("created");
+        expect(
+            h.server.requests.filter((r) => r.method === "POST"),
+        ).toHaveLength(0);
+        expect((await db.items.get([USER_ID, "CHILD001"]))!.syncStatus).toBe(
+            "created",
+        );
     });
 });
 
 describe("request payload", () => {
     test("a create carries version 0, so a key the server already has is refused, not merged into", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
 
         await h.sync.startSync();
 
         const [sent] = postedPayload(h);
-        expect(sent).toMatchObject({ key: "NEWITEM1", version: 0, itemType: "journalArticle" });
+        expect(sent).toMatchObject({
+            key: "NEWITEM1",
+            version: 0,
+            itemType: "journalArticle",
+        });
     });
 
     test("an edit is sent as a patch: only the fields that changed, at the base version", async () => {
         const lib = await syncedItem();
         const version = lib.items.get("AAAAAAAA")!.version;
 
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.extra = "local"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.extra = "local"),
+        );
         await h.sync.startSync();
 
         const [sent] = postedPayload(h);
-        expect(sent).toMatchObject({ key: "AAAAAAAA", version, extra: "local" });
+        expect(sent).toMatchObject({
+            key: "AAAAAAAA",
+            version,
+            extra: "local",
+        });
         expect(sent).not.toHaveProperty("title");
-        expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({ title: "Original", extra: "local" });
+        expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({
+            title: "Original",
+            extra: "local",
+        });
     });
 
     test("an edit without a merge base sends the whole object, at the stored version", async () => {
@@ -153,13 +247,20 @@ describe("request payload", () => {
                 key: "AAAAAAAA",
                 version: 7,
                 library: { type: "user", id: USER_ID, name: "Library" },
-                data: { key: "AAAAAAAA", version: 7, itemType: "journalArticle", title: "Item AAAAAAAA", tags: [] },
+                data: {
+                    key: "AAAAAAAA",
+                    version: 7,
+                    itemType: "journalArticle",
+                    title: "Item AAAAAAAA",
+                    tags: [],
+                },
             } as never,
         });
 
         await h.sync.startSync();
 
-        const [sent] = h.server.requests.filter((r) => r.method === "POST")[0]!.body as Record<string, any>[];
+        const [sent] = h.server.requests.filter((r) => r.method === "POST")[0]!
+            .body as Record<string, any>[];
         expect(sent).toMatchObject({ version: 42, title: "Item AAAAAAAA" });
     });
 
@@ -194,7 +295,15 @@ describe("request payload", () => {
             key: "ANNOTAT1",
             itemType: "annotation",
             syncStatus: "created",
-            raw: { key: "ANNOTAT1", data: { key: "ANNOTAT1", itemType: "annotation", annotationType: "highlight", annotationIsExternal: true } } as any,
+            raw: {
+                key: "ANNOTAT1",
+                data: {
+                    key: "ANNOTAT1",
+                    itemType: "annotation",
+                    annotationType: "highlight",
+                    annotationIsExternal: true,
+                },
+            } as any,
         });
 
         await h.sync.startSync();
@@ -206,11 +315,16 @@ describe("request payload", () => {
 
     test("what is sent is journaled until its answer arrives", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
         let journaled: unknown;
         const real = globalThis.fetch;
         globalThis.fetch = async (input, init) => {
-            if (init?.method === "POST") journaled = await db.uploadJournal.get([USER_ID, "NEWITEM1"]);
+            if (init?.method === "POST")
+                journaled = await db.uploadJournal.get([USER_ID, "NEWITEM1"]);
             return real(input, init);
         };
         try {
@@ -227,7 +341,12 @@ describe("request payload", () => {
 describe("write response handling", () => {
     test("a successful create is marked synced and adopts the server version", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created", title: "Drafted locally" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+            title: "Drafted locally",
+        });
 
         await h.sync.startSync();
 
@@ -241,7 +360,12 @@ describe("write response handling", () => {
         const lib = await syncedItem();
         const before = (await db.items.get([USER_ID, "AAAAAAAA"]))!.version;
 
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "Edited"),
+        );
         await h.sync.startSync();
 
         const stored = (await db.items.get([USER_ID, "AAAAAAAA"]))!;
@@ -254,7 +378,12 @@ describe("write response handling", () => {
     test("the server's echoed payload replaces the stored raw", async () => {
         const lib = await syncedItem();
 
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "Edited"),
+        );
         await h.sync.startSync();
 
         const stored = (await db.items.get([USER_ID, "AAAAAAAA"]))!;
@@ -264,13 +393,23 @@ describe("write response handling", () => {
 
     test("an edit made while the write was in flight survives, and goes up next", async () => {
         const lib = await syncedItem();
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "First"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "First"),
+        );
         const real = globalThis.fetch;
         let edited = false;
         globalThis.fetch = async (input, init) => {
             if (init?.method === "POST" && !edited) {
                 edited = true;
-                await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.extra = "second"));
+                await mutateItem(
+                    db,
+                    USER_ID,
+                    "AAAAAAAA",
+                    (d: any) => (d.extra = "second"),
+                );
             }
             return real(input, init);
         };
@@ -280,8 +419,13 @@ describe("write response handling", () => {
             globalThis.fetch = real;
         }
 
-        expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({ title: "First", extra: "second" });
-        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.syncStatus).toBe("synced");
+        expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({
+            title: "First",
+            extra: "second",
+        });
+        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.syncStatus).toBe(
+            "synced",
+        );
     });
 
     test("a rejected write leaves the stored raw untouched", async () => {
@@ -307,7 +451,9 @@ describe("write response handling", () => {
                 },
             } as never,
         });
-        h.server.library(USER_ID).rejectWrite("ANNO0001", { code: 400, message: "nope" });
+        h.server
+            .library(USER_ID)
+            .rejectWrite("ANNO0001", { code: 400, message: "nope" });
 
         await h.sync.startSync();
 
@@ -322,7 +468,12 @@ describe("write response handling", () => {
         const lib = await syncedItem();
         const before = (await db.items.get([USER_ID, "AAAAAAAA"]))!.version;
 
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "Edited"),
+        );
         lib.treatAsUnchanged("AAAAAAAA");
         await h.sync.startSync();
 
@@ -333,25 +484,47 @@ describe("write response handling", () => {
 
     test("a refusal becomes a conflict carrying the server's reason", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
-        h.server.library(USER_ID).rejectWrite("NEWITEM1", { code: 400, message: "Invalid field" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
+        h.server
+            .library(USER_ID)
+            .rejectWrite("NEWITEM1", { code: 400, message: "Invalid field" });
 
         await h.sync.startSync();
 
-        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe("conflict");
-        expect(await db.syncConflicts.get([USER_ID, "NEWITEM1"])).toMatchObject({ kind: "refused", error: "400: Invalid field" });
-        expect(h.host.logsAt("warn").some((l) => /Item failed NEWITEM1/.test(l.message))).toBe(true);
+        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe(
+            "conflict",
+        );
+        expect(await db.syncConflicts.get([USER_ID, "NEWITEM1"])).toMatchObject(
+            { kind: "refused", error: "400: Invalid field" },
+        );
+        expect(
+            h.host
+                .logsAt("warn")
+                .some((l) => /Item failed NEWITEM1/.test(l.message)),
+        ).toBe(true);
     });
 
     test("a refused edit keeps the server's copy for Accept Remote", async () => {
         const lib = await syncedItem();
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "x".repeat(10)));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "x".repeat(10)),
+        );
         lib.rejectWrite("AAAAAAAA", { code: 413, message: "Too long" });
 
         await h.sync.startSync();
 
         const conflict = (await db.syncConflicts.get([USER_ID, "AAAAAAAA"]))!;
-        expect(conflict).toMatchObject({ kind: "refused", remoteVersion: lib.items.get("AAAAAAAA")!.version });
+        expect(conflict).toMatchObject({
+            kind: "refused",
+            remoteVersion: lib.items.get("AAAAAAAA")!.version,
+        });
         expect(conflict.remote!.title).toBe("Original");
     });
 
@@ -359,13 +532,27 @@ describe("write response handling", () => {
         // Without it Accept Remote stays unavailable ("retry the sync first");
         // conflicts migrated from v6 never had one.
         const lib = await syncedItem();
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "x".repeat(10)));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "x".repeat(10)),
+        );
         lib.rejectWrite("AAAAAAAA", { code: 413, message: "Too long" });
         let failed = false;
         const real = globalThis.fetch;
         globalThis.fetch = (input, init) => {
-            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-            if (!failed && (init?.method ?? "GET") === "GET" && url.includes("itemKey=AAAAAAAA")) {
+            const url =
+                typeof input === "string"
+                    ? input
+                    : input instanceof URL
+                      ? input.href
+                      : input.url;
+            if (
+                !failed &&
+                (init?.method ?? "GET") === "GET" &&
+                url.includes("itemKey=AAAAAAAA")
+            ) {
                 failed = true;
                 return Promise.reject(new TypeError("Failed to fetch"));
             }
@@ -377,12 +564,17 @@ describe("write response handling", () => {
             globalThis.fetch = real;
         }
         expect(failed).toBe(true);
-        expect((await db.syncConflicts.get([USER_ID, "AAAAAAAA"]))!.remote).toBeUndefined();
+        expect(
+            (await db.syncConflicts.get([USER_ID, "AAAAAAAA"]))!.remote,
+        ).toBeUndefined();
 
         await h.sync.startSync();
 
         const conflict = (await db.syncConflicts.get([USER_ID, "AAAAAAAA"]))!;
-        expect(conflict).toMatchObject({ kind: "refused", remoteVersion: lib.items.get("AAAAAAAA")!.version });
+        expect(conflict).toMatchObject({
+            kind: "refused",
+            remoteVersion: lib.items.get("AAAAAAAA")!.version,
+        });
         expect(conflict.remote!.title).toBe("Original");
     });
 
@@ -393,12 +585,24 @@ describe("write response handling", () => {
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "OTHER001", data: { title: "someone else" } });
         await h.sync.startSync();
-        await seedItem({ libraryID: USER_ID, key: "BADKEY01", syncStatus: "created" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "BADKEY01",
+            syncStatus: "created",
+        });
         lib.rejectWrite("BADKEY01", { code: 400, message: "Invalid key" });
         const real = globalThis.fetch;
         globalThis.fetch = (input, init) => {
-            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-            return real(url.replace(/itemKey=BADKEY01/, "itemKey=OTHER001"), init);
+            const url =
+                typeof input === "string"
+                    ? input
+                    : input instanceof URL
+                      ? input.href
+                      : input.url;
+            return real(
+                url.replace(/itemKey=BADKEY01/, "itemKey=OTHER001"),
+                init,
+            );
         };
         try {
             await h.sync.startSync();
@@ -413,35 +617,65 @@ describe("write response handling", () => {
 
     test("a per-item 412 means local versions cannot be trusted: a full sync, then the retry lands", async () => {
         const lib = await syncedItem();
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "Edited"),
+        );
         lib.rejectWrite("AAAAAAAA", { code: 412, message: "Version mismatch" });
 
         await h.sync.startSync();
 
         const fullListing = h.server.requests.find(
-            (r) => r.method === "GET" && r.query.get("format") === "versions" && r.path.endsWith("/items") && !r.query.has("since"),
+            (r) =>
+                r.method === "GET" &&
+                r.query.get("format") === "versions" &&
+                r.path.endsWith("/items") &&
+                !r.query.has("since"),
         );
         expect(fullListing).toBeDefined();
         expect(lib.items.get("AAAAAAAA")!.data.title).toBe("Edited");
         expect((await db.libraries.get(USER_ID))!.needsFullSync).toBe(false);
-        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.syncStatus).toBe("synced");
+        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.syncStatus).toBe(
+            "synced",
+        );
     });
 
     test("one failure does not spoil the rest of its batch", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "GOODITEM", syncStatus: "created" });
-        await seedItem({ libraryID: USER_ID, key: "BADITEM1", syncStatus: "created" });
-        h.server.library(USER_ID).rejectWrite("BADITEM1", { code: 400, message: "nope" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "GOODITEM",
+            syncStatus: "created",
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "BADITEM1",
+            syncStatus: "created",
+        });
+        h.server
+            .library(USER_ID)
+            .rejectWrite("BADITEM1", { code: 400, message: "nope" });
 
         await h.sync.startSync();
 
-        expect((await db.items.get([USER_ID, "GOODITEM"]))!.syncStatus).toBe("synced");
-        expect((await db.items.get([USER_ID, "BADITEM1"]))!.syncStatus).toBe("conflict");
+        expect((await db.items.get([USER_ID, "GOODITEM"]))!.syncStatus).toBe(
+            "synced",
+        );
+        expect((await db.items.get([USER_ID, "BADITEM1"]))!.syncStatus).toBe(
+            "conflict",
+        );
     });
 
     test("a server-assigned key replaces the local row rather than duplicating it", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "LOCALKEY", syncStatus: "created", title: "Drafted locally" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "LOCALKEY",
+            syncStatus: "created",
+            title: "Drafted locally",
+        });
         h.server.library(USER_ID).remapKey("LOCALKEY", "SERVERKY");
 
         await h.sync.startSync();
@@ -455,25 +689,43 @@ describe("write response handling", () => {
 
     test("the library version advances to the write's version", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
 
         await h.sync.startSync();
 
-        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(h.server.library(USER_ID).version);
+        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(
+            h.server.library(USER_ID).version,
+        );
     });
 
     test("a dropped connection mid-write fails the library and keeps the question in the journal", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
-        h.server.failNext({ networkError: true, pathIncludes: "/items", method: "POST" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
+        h.server.failNext({
+            networkError: true,
+            pathIncludes: "/items",
+            method: "POST",
+        });
 
         const result = await h.sync.startSync();
 
         expect(result.failCount).toBe(1);
-        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe("created");
+        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe(
+            "created",
+        );
         // Whether the create landed is unknown until a download says so.
         expect(await db.uploadJournal.get([USER_ID, "NEWITEM1"])).toBeDefined();
-        expect(h.server.requests.filter((r) => r.method === "POST")).toHaveLength(1);
+        expect(
+            h.server.requests.filter((r) => r.method === "POST"),
+        ).toHaveLength(1);
 
         // It did not land: the next sync's download proves it, and it is sent.
         await h.sync.startSync();
@@ -483,13 +735,23 @@ describe("write response handling", () => {
 
     test("an error answer fails the library; nothing was applied, so nothing is journaled", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
-        h.server.failNext({ status: 500, pathIncludes: "/items", method: "POST" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
+        h.server.failNext({
+            status: 500,
+            pathIncludes: "/items",
+            method: "POST",
+        });
 
         const result = await h.sync.startSync();
 
         expect(result.failCount).toBe(1);
-        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe("created");
+        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe(
+            "created",
+        );
         expect(await db.uploadJournal.count()).toBe(0);
     });
 });
@@ -499,9 +761,30 @@ describe("deletions", () => {
         h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "PARENT01" });
-        lib.addItem({ key: "ATTACH01", data: { itemType: "attachment", parentItem: "PARENT01", linkMode: "linked_url" } });
-        lib.addItem({ key: "ANNOAAAA", data: { itemType: "annotation", parentItem: "ATTACH01", annotationComment: "c" } });
-        lib.addItem({ key: "ANNOBBBB", data: { itemType: "annotation", parentItem: "ATTACH01", annotationComment: "c" } });
+        lib.addItem({
+            key: "ATTACH01",
+            data: {
+                itemType: "attachment",
+                parentItem: "PARENT01",
+                linkMode: "linked_url",
+            },
+        });
+        lib.addItem({
+            key: "ANNOAAAA",
+            data: {
+                itemType: "annotation",
+                parentItem: "ATTACH01",
+                annotationComment: "c",
+            },
+        });
+        lib.addItem({
+            key: "ANNOBBBB",
+            data: {
+                itemType: "annotation",
+                parentItem: "ATTACH01",
+                annotationComment: "c",
+            },
+        });
         await h.sync.startSync();
         h.server.clearRequests();
         return lib;
@@ -515,7 +798,10 @@ describe("deletions", () => {
 
         const deletes = h.server.requests.filter((r) => r.method === "DELETE");
         expect(deletes).toHaveLength(1);
-        expect(deletes[0]!.query.get("itemKey")!.split(",").sort()).toEqual(["ANNOAAAA", "ANNOBBBB"]);
+        expect(deletes[0]!.query.get("itemKey")!.split(",").sort()).toEqual([
+            "ANNOAAAA",
+            "ANNOBBBB",
+        ]);
         expect(lib.items.has("ANNOAAAA")).toBe(false);
         expect(await db.syncDeleteLog.count()).toBe(0);
     });
@@ -528,7 +814,9 @@ describe("deletions", () => {
         await h.sync.startSync();
 
         const del = h.server.requests.find((r) => r.method === "DELETE")!;
-        expect(del.headers.get("If-Unmodified-Since-Version")).toBe(String(cursor));
+        expect(del.headers.get("If-Unmodified-Since-Version")).toBe(
+            String(cursor),
+        );
     });
 
     test("a 412 on DELETE downloads first, then deletes", async () => {
@@ -538,9 +826,13 @@ describe("deletions", () => {
 
         await h.sync.startSync();
 
-        expect(h.server.requests.filter((r) => r.method === "DELETE")).toHaveLength(2);
+        expect(
+            h.server.requests.filter((r) => r.method === "DELETE"),
+        ).toHaveLength(2);
         expect(lib.items.has("ANNOAAAA")).toBe(false);
-        expect((await db.items.get([USER_ID, "PARENT01"]))!.title).toBe("Remote edit elsewhere");
+        expect((await db.items.get([USER_ID, "PARENT01"]))!.title).toBe(
+            "Remote edit elsewhere",
+        );
     });
 
     test("a remote edit to a locally deleted item becomes a conflict; no DELETE is sent", async () => {
@@ -550,7 +842,9 @@ describe("deletions", () => {
 
         await h.sync.startSync();
 
-        expect(await db.syncConflicts.get([USER_ID, "ANNOAAAA"])).toMatchObject({ kind: "local-deleted" });
+        expect(await db.syncConflicts.get([USER_ID, "ANNOAAAA"])).toMatchObject(
+            { kind: "local-deleted" },
+        );
         // The first DELETE was refused (412) as a whole; none followed.
         expect(lib.items.has("ANNOAAAA")).toBe(true);
     });
@@ -593,7 +887,11 @@ describe("deletions", () => {
     test("deletions and writes travel in the same run", async () => {
         const lib = await syncedAnnotation();
         await deleteLocalItems(db, USER_ID, ["ANNOAAAA"]);
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
 
         await h.sync.startSync();
 
@@ -605,17 +903,27 @@ describe("deletions", () => {
 describe("retry queue", () => {
     test("a write that succeeds on retry clears its retry entry", async () => {
         const lib = await syncedItem();
-        await mutateItem(db, USER_ID, "AAAAAAAA", (d: any) => (d.title = "Edited"));
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "Edited"),
+        );
         lib.rejectWrite("AAAAAAAA", { code: 500, message: "Server error" });
 
         await h.sync.startSync();
-        expect(await db.syncQueue.get([USER_ID, "AAAAAAAA"])).toMatchObject({ reason: "server-error", tries: 1 });
+        expect(await db.syncQueue.get([USER_ID, "AAAAAAAA"])).toMatchObject({
+            reason: "server-error",
+            tries: 1,
+        });
 
         // The retry is due.
         await db.syncQueue.update([USER_ID, "AAAAAAAA"], { lastCheck: 0 });
         await h.sync.startSync();
 
-        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.syncStatus).toBe("synced");
+        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.syncStatus).toBe(
+            "synced",
+        );
         // Otherwise its `tries` would carry over into the next, unrelated failure.
         expect(await db.syncQueue.get([USER_ID, "AAAAAAAA"])).toBeUndefined();
     });

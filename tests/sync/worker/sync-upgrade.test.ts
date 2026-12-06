@@ -32,11 +32,26 @@ async function asV6(edit: (rows: Row[]) => Row[]) {
     const keys = await db.keys.toArray();
     const groups = await db.groups.toArray();
     const libraries = (await db.libraries.toArray()).map(
-        ({ id, type, name, itemVersion, collectionVersion, syncedAt }) => ({ id, type, name, itemVersion, collectionVersion, syncedAt }),
+        ({ id, type, name, itemVersion, collectionVersion, syncedAt }) => ({
+            id,
+            type,
+            name,
+            itemVersion,
+            collectionVersion,
+            syncedAt,
+        }),
     );
-    const collections = (await db.collections.toArray()).map((c) => ({ ...c, syncStatus: "synced" }));
+    const collections = (await db.collections.toArray()).map((c) => ({
+        ...c,
+        syncStatus: "synced",
+    }));
     const items: Row[] = (await db.items.toArray()).map((r) => {
-        const { synced: _s, localRevision: _r, localOnly: _l, ...rest } = r as unknown as Row;
+        const {
+            synced: _s,
+            localRevision: _r,
+            localOnly: _l,
+            ...rest
+        } = r as unknown as Row;
         return { ...rest, syncStatus: "synced", syncError: "" };
     });
     db.close();
@@ -67,14 +82,24 @@ async function asV6(edit: (rows: Row[]) => Row[]) {
     await db.open();
 }
 
-const writes = () => h.server.requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
+const writes = () =>
+    h.server.requests
+        .filter((r) => r.method !== "GET")
+        .map((r) => `${r.method} ${r.path}`);
 
 describe("the first sync after the upgrade", () => {
     test("a database in step with the server writes nothing", async () => {
         h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "AAAAAAAA", data: { title: "A" } });
-        lib.addItem({ key: "NOTEAAAA", data: { itemType: "note", parentItem: "AAAAAAAA", note: "<p>n</p>" } });
+        lib.addItem({
+            key: "NOTEAAAA",
+            data: {
+                itemType: "note",
+                parentItem: "AAAAAAAA",
+                note: "<p>n</p>",
+            },
+        });
         await h.sync.startSync();
 
         await asV6((rows) => rows);
@@ -82,7 +107,10 @@ describe("the first sync after the upgrade", () => {
         await h.sync.startSync();
 
         expect(writes()).toEqual([]);
-        expect((await db.items.toArray()).map((r) => r.syncStatus)).toEqual(["synced", "synced"]);
+        expect((await db.items.toArray()).map((r) => r.syncStatus)).toEqual([
+            "synced",
+            "synced",
+        ]);
     });
 
     test("an item 1.6.6 dropped here (Accept Remote on a refused write) comes back", async () => {
@@ -98,7 +126,10 @@ describe("the first sync after the upgrade", () => {
         await asV6((rows) => rows.filter((r) => r.key !== "AAAAAAAA"));
         await h.sync.startSync();
 
-        expect(await db.items.get([USER_ID, "AAAAAAAA"])).toMatchObject({ syncStatus: "synced", title: "Refused once" });
+        expect(await db.items.get([USER_ID, "AAAAAAAA"])).toMatchObject({
+            syncStatus: "synced",
+            title: "Refused once",
+        });
         expect(writes()).toEqual([]);
     });
 
@@ -109,7 +140,10 @@ describe("the first sync after the upgrade", () => {
         async function orphan(itemType: "note" | "attachment" = "note") {
             h = await createSyncHarness();
             const lib = h.server.library(USER_ID);
-            lib.addItem({ key: "PARENT01", data: { title: "Deleted in Zotero" } });
+            lib.addItem({
+                key: "PARENT01",
+                data: { title: "Deleted in Zotero" },
+            });
             await h.sync.startSync();
             const parent = (await db.items.get([USER_ID, "PARENT01"]))!;
             lib.deleteItem("PARENT01");
@@ -117,7 +151,12 @@ describe("the first sync after the upgrade", () => {
             const data =
                 itemType === "note"
                     ? { itemType, note: "<p>orphan</p>" }
-                    : { itemType, linkMode: "linked_url", url: "https://example.org", title: "Link" };
+                    : {
+                          itemType,
+                          linkMode: "linked_url",
+                          url: "https://example.org",
+                          title: "Link",
+                      };
             await asV6((rows) => [
                 ...rows.filter((r) => r.key !== "PARENT01"),
                 {
@@ -133,7 +172,15 @@ describe("the first sync after the upgrade", () => {
                         key: "ORPHAN01",
                         version: 0,
                         library: parent.raw.library,
-                        data: { key: "ORPHAN01", version: 0, parentItem: "PARENT01", tags: [], relations: {}, deleted: false, ...data },
+                        data: {
+                            key: "ORPHAN01",
+                            version: 0,
+                            parentItem: "PARENT01",
+                            tags: [],
+                            relations: {},
+                            deleted: false,
+                            ...data,
+                        },
                     },
                 },
             ]);
@@ -146,29 +193,47 @@ describe("the first sync after the upgrade", () => {
             const lib = await orphan();
             await h.sync.startSync();
 
-            const info = (await h.conflicts.getItemConflicts()).find((c) => c.key === "ORPHAN01");
+            const info = (await h.conflicts.getItemConflicts()).find(
+                (c) => c.key === "ORPHAN01",
+            );
             expect(info).toMatchObject({ kind: "refused" });
             expect(info!.keepLocalBlocked).toBeUndefined();
             expect(info!.acceptRemoteBlocked).toBeUndefined();
-            expect((await db.items.get([USER_ID, "ORPHAN01"]))?.raw.data).toMatchObject({ note: "<p>orphan</p>" });
+            expect(
+                (await db.items.get([USER_ID, "ORPHAN01"]))?.raw.data,
+            ).toMatchObject({ note: "<p>orphan</p>" });
             expect(writes()).toEqual([]);
             expect(lib.items.has("ORPHAN01")).toBe(false);
         });
 
         test("Keep Local on a note uploads it as a standalone note", async () => {
             const lib = await orphan();
-            await h.conflicts.resolveItemConflict(USER_ID, "ORPHAN01", "keep-local");
+            await h.conflicts.resolveItemConflict(
+                USER_ID,
+                "ORPHAN01",
+                "keep-local",
+            );
             await h.sync.startSync();
 
-            expect(lib.items.get("ORPHAN01")?.data).toMatchObject({ itemType: "note", note: "<p>orphan</p>" });
+            expect(lib.items.get("ORPHAN01")?.data).toMatchObject({
+                itemType: "note",
+                note: "<p>orphan</p>",
+            });
             expect(lib.items.get("ORPHAN01")!.data.parentItem).toBeUndefined();
-            expect(await db.items.get([USER_ID, "ORPHAN01"])).toMatchObject({ syncStatus: "synced", parentItem: "" });
+            expect(await db.items.get([USER_ID, "ORPHAN01"])).toMatchObject({
+                syncStatus: "synced",
+                parentItem: "",
+            });
             expect(await db.syncConflicts.count()).toBe(0);
         });
 
         test("Accept Remote discards it", async () => {
             const lib = await orphan();
-            await h.conflicts.resolveItemConflict(USER_ID, "ORPHAN01", "accept-remote");
+            await h.conflicts.resolveItemConflict(
+                USER_ID,
+                "ORPHAN01",
+                "accept-remote",
+            );
             await h.sync.startSync();
 
             expect(await db.items.get([USER_ID, "ORPHAN01"])).toBeUndefined();
@@ -179,11 +244,17 @@ describe("the first sync after the upgrade", () => {
         test("anything but a note can only be discarded", async () => {
             await orphan("attachment");
             const service = h.conflicts;
-            const info = (await service.getItemConflicts()).find((c) => c.key === "ORPHAN01");
+            const info = (await service.getItemConflicts()).find(
+                (c) => c.key === "ORPHAN01",
+            );
             expect(info!.keepLocalBlocked).toMatch(/only a note/);
-            await expect(service.resolveItemConflict(USER_ID, "ORPHAN01", "keep-local")).rejects.toThrow(/only a note/);
+            await expect(
+                service.resolveItemConflict(USER_ID, "ORPHAN01", "keep-local"),
+            ).rejects.toThrow(/only a note/);
             expect(await service.resolveAllItemConflicts("keep-local")).toBe(0);
-            expect(await db.syncConflicts.get([USER_ID, "ORPHAN01"])).toBeDefined();
+            expect(
+                await db.syncConflicts.get([USER_ID, "ORPHAN01"]),
+            ).toBeDefined();
         });
     });
 });
@@ -207,7 +278,15 @@ describe("an orphan in this version", () => {
                     library: parent.raw.library,
                     links: {},
                     meta: {},
-                    data: { key: note, version: 0, itemType: "note", parentItem: "PARENT01", note: "<p>n</p>", tags: [], relations: {} },
+                    data: {
+                        key: note,
+                        version: 0,
+                        itemType: "note",
+                        parentItem: "PARENT01",
+                        note: "<p>n</p>",
+                        tags: [],
+                        relations: {},
+                    },
                 } as never,
                 USER_ID,
                 "push",
@@ -221,12 +300,21 @@ describe("an orphan in this version", () => {
         await h.sync.startSync();
         // One POST refused as a whole (the parent's deletion moved the
         // library), then the one that is refused for the missing parent.
-        expect(writes()).toEqual(["POST /users/1/items", "POST /users/1/items"]);
-        expect(await db.syncConflicts.get([USER_ID, note])).toMatchObject({ kind: "refused", orphan: true });
+        expect(writes()).toEqual([
+            "POST /users/1/items",
+            "POST /users/1/items",
+        ]);
+        expect(await db.syncConflicts.get([USER_ID, note])).toMatchObject({
+            kind: "refused",
+            orphan: true,
+        });
 
         h.server.clearRequests();
         await h.sync.startSync();
         expect(writes()).toEqual([]);
-        expect(await db.syncConflicts.get([USER_ID, note])).toMatchObject({ kind: "refused", orphan: true });
+        expect(await db.syncConflicts.get([USER_ID, note])).toMatchObject({
+            kind: "refused",
+            orphan: true,
+        });
     });
 });

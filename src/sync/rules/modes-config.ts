@@ -6,6 +6,7 @@ export function syncModes(
     librariesConfig: Readonly<Record<string, LibraryConfig>>,
 ): Record<string, LibrarySyncMode> {
     const out: Record<string, LibrarySyncMode> = {};
-    for (const [id, config] of Object.entries(librariesConfig)) out[id] = config.mode;
+    for (const [id, config] of Object.entries(librariesConfig))
+        out[id] = config.mode;
     return out;
 }

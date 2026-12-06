@@ -43,14 +43,32 @@ const UNIVERSES: Universe[] = [
         name: "note",
         items: [
             { key: "PARENT01", data: { title: "parent", tags: [] } },
-            { key: "NOTEAAAA", data: { itemType: "note", parentItem: "PARENT01", note: "<p>n</p>", tags: [] } },
+            {
+                key: "NOTEAAAA",
+                data: {
+                    itemType: "note",
+                    parentItem: "PARENT01",
+                    note: "<p>n</p>",
+                    tags: [],
+                },
+            },
         ],
     },
     {
         name: "annotation",
         items: [
             { key: "PARENT01", data: { title: "parent", tags: [] } },
-            { key: "ATTACH01", data: { itemType: "attachment", parentItem: "PARENT01", linkMode: "linked_url", url: "https://example.org", title: "link", tags: [] } },
+            {
+                key: "ATTACH01",
+                data: {
+                    itemType: "attachment",
+                    parentItem: "PARENT01",
+                    linkMode: "linked_url",
+                    url: "https://example.org",
+                    title: "link",
+                    tags: [],
+                },
+            },
             {
                 key: "ANNOAAAA",
                 data: {
@@ -98,12 +116,19 @@ const UNIVERSES: Universe[] = [
             };
             const keys: string[] = [];
             try {
-                for (let n = 0; n < 51; n++) keys.push(await createChildNote(db, LIB, "PARENT01"));
+                for (let n = 0; n < 51; n++)
+                    keys.push(await createChildNote(db, LIB, "PARENT01"));
             } finally {
                 Math.random = random;
             }
-            const drafts = await db.items.where("[libraryID+syncStatus]").equals([LIB, "created"]).primaryKeys();
-            if (drafts.length !== 51) throw new Error(`batch universe needs 51 drafts, got ${drafts.length}`);
+            const drafts = await db.items
+                .where("[libraryID+syncStatus]")
+                .equals([LIB, "created"])
+                .primaryKeys();
+            if (drafts.length !== 51)
+                throw new Error(
+                    `batch universe needs 51 drafts, got ${drafts.length}`,
+                );
             // Push reads drafts in key order, so the largest key is the one
             // in the second batch.
             const last = [...keys].sort().at(-1)!;
@@ -140,22 +165,34 @@ async function explore(universe: Universe) {
     let transitions = 0;
 
     const record = (e: unknown, path: string[]) => {
-        const message = e instanceof Violation ? e.message : `threw: ${e instanceof Error ? e.message : String(e)}`;
+        const message =
+            e instanceof Violation
+                ? e.message
+                : `threw: ${e instanceof Error ? e.message : String(e)}`;
         const kind = kindOf(message);
         const prior = found.get(kind);
         if (!prior) found.set(kind, { kind, message, path, count: 1 });
         else {
             prior.count++;
-            if (path.length < prior.path.length) Object.assign(prior, { message, path });
+            if (path.length < prior.path.length)
+                Object.assign(prior, { message, path });
         }
-        if (!REPORT) throw new Error(`${universe.name}: ${message}\n  after: ${path.join(" → ") || "(start)"}`);
+        if (!REPORT)
+            throw new Error(
+                `${universe.name}: ${message}\n  after: ${path.join(" → ") || "(start)"}`,
+            );
     };
 
     // States whose settling has been checked: a state reached again with
     // more depth left is explored again, but settles the same way.
     const settled = new Set<string>();
 
-    const visit = async (snap: Awaited<ReturnType<World["capture"]>>, id: string, path: string[], depth: number) => {
+    const visit = async (
+        snap: Awaited<ReturnType<World["capture"]>>,
+        id: string,
+        path: string[],
+        depth: number,
+    ) => {
         if (!settled.has(id)) {
             settled.add(id);
             await w.restore(snap);
@@ -175,7 +212,9 @@ async function explore(universe: Universe) {
             await w.restore(snap);
             transitions++;
             if (PROGRESS && transitions % 1000 === 0) {
-                process.stderr.write(`${universe.name}: ${transitions} transitions, ${seen.size} states, ${found.size} kinds of violation\n`);
+                process.stderr.write(
+                    `${universe.name}: ${transitions} transitions, ${seen.size} states, ${found.size} kinds of violation\n`,
+                );
             }
             try {
                 await action.run();
@@ -186,7 +225,9 @@ async function explore(universe: Universe) {
             }
             const child = await w.capture();
             // A digest, not the state text: depth 3 visits tens of thousands.
-            const id = createHash("sha1").update(w.hash(child)).digest("base64");
+            const id = createHash("sha1")
+                .update(w.hash(child))
+                .digest("base64");
             if ((seen.get(id) ?? -1) >= depth - 1) continue;
             seen.set(id, depth - 1);
             await visit(child, id, [...path, label], depth - 1);
@@ -201,23 +242,35 @@ async function explore(universe: Universe) {
     } finally {
         w.dispose();
     }
-    return { found: [...found.values()], states: seen.size, transitions, dropped: new Set(w.dropped).size };
+    return {
+        found: [...found.values()],
+        states: seen.size,
+        transitions,
+        dropped: new Set(w.dropped).size,
+    };
 }
 
 describe("exhaustive sync check", () => {
     for (const universe of UNIVERSES) {
         if (ONLY && universe.name !== ONLY) continue;
-        test(`${universe.name}: every action sequence up to depth ${DEPTH}`, async () => {
-            const result = await explore(universe);
-            if (REPORT) {
-                const lines = result.found
-                    .sort((a, b) => a.path.length - b.path.length)
-                    .map((f) => `  [${f.count}×] ${f.message}\n      after: ${f.path.join(" → ") || "(start)"}`);
-                process.stdout.write(
-                    `\n${universe.name}: ${result.states} states, ${result.transitions} transitions, ${result.found.length} kinds of violation, ${result.dropped} kinds of edit dropped by a service (row gone mid-sync)\n${lines.join("\n")}\n`,
-                );
-            }
-            expect(result.found.map((f) => f.message)).toEqual([]);
-        }, TIMEOUT_MS);
+        test(
+            `${universe.name}: every action sequence up to depth ${DEPTH}`,
+            async () => {
+                const result = await explore(universe);
+                if (REPORT) {
+                    const lines = result.found
+                        .sort((a, b) => a.path.length - b.path.length)
+                        .map(
+                            (f) =>
+                                `  [${f.count}×] ${f.message}\n      after: ${f.path.join(" → ") || "(start)"}`,
+                        );
+                    process.stdout.write(
+                        `\n${universe.name}: ${result.states} states, ${result.transitions} transitions, ${result.found.length} kinds of violation, ${result.dropped} kinds of edit dropped by a service (row gone mid-sync)\n${lines.join("\n")}\n`,
+                    );
+                }
+                expect(result.found.map((f) => f.message)).toEqual([]);
+            },
+            TIMEOUT_MS,
+        );
     }
 });

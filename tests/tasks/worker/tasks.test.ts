@@ -32,8 +32,10 @@ class ProbeTask extends BaseTask {
 
     constructor(
         log: FakeLog,
-        private body: (signal: AbortSignal, task: ProbeTask) => Promise<void> = () =>
-            Promise.resolve(),
+        private body: (
+            signal: AbortSignal,
+            task: ProbeTask,
+        ) => Promise<void> = () => Promise.resolve(),
         id?: string,
     ) {
         super("test-task", log.log, id);
@@ -144,12 +146,14 @@ describe("task lifecycle", () => {
         // The distinction matters: a cancelled task is the user's doing and
         // must not surface as an error.
         const controller = new AbortController();
-        const task = new ProbeTask(host, (signal) =>
-            new Promise((_res, rej) => {
-                signal.addEventListener("abort", () =>
-                    rej(new Error("Aborted")),
-                );
-            }),
+        const task = new ProbeTask(
+            host,
+            (signal) =>
+                new Promise((_res, rej) => {
+                    signal.addEventListener("abort", () =>
+                        rej(new Error("Aborted")),
+                    );
+                }),
         );
 
         const running = task.execute(controller.signal);
@@ -258,9 +262,7 @@ describe("starting and cancelling", () => {
         expect(manager.getTasks().map((t) => t.id)).toContain(id);
 
         gate.resolve();
-        await vi.waitFor(() =>
-            expect(task.getInfo().status).toBe("completed"),
-        );
+        await vi.waitFor(() => expect(task.getInfo().status).toBe("completed"));
     });
 
     test("cancelTask aborts the signal the task is watching", async () => {
@@ -278,9 +280,7 @@ describe("starting and cancelling", () => {
         manager.cancelTask(task.id);
 
         expect(await observed.promise).toBe(true);
-        await vi.waitFor(() =>
-            expect(task.getInfo().status).toBe("cancelled"),
-        );
+        await vi.waitFor(() => expect(task.getInfo().status).toBe("cancelled"));
     });
 
     test("cancelling an unknown id is a no-op", () => {
@@ -290,9 +290,7 @@ describe("starting and cancelling", () => {
     test("cancelling a finished task does not disturb its result", async () => {
         const task = new ProbeTask(host);
         manager.startTask(task);
-        await vi.waitFor(() =>
-            expect(task.getInfo().status).toBe("completed"),
-        );
+        await vi.waitFor(() => expect(task.getInfo().status).toBe("completed"));
 
         // The controller is dropped once the task settles.
         manager.cancelTask(task.id);
@@ -354,7 +352,11 @@ describe("one task per scope", () => {
 
         expect(second).toBe(first);
         expect(built).toBe(1);
-        expect(host.logsAt("info").some((l) => /already in progress/.test(l.message))).toBe(true);
+        expect(
+            host
+                .logsAt("info")
+                .some((l) => /already in progress/.test(l.message)),
+        ).toBe(true);
         gate.resolve();
     });
 
@@ -363,7 +365,9 @@ describe("one task per scope", () => {
         const a = new ProbeTask(host, () => gate.promise);
         const b = new ProbeTask(host, () => gate.promise);
 
-        expect(manager.startOnce("one", () => a)).not.toBe(manager.startOnce("two", () => b));
+        expect(manager.startOnce("one", () => a)).not.toBe(
+            manager.startOnce("two", () => b),
+        );
         await vi.waitFor(() => expect([a.ran, b.ran]).toEqual([true, true]));
         gate.resolve();
     });
@@ -371,28 +375,41 @@ describe("one task per scope", () => {
     test("the scope is released once the task settles", async () => {
         const first = manager.startOnce("Sync", () => new ProbeTask(host));
         await vi.waitFor(() =>
-            expect(manager.getTasks().find((t) => t.id === first)!.status).toBe("completed"),
+            expect(manager.getTasks().find((t) => t.id === first)!.status).toBe(
+                "completed",
+            ),
         );
 
-        expect(manager.startOnce("Sync", () => new ProbeTask(host))).not.toBe(first);
+        expect(manager.startOnce("Sync", () => new ProbeTask(host))).not.toBe(
+            first,
+        );
     });
 
     test("a failed task still releases its scope", async () => {
         const first = manager.startOnce(
             "Sync",
-            () => new ProbeTask(host, () => Promise.reject(new Error("network down"))),
+            () =>
+                new ProbeTask(host, () =>
+                    Promise.reject(new Error("network down")),
+                ),
         );
         await vi.waitFor(() =>
-            expect(manager.getTasks().find((t) => t.id === first)!.status).toBe("failed"),
+            expect(manager.getTasks().find((t) => t.id === first)!.status).toBe(
+                "failed",
+            ),
         );
 
-        expect(manager.startOnce("Sync", () => new ProbeTask(host))).not.toBe(first);
+        expect(manager.startOnce("Sync", () => new ProbeTask(host))).not.toBe(
+            first,
+        );
     });
 
     test("cancelAll cancels every running task", async () => {
         const hold = (signal: AbortSignal) =>
             new Promise<void>((_res, rej) =>
-                signal.addEventListener("abort", () => rej(new Error("Aborted"))),
+                signal.addEventListener("abort", () =>
+                    rej(new Error("Aborted")),
+                ),
             );
         const a = new ProbeTask(host, hold);
         const b = new ProbeTask(host, hold);
@@ -402,7 +419,10 @@ describe("one task per scope", () => {
         manager.cancelAll();
 
         await vi.waitFor(() =>
-            expect([a.getInfo().status, b.getInfo().status]).toEqual(["cancelled", "cancelled"]),
+            expect([a.getInfo().status, b.getInfo().status]).toEqual([
+                "cancelled",
+                "cancelled",
+            ]),
         );
     });
 });

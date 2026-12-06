@@ -367,7 +367,10 @@ describe("ConnectionManager", () => {
         await t.manager.schedule();
 
         await t.settings.update(SYNC_SETTINGS, {
-            librariesConfig: { 7: { mode: "bidirectional" }, 9: { mode: "ignored" } },
+            librariesConfig: {
+                7: { mode: "bidirectional" },
+                9: { mode: "ignored" },
+            },
         });
         await t.settle();
 

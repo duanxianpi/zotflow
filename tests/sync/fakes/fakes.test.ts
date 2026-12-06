@@ -122,7 +122,11 @@ describe("fake zotero server", () => {
 
     test("itemKey batch fetch honours the include param", async () => {
         const lib = server.library(1);
-        lib.addItem({ key: "AAAAAAAA", data: { title: "One" }, csljson: { id: "x" } });
+        lib.addItem({
+            key: "AAAAAAAA",
+            data: { title: "One" },
+            csljson: { id: "x" },
+        });
         lib.addItem({ key: "BBBBBBBB", data: { title: "Two" } });
 
         const res = await get(
@@ -161,13 +165,16 @@ describe("fake zotero server", () => {
             },
             body: JSON.stringify([
                 { key: "BBBBBBBB", data: { key: "BBBBBBBB", title: "New" } },
-                { key: "CCCCCCCC", data: { key: "CCCCCCCC", title: "Also new" } },
+                {
+                    key: "CCCCCCCC",
+                    data: { key: "CCCCCCCC", title: "Also new" },
+                },
             ]),
         });
 
         expect(res.status).toBe(200);
         expect(res.headers.get("Last-Modified-Version")).toBe("3");
-        const body = (await res.json());
+        const body = await res.json();
         expect(Object.keys(body.successful)).toEqual(["0", "1"]);
         expect(body.successful["0"].version).toBe(2);
         expect(body.successful["1"].version).toBe(3);
@@ -209,13 +216,16 @@ describe("fake zotero server", () => {
         );
         expect(stale.status).toBe(412);
 
-        const ok = await fetch("https://api.zotero.org/users/1/items/AAAAAAAA", {
-            method: "DELETE",
-            headers: {
-                "Zotero-API-Key": "KEY",
-                "If-Unmodified-Since-Version": "2",
+        const ok = await fetch(
+            "https://api.zotero.org/users/1/items/AAAAAAAA",
+            {
+                method: "DELETE",
+                headers: {
+                    "Zotero-API-Key": "KEY",
+                    "If-Unmodified-Since-Version": "2",
+                },
             },
-        });
+        );
         expect(ok.status).toBe(204);
 
         const gone = await fetch(
@@ -247,13 +257,18 @@ describe("fake zotero server", () => {
             },
         }));
     const batchDelete = (keys: string[], since?: number) =>
-        fetch(`https://api.zotero.org/users/1/items?itemKey=${keys.join(",")}`, {
-            method: "DELETE",
-            headers: {
-                "Zotero-API-Key": "KEY",
-                ...(since === undefined ? {} : { "If-Unmodified-Since-Version": String(since) }),
+        fetch(
+            `https://api.zotero.org/users/1/items?itemKey=${keys.join(",")}`,
+            {
+                method: "DELETE",
+                headers: {
+                    "Zotero-API-Key": "KEY",
+                    ...(since === undefined
+                        ? {}
+                        : { "If-Unmodified-Since-Version": String(since) }),
+                },
             },
-        });
+        );
 
     test("a key-based write needs a version or the library precondition (428)", async () => {
         const res = await post([{ key: "AAAAAAAA", itemType: "book" }]);
@@ -263,25 +278,45 @@ describe("fake zotero server", () => {
 
     test("a create with version 0 on an existing key is a per-item 412", async () => {
         server.library(1).addItem({ key: "AAAAAAAA" });
-        const res = await post([{ key: "AAAAAAAA", version: 0, itemType: "book" }]);
+        const res = await post([
+            { key: "AAAAAAAA", version: 0, itemType: "book" },
+        ]);
         expect(res.body.failed["0"]!.code).toBe(412);
     });
 
     test("a create without a version on an existing key merges into it", async () => {
         const lib = server.library(1);
-        lib.addItem({ key: "AAAAAAAA", data: { title: "old", tags: [{ tag: "kept" }] } });
-        const res = await post([{ key: "AAAAAAAA", itemType: "journalArticle", title: "new" }], {
-            "If-Unmodified-Since-Version": String(lib.version),
+        lib.addItem({
+            key: "AAAAAAAA",
+            data: { title: "old", tags: [{ tag: "kept" }] },
         });
+        const res = await post(
+            [{ key: "AAAAAAAA", itemType: "journalArticle", title: "new" }],
+            {
+                "If-Unmodified-Since-Version": String(lib.version),
+            },
+        );
         expect(res.body.failed).toEqual({});
-        expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({ title: "new", tags: [{ tag: "kept" }] });
+        expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({
+            title: "new",
+            tags: [{ tag: "kept" }],
+        });
     });
 
     test("an update is a patch: fields not sent are kept", async () => {
         const lib = server.library(1);
-        lib.addItem({ key: "AAAAAAAA", data: { title: "kept", extra: "kept too", tags: [] } });
+        lib.addItem({
+            key: "AAAAAAAA",
+            data: { title: "kept", extra: "kept too", tags: [] },
+        });
         const item = lib.items.get("AAAAAAAA")!;
-        await post([{ key: "AAAAAAAA", version: item.version, tags: [{ tag: "patched" }] }]);
+        await post([
+            {
+                key: "AAAAAAAA",
+                version: item.version,
+                tags: [{ tag: "patched" }],
+            },
+        ]);
         expect(lib.items.get("AAAAAAAA")!.data).toMatchObject({
             title: "kept",
             extra: "kept too",
@@ -308,7 +343,10 @@ describe("fake zotero server", () => {
     test("batch DELETE removes the keys and their children, one version per request", async () => {
         const lib = server.library(1);
         lib.addItem({ key: "PARENT01" });
-        lib.addItem({ key: "CHILD001", data: { itemType: "note", parentItem: "PARENT01" } });
+        lib.addItem({
+            key: "CHILD001",
+            data: { itemType: "note", parentItem: "PARENT01" },
+        });
         lib.addItem({ key: "OTHER001" });
         const v0 = lib.version;
 
@@ -317,7 +355,9 @@ describe("fake zotero server", () => {
         expect(res.status).toBe(204);
         expect(Number(res.headers.get("Last-Modified-Version"))).toBe(v0 + 1);
         expect([...lib.items.keys()]).toEqual([]);
-        const log = (await (await get(`https://api.zotero.org/users/1/deleted?since=${v0}`)).json()) as {
+        const log = (await (
+            await get(`https://api.zotero.org/users/1/deleted?since=${v0}`)
+        ).json()) as {
             items: string[];
         };
         expect(log.items.sort()).toEqual(["CHILD001", "OTHER001", "PARENT01"]);
@@ -327,7 +367,9 @@ describe("fake zotero server", () => {
         const lib = server.library(1);
         lib.addItem({ key: "AAAAAAAA" });
         expect((await batchDelete(["AAAAAAAA"])).status).toBe(428);
-        expect((await batchDelete(["AAAAAAAA"], lib.version - 1)).status).toBe(412);
+        expect((await batchDelete(["AAAAAAAA"], lib.version - 1)).status).toBe(
+            412,
+        );
         expect(lib.items.has("AAAAAAAA")).toBe(true);
     });
 
@@ -342,18 +384,24 @@ describe("fake zotero server", () => {
         server.library(1).addItem({ key: "AAAAAAAA" });
         server.failNext({ status: 500, pathIncludes: "/items" });
 
-        expect((await get("https://api.zotero.org/users/1/items")).status).toBe(500);
-        expect((await get("https://api.zotero.org/users/1/items")).status).toBe(200);
-    });
-
-    test("an unmodelled route throws instead of silently 404ing", async () => {
-        await expect(get("https://api.zotero.org/users/1/searches")).rejects.toThrow(
-            /unmodelled/,
+        expect((await get("https://api.zotero.org/users/1/items")).status).toBe(
+            500,
+        );
+        expect((await get("https://api.zotero.org/users/1/items")).status).toBe(
+            200,
         );
     });
 
+    test("an unmodelled route throws instead of silently 404ing", async () => {
+        await expect(
+            get("https://api.zotero.org/users/1/searches"),
+        ).rejects.toThrow(/unmodelled/);
+    });
+
     test("records every request", async () => {
-        await get("https://api.zotero.org/users/1/items?format=versions&since=0");
+        await get(
+            "https://api.zotero.org/users/1/items?format=versions&since=0",
+        );
         expect(server.requestsFor("/items")).toHaveLength(1);
         expect(server.requestsFor("/items")[0]!.query.get("since")).toBe("0");
     });

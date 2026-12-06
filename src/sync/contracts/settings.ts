@@ -19,7 +19,9 @@ export interface SyncSettings {
 
 const MODES: readonly unknown[] = ["bidirectional", "readonly", "ignored"];
 
-function isLibrariesConfig(value: unknown): value is Record<string, LibraryConfig> {
+function isLibrariesConfig(
+    value: unknown,
+): value is Record<string, LibraryConfig> {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
         return false;
     }

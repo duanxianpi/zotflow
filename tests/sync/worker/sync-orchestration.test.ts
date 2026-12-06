@@ -81,7 +81,9 @@ describe("library selection", () => {
         // Group libraries live under /groups/{id}, not /users/{id}.
         expect(h.server.requestsFor("/groups/777").length).toBeGreaterThan(0);
         expect(
-            (await db.items.toArray()).map((i) => `${i.libraryID}:${i.key}`).sort(),
+            (await db.items.toArray())
+                .map((i) => `${i.libraryID}:${i.key}`)
+                .sort(),
         ).toEqual(["1:USERITEM", "777:GRUPITEM"]);
     });
 
@@ -106,7 +108,9 @@ describe("library selection", () => {
 
         expect(result.syncedLibraryIDs).toEqual([GROUP_ID]);
         expect(h.server.requestsFor("/users/1")).toHaveLength(0);
-        expect((await db.items.toArray()).map((i) => i.key)).toEqual(["GRUPITEM"]);
+        expect((await db.items.toArray()).map((i) => i.key)).toEqual([
+            "GRUPITEM",
+        ]);
     });
 
     test("an explicit libraryId that is ignored warns and does nothing", async () => {
@@ -118,7 +122,9 @@ describe("library selection", () => {
 
         expect(result.syncedLibraryIDs).toEqual([]);
         expect(
-            h.host.logsAt("warn").some((l) => /ignored or not found/i.test(l.message)),
+            h.host
+                .logsAt("warn")
+                .some((l) => /ignored or not found/i.test(l.message)),
         ).toBe(true);
         expect(h.server.requests).toHaveLength(0);
     });
@@ -150,7 +156,11 @@ describe("progress and the result", () => {
         h = await createSyncHarness();
         const result = await h.sync.startSync();
 
-        expect(result).toMatchObject({ successCount: 1, failCount: 0, failures: [] });
+        expect(result).toMatchObject({
+            successCount: 1,
+            failCount: 0,
+            failures: [],
+        });
     });
 
     test("a failing library is counted, reported, and does not stop the others", async () => {
@@ -164,11 +174,21 @@ describe("progress and the result", () => {
         expect(result.failCount).toBe(1);
         expect(result.successCount).toBe(1);
         expect(result.failures).toEqual([
-            { libraryID: USER_ID, name: "My Library", message: expect.stringMatching(/500/) },
+            {
+                libraryID: USER_ID,
+                name: "My Library",
+                message: expect.stringMatching(/500/),
+            },
         ]);
-        expect(h.host.logsAt("error").some((l) => /Library 1 sync failed/.test(l.message))).toBe(true);
+        expect(
+            h.host
+                .logsAt("error")
+                .some((l) => /Library 1 sync failed/.test(l.message)),
+        ).toBe(true);
         // The group still synced.
-        expect((await db.items.toArray()).map((i) => i.key)).toEqual(["GRUPITEM"]);
+        expect((await db.items.toArray()).map((i) => i.key)).toEqual([
+            "GRUPITEM",
+        ]);
     });
 
     test("syncedAt is stamped on the libraries that succeeded", async () => {
@@ -197,7 +217,9 @@ describe("progress and the result", () => {
             h.sync.startSync(controller.signal, () => controller.abort()),
         ).rejects.toThrow(/Aborted/);
 
-        expect(h.host.logsAt("error").some((l) => /Aborted/.test(l.message))).toBe(true);
+        expect(
+            h.host.logsAt("error").some((l) => /Aborted/.test(l.message)),
+        ).toBe(true);
         expect(
             h.host.logsAt("info").some((l) => l.message === "Sync finished."),
         ).toBe(true);
@@ -210,45 +232,90 @@ describe("progress and the result", () => {
 describe("upload/download rounds", () => {
     test("a 412 on upload downloads, then retries", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created", version: 0 });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+            version: 0,
+        });
         // First write 412s; the retry is allowed through.
-        h.server.failNext({ status: 412, pathIncludes: "/items", method: "POST" });
+        h.server.failNext({
+            status: 412,
+            pathIncludes: "/items",
+            method: "POST",
+        });
 
         const result = await h.sync.startSync();
 
         expect(result.failCount).toBe(0);
         expect(
-            h.host.logsAt("info").some((l) => /changed during upload \(412, attempt 1\/5\)/.test(l.message)),
+            h.host
+                .logsAt("info")
+                .some((l) =>
+                    /changed during upload \(412, attempt 1\/5\)/.test(
+                        l.message,
+                    ),
+                ),
         ).toBe(true);
         // Two POSTs: the rejected one and the successful retry.
-        expect(h.server.requests.filter((r) => r.method === "POST")).toHaveLength(2);
-        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe("synced");
+        expect(
+            h.server.requests.filter((r) => r.method === "POST"),
+        ).toHaveLength(2);
+        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe(
+            "synced",
+        );
     });
 
     test("upload comes before download", async () => {
         h = await createSyncHarness({ versions: { itemVersion: 1 } });
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created", version: 0 });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+            version: 0,
+        });
 
         await h.sync.startSync();
 
-        const first = h.server.requests.findIndex((r) => r.path.endsWith("/items"));
+        const first = h.server.requests.findIndex((r) =>
+            r.path.endsWith("/items"),
+        );
         expect(h.server.requests[first]!.method).toBe("POST");
     });
 
     test("a persistently conflicting library gives up after five rounds", async () => {
         h = await createSyncHarness();
-        await seedItem({ libraryID: USER_ID, key: "NEWITEM1", syncStatus: "created", version: 0 });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+            version: 0,
+        });
         for (let i = 0; i < 5; i++) {
-            h.server.failNext({ status: 412, pathIncludes: "/items", method: "POST" });
+            h.server.failNext({
+                status: 412,
+                pathIncludes: "/items",
+                method: "POST",
+            });
         }
 
         const result = await h.sync.startSync();
 
         // Giving up is not a failure: the item stays dirty for the next run.
         expect(result.failCount).toBe(0);
-        expect(h.server.requests.filter((r) => r.method === "POST")).toHaveLength(5);
-        expect(h.host.logsAt("warn").some((l) => /changes still waiting after 5 rounds/.test(l.message))).toBe(true);
-        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe("created");
+        expect(
+            h.server.requests.filter((r) => r.method === "POST"),
+        ).toHaveLength(5);
+        expect(
+            h.host
+                .logsAt("warn")
+                .some((l) =>
+                    /changes still waiting after 5 rounds/.test(l.message),
+                ),
+        ).toBe(true);
+        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe(
+            "created",
+        );
     });
 
     test("a library that changes during a download restarts it, and gives up after three restarts", async () => {
@@ -258,12 +325,19 @@ describe("upload/download rounds", () => {
         let fetches = 0;
         const real = globalThis.fetch;
         globalThis.fetch = (input, init) => {
-            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+            const url =
+                typeof input === "string"
+                    ? input
+                    : input instanceof URL
+                      ? input.href
+                      : input.url;
             // Another client writes between the version listing and the
             // item fetch, every time.
             if (url.includes("itemKey=")) {
                 fetches++;
-                lib.addItem({ key: `OTHER${String(fetches).padStart(3, "0")}` });
+                lib.addItem({
+                    key: `OTHER${String(fetches).padStart(3, "0")}`,
+                });
             }
             return real(input, init);
         };
@@ -285,7 +359,12 @@ describe("upload/download rounds", () => {
         let raced = false;
         const real = globalThis.fetch;
         globalThis.fetch = (input, init) => {
-            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+            const url =
+                typeof input === "string"
+                    ? input
+                    : input instanceof URL
+                      ? input.href
+                      : input.url;
             if (url.includes("itemKey=") && !raced) {
                 raced = true;
                 lib.addItem({ key: "BBBBBBBB" });
@@ -297,20 +376,33 @@ describe("upload/download rounds", () => {
         } finally {
             globalThis.fetch = real;
         }
-        expect((await db.items.toArray()).map((r) => r.key).sort()).toEqual(["AAAAAAAA", "BBBBBBBB"]);
-        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(lib.version);
+        expect((await db.items.toArray()).map((r) => r.key).sort()).toEqual([
+            "AAAAAAAA",
+            "BBBBBBBB",
+        ]);
+        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(
+            lib.version,
+        );
     });
 
     test("a restarted download keeps what it stored and fetches only the rest", async () => {
         h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
-        const keys = Array.from({ length: 150 }, (_, i) => `K${String(i).padStart(7, "0")}`);
+        const keys = Array.from(
+            { length: 150 },
+            (_, i) => `K${String(i).padStart(7, "0")}`,
+        );
         for (const key of keys) lib.addItem({ key });
         const asked: string[][] = [];
         let raced = false;
         const real = globalThis.fetch;
         globalThis.fetch = (input, init) => {
-            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+            const url =
+                typeof input === "string"
+                    ? input
+                    : input instanceof URL
+                      ? input.href
+                      : input.url;
             const itemKey = new URL(url).searchParams.get("itemKey");
             if (itemKey) {
                 asked.push(itemKey.split(","));
@@ -332,35 +424,63 @@ describe("upload/download rounds", () => {
         // The restart lists everything again but fetches only what is not stored.
         const afterRestart = asked.slice(2).flat();
         expect(afterRestart).not.toContain(asked[0]![0]);
-        expect(afterRestart.sort()).toEqual([...keys.slice(100), "LATE0001"].sort());
+        expect(afterRestart.sort()).toEqual(
+            [...keys.slice(100), "LATE0001"].sort(),
+        );
         expect(await db.items.count()).toBe(151);
-        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(lib.version);
+        expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(
+            lib.version,
+        );
     });
 
     test("a child fetched before its parent waits for it in the same download", async () => {
         h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
         // Listed (and fetched) first; its parent comes in the second request.
-        lib.addItem({ key: "CHILD001", data: { itemType: "note", note: "<p>n</p>", parentItem: "PARENT01" } });
-        for (let i = 0; i < 100; i++) lib.addItem({ key: `F${String(i).padStart(7, "0")}` });
+        lib.addItem({
+            key: "CHILD001",
+            data: {
+                itemType: "note",
+                note: "<p>n</p>",
+                parentItem: "PARENT01",
+            },
+        });
+        for (let i = 0; i < 100; i++)
+            lib.addItem({ key: `F${String(i).padStart(7, "0")}` });
         lib.addItem({ key: "PARENT01" });
 
         expect((await h.sync.startSync()).failCount).toBe(0);
 
-        expect((await db.items.get([USER_ID, "CHILD001"]))?.parentItem).toBe("PARENT01");
+        expect((await db.items.get([USER_ID, "CHILD001"]))?.parentItem).toBe(
+            "PARENT01",
+        );
         expect(await db.syncQueue.count()).toBe(0);
-        expect(h.host.logsAt("warn").some((l) => /arrived before its parent/.test(l.message))).toBe(false);
+        expect(
+            h.host
+                .logsAt("warn")
+                .some((l) => /arrived before its parent/.test(l.message)),
+        ).toBe(false);
     });
 
     test("a child whose parent never comes is queued", async () => {
         h = await createSyncHarness();
         const lib = h.server.library(USER_ID);
-        lib.addItem({ key: "CHILD001", data: { itemType: "note", note: "<p>n</p>", parentItem: "MISSING1" } });
+        lib.addItem({
+            key: "CHILD001",
+            data: {
+                itemType: "note",
+                note: "<p>n</p>",
+                parentItem: "MISSING1",
+            },
+        });
 
         await h.sync.startSync();
 
         expect(await db.items.get([USER_ID, "CHILD001"])).toBeUndefined();
-        expect(await db.syncQueue.get([USER_ID, "CHILD001"])).toMatchObject({ reason: "missing-parent", tries: 1 });
+        expect(await db.syncQueue.get([USER_ID, "CHILD001"])).toMatchObject({
+            reason: "missing-parent",
+            tries: 1,
+        });
     });
 
     test("readonly libraries never push", async () => {
@@ -373,9 +493,9 @@ describe("upload/download rounds", () => {
 
         await h.sync.startSync();
 
-        expect(h.server.requests.filter((r) => r.method === "POST")).toHaveLength(
-            0,
-        );
+        expect(
+            h.server.requests.filter((r) => r.method === "POST"),
+        ).toHaveLength(0);
         expect(h.server.library(USER_ID).items.has("NEWITEM1")).toBe(false);
         expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe(
             "created",

@@ -135,7 +135,11 @@ export async function createSyncHarness(
     // Backoff waits are real seconds; tests take them instantly.
     const sleep = () => Promise.resolve();
     const web = new ZoteroWebApi(API_KEY);
-    const backend = new WebBackend({ client: () => web.client, log: host.log, sleep });
+    const backend = new WebBackend({
+        client: () => web.client,
+        log: host.log,
+        sleep,
+    });
     const library = new LibraryModes(modes, () => store.keys.get(API_KEY));
     const sync = new SyncEngine(
         { store, backend, libraries: library, log: host.log, onItemsRemoved },
