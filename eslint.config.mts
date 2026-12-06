@@ -10,10 +10,15 @@ import { defineConfig, globalIgnores } from "eslint/config";
 
 // src/ holds src/main.ts (the plugin entry), src/common, src/ui-kit, the
 // composition roots in src/app and one folder per module in src/modules,
-// each split into shared/, worker/ and main/. A module is named
-// by its import root (`app`, `modules/sync`), which is also its folder under
-// src/. The rules are generated from the folders that exist, so a module
-// that arrives is covered without editing this file.
+// each split into shared/, worker/ and main/. A module is named by its
+// import root (`app`, `modules/sync`), which is also its folder under src/.
+// The rules are generated from the folders that exist, so a module that
+// arrives is covered without editing this file.
+//
+// These rules see import specifiers: which thread may import what, and
+// that another module's worker/ or main/ is reached through its index.
+// What needs the whole tree — relative imports leaving their folder, cycles
+// between modules — is checked by tests/app/layout.test.ts.
 const MODULES_DIR = path.join(import.meta.dirname, "src", "modules");
 const MODULES = [
     "app",
