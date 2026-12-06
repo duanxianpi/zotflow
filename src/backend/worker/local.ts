@@ -3,6 +3,10 @@ import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 
 import type { BackendCapabilities } from "backend/contracts/backend";
 import type {
+    LocalAuthorization,
+    LocalZoteroFacts,
+} from "backend/contracts/local";
+import type {
     AccountFacts,
     Backend,
     Fetched,
@@ -18,6 +22,9 @@ import type {
 } from "shared/zotero/api";
 
 const CONTEXT = "LocalBackend";
+
+const LOCAL_API_OFF =
+    "Zotero's Local API is off. Turn on \"Allow other applications on this computer to communicate with Zotero\" in Zotero's settings (Advanced).";
 
 /** Desktop Zotero's Local API. */
 export const LOCAL_API_ROOT = "http://127.0.0.1:23119/api";
@@ -341,7 +348,7 @@ export class LocalBackend implements Backend {
             throw new ZotFlowError(
                 ZotFlowErrorCode.CONFIG_MISSING,
                 CONTEXT,
-                `${action}: Zotero's Local API is off. Turn on "Allow other applications on this computer to communicate with Zotero" in Zotero's settings (Advanced).`,
+                `${action}: ${LOCAL_API_OFF}`,
                 { status },
             );
         }
@@ -400,4 +407,144 @@ export function alternateUserID(link: string | null): number {
             link ?? "",
         );
     return match ? Number(match[1]) : 0;
+}
+
+/**
+ * Ask desktop Zotero which database it serves (`GET /users/0/groups`: the
+ * header names the database, the alternate link the user). Rejects with
+ * NETWORK_ERROR when Zotero does not answer, CONFIG_MISSING when its Local
+ * API is off or missing (Zotero 6).
+ */
+export async function probeLocalZotero(
+    fetch: LocalFetch,
+    signal?: AbortSignal,
+): Promise<LocalZoteroFacts> {
+    const action = "Looking for desktop Zotero";
+    const response = await localRequest(
+        fetch,
+        localUrl("/users/0/groups"),
+        { method: "GET", headers: { ...LOCAL_HEADERS }, signal },
+        action,
+    );
+    const serverID = response.headers.get("Zotero-Server-ID");
+    if (response.ok && serverID !== null && serverID !== "") {
+        return {
+            serverID,
+            userID: alternateUserID(response.headers.get("Link")),
+        };
+    }
+    const text = await response.text().catch(() => "");
+    throw localApiProblem(response.status, text, action);
+}
+
+/**
+ * Ask desktop Zotero to let `appName` upload changes
+ * (`POST /api/local/authorize`). Zotero shows the user a dialog; this
+ * resolves when they answer. Rejects as `probeLocalZotero` does, and with
+ * SERVER_MISMATCH when Zotero now serves another database.
+ */
+export async function authorizeLocal(
+    fetch: LocalFetch,
+    serverID: string,
+    appName: string,
+): Promise<LocalAuthorization> {
+    const action = "Asking Zotero to allow uploads";
+    const response = await localRequest(
+        fetch,
+        `${LOCAL_API_ROOT}/local/authorize`,
+        {
+            method: "POST",
+            headers: {
+                ...LOCAL_HEADERS,
+                "Zotero-Server-ID": serverID,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ appName }),
+        },
+        action,
+    );
+    if (response.ok) {
+        const body = (await response.json()) as {
+            key?: unknown;
+            remember?: unknown;
+        };
+        if (typeof body.key !== "string" || body.key === "") {
+            throw new ZotFlowError(
+                ZotFlowErrorCode.NETWORK_ERROR,
+                CONTEXT,
+                `${action}: Zotero answered without a key`,
+            );
+        }
+        return body.remember === true
+            ? { status: "granted", key: body.key }
+            : { status: "single-use" };
+    }
+    const text = await response.text().catch(() => "");
+    if (response.status === 403 && /denied/.test(text)) {
+        return { status: "denied" };
+    }
+    if (response.status === 429) {
+        const wait = Number(response.headers.get("Retry-After"));
+        return {
+            status: "busy",
+            retryAfterSeconds: Number.isFinite(wait) && wait > 0 ? wait : 60,
+        };
+    }
+    if (response.status === 412) {
+        throw new ZotFlowError(
+            ZotFlowErrorCode.SERVER_MISMATCH,
+            CONTEXT,
+            `${action}: desktop Zotero now serves another database`,
+            { status: 412 },
+        );
+    }
+    throw localApiProblem(response.status, text, action);
+}
+
+/** One request to desktop Zotero; no answer is "Is it running?". */
+async function localRequest(
+    fetch: LocalFetch,
+    url: string,
+    init: RequestInit,
+    action: string,
+): Promise<Response> {
+    try {
+        return await fetch(url, init);
+    } catch {
+        throw new ZotFlowError(
+            ZotFlowErrorCode.NETWORK_ERROR,
+            CONTEXT,
+            `${action}: desktop Zotero did not answer. Is it running?`,
+        );
+    }
+}
+
+/** A failed answer that is not about the key. */
+function localApiProblem(
+    status: number,
+    text: string,
+    action: string,
+): ZotFlowError {
+    if (status === 403 && /not enabled/i.test(text)) {
+        return new ZotFlowError(
+            ZotFlowErrorCode.CONFIG_MISSING,
+            CONTEXT,
+            `${action}: ${LOCAL_API_OFF}`,
+            { status },
+        );
+    }
+    if (status === 404) {
+        return new ZotFlowError(
+            ZotFlowErrorCode.CONFIG_MISSING,
+            CONTEXT,
+            `${action}: this Zotero has no Local API. ZotFlow needs Zotero 7 or later.`,
+            { status },
+        );
+    }
+    return new ZotFlowError(
+        ZotFlowErrorCode.NETWORK_ERROR,
+        CONTEXT,
+        `${action} (${status}${text ? `: ${text.slice(0, 120)}` : ""})`,
+        { status },
+    );
 }

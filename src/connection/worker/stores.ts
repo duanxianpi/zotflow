@@ -4,6 +4,7 @@ import {
     chooseStore,
     isClaimOf,
     LEGACY_DB_NAME,
+    localDbName,
     needsLegacyProbe,
     webDbName,
 } from "connection/rules/stores";
@@ -68,6 +69,26 @@ export async function openConnectionStore(
             db.close();
         }
         return await open(own, false);
+    } catch (error) {
+        throw ZotFlowError.wrap(
+            error,
+            ZotFlowErrorCode.DB_OPEN_FAILED,
+            CONTEXT,
+            "Opening the database failed",
+        );
+    }
+}
+
+/**
+ * Open a desktop Zotero connection's database: always its own (1.x had no
+ * Local connection, so there is nothing to claim).
+ */
+export async function openLocalStore(
+    appId: string,
+    serverID: string,
+): Promise<OpenedStore> {
+    try {
+        return await open(localDbName(appId, serverID), false);
     } catch (error) {
         throw ZotFlowError.wrap(
             error,

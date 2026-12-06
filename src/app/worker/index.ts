@@ -1,9 +1,12 @@
 import { CONNECTION_FACADES } from "app/contracts/worker-api";
 import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
-import { WebBackend } from "backend/worker";
 import { connectionIdentity } from "connection/rules/identity";
-import { createWebKeys, openConnection } from "connection/worker";
+import {
+    createLocalZotero,
+    createWebKeys,
+    openConnection,
+} from "connection/worker";
 import { Converter } from "convert/worker";
 import { createSyncLayer } from "sync/worker";
 import { createTasksFacade, TaskManager } from "tasks/worker";
@@ -47,6 +50,7 @@ function buildGlobal(scope: LayerScope): Part<BuiltGlobalApi> {
     return {
         api: {
             webKeys: createWebKeys(),
+            localZotero: createLocalZotero(scope.fetch),
             webdav: createWebDavFacade(scope.fetch, logTo(scope, "WebDav")),
         },
         dispose() {},
@@ -58,12 +62,15 @@ async function buildConnection(
     _global: BuiltGlobalApi,
     config: ConnectionConfig,
 ): Promise<ConnectionPart<ConnectionApi, ConnectionConfig>> {
-    const connection = await openConnection(config, logTo(scope, "Connection"));
-    let apiKey = config.apiKey;
-    const backend = new WebBackend({
-        client: () => connection.web.client,
-        log: logTo(scope, "WebBackend"),
+    const connection = await openConnection(config, {
+        log: logTo(scope, "Connection"),
+        backendLog: logTo(
+            scope,
+            config.backend === "web" ? "WebBackend" : "LocalBackend",
+        ),
+        fetch: scope.fetch,
         sleep: abortableSleep,
+        onWriteRefused: () => scope.emit("connection.writeRefused", {}),
     });
     const tasks = new TaskManager(
         (info) => scope.emit("tasks.updated", info),
@@ -71,8 +78,8 @@ async function buildConnection(
     );
     const sync = createSyncLayer({
         store: connection.db,
-        backend,
-        accountKey: () => apiKey,
+        backend: connection.backend,
+        accountKey: () => connection.accountKey(),
         modes: config.syncModes,
         tasks,
         log: logTo(scope, "Sync"),
@@ -94,7 +101,6 @@ async function buildConnection(
         },
         update(next) {
             connection.update(next);
-            apiKey = next.apiKey;
             sync.setModes(next.syncModes);
             if (next.webdav === null) webdav = null;
             else if (webdav === null) {

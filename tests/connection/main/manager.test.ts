@@ -11,19 +11,27 @@ import {
 } from "connection/contracts/settings";
 import { hashApiKey } from "connection/main/key-hash";
 import { ConnectionManager, KEYS_PAGE } from "connection/main/manager";
+import { connectionIdentity } from "connection/rules/identity";
 import { SettingsStore } from "settings/main/store";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { SYNC_SETTINGS } from "sync/contracts/settings";
 import { WEBDAV_SETTINGS } from "webdav/contracts/settings";
 
 import type { ConnectOutcome } from "app/contracts/connection";
+import type {
+    LocalAuthorization,
+    LocalZoteroFacts,
+} from "backend/contracts/local";
 import type { ConnectionInfo, WebKeyInfo } from "connection/contracts/api";
 import type { ConnectionConfig } from "connection/contracts/config";
 import type { ConnectionManagerDeps } from "connection/main/manager";
 import type { SettingsBackends } from "settings/main/store";
+import type { PendingWork } from "sync/contracts/api";
 
 const ALICE: WebKeyInfo = { userID: 7, username: "alice" };
 const BOB: WebKeyInfo = { userID: 8, username: "bob" };
+const SERVER_A: LocalZoteroFacts = { serverID: "SERVERA", userID: 7 };
+const SERVER_B: LocalZoteroFacts = { serverID: "SERVERB", userID: 7 };
 
 function failure(code: ZotFlowErrorCode) {
     return new ZotFlowError(code, "ZoteroWebApi", `failed with ${code}`);
@@ -70,12 +78,26 @@ async function setup(
         device?: Record<string, unknown>;
         accounts?: Record<string, WebKeyInfo>;
         legacyDb?: boolean;
+        /** The desktop Zotero write key. */
+        localKey?: string;
     } = {},
 ) {
-    const settings = await memorySettings(
-        options.key === undefined ? {} : { zoteroapikey: options.key },
-        options.device,
-    );
+    const secrets: Record<string, string> = {};
+    if (options.key !== undefined) secrets.zoteroapikey = options.key;
+    if (options.localKey !== undefined) {
+        secrets.zoterolocalkey = options.localKey;
+    }
+    const settings = await memorySettings(secrets, options.device);
+    /** What desktop Zotero answers; an error when it does not. */
+    let zotero: LocalZoteroFacts | ZotFlowError = SERVER_A;
+    const probeLocal = vi.fn(async () => {
+        if (zotero instanceof ZotFlowError) throw zotero;
+        return zotero;
+    });
+    let authorization: LocalAuthorization = { status: "granted", key: "LK" };
+    const authorizeLocal = vi.fn(async () => authorization);
+    let pending: PendingWork = { pushCount: 0, conflictCount: 0 };
+    const pendingWork = vi.fn(async () => pending);
     let accounts = options.accounts ?? { K1: ALICE };
     let offline = false;
     const verifyWebKey = vi.fn(async (apiKey: string) => {
@@ -98,24 +120,42 @@ async function setup(
             serving = null;
             return { status: "disconnected" as const, gen: ++gen };
         }
-        const same = serving?.userID === config.userID;
+        const same =
+            serving !== null &&
+            connectionIdentity(serving) === connectionIdentity(config);
         serving = config;
         return same
             ? { status: "updated" as const, gen }
             : { status: "connected" as const, gen: ++gen };
     });
-    const info = vi.fn(async (): Promise<ConnectionInfo> => ({
-        userID: serving?.userID ?? 0,
-        dbName: `db-${serving?.userID}`,
-        legacyDb: options.legacyDb ?? false,
-    }));
+    const info = vi.fn(async (): Promise<ConnectionInfo> =>
+        serving?.backend === "local"
+            ? {
+                  backend: "local",
+                  userID: serving.userID,
+                  serverID: serving.serverID,
+                  dbName: `local-${serving.serverID}`,
+                  legacyDb: false,
+              }
+            : {
+                  backend: "web",
+                  userID: serving?.userID ?? 0,
+                  serverID: "",
+                  dbName: `db-${serving?.userID}`,
+                  legacyDb: options.legacyDb ?? false,
+              },
+    );
     const notify = vi.fn();
     const deps: ConnectionManagerDeps = {
         appId: "vault",
+        appName: "ZotFlow (Vault)",
         settings,
         verifyWebKey,
+        probeLocal,
+        authorizeLocal,
         connect,
         info,
+        pendingWork,
         hashKey: hashApiKey,
         log: { log: vi.fn() },
         notify: { notify },
@@ -126,7 +166,14 @@ async function setup(
     // As the feature does: every relevant change runs the manager again.
     settings.watch(
         CONNECTION_SETTINGS,
-        (v) => [v.zoteroapikey, v.webAccount, v.legacyDbUserID],
+        (v) => [
+            v.backend,
+            v.zoteroapikey,
+            v.webAccount,
+            v.zoterolocalkey,
+            v.localAccount,
+            v.legacyDbUserID,
+        ],
         () => void manager.schedule(),
     );
     settings.watch(
@@ -162,9 +209,26 @@ async function setup(
         setOffline: (value: boolean) => {
             offline = value;
         },
+        probeLocal,
+        authorizeLocal,
+        pendingWork,
+        setZotero: (next: LocalZoteroFacts | ZotFlowError) => {
+            zotero = next;
+        },
+        setAuthorization: (next: LocalAuthorization) => {
+            authorization = next;
+        },
+        setPending: (next: PendingWork) => {
+            pending = next;
+        },
+        serving: () => serving,
         configs: () =>
             connect.mock.calls.map(([c]) =>
-                c === null ? null : `${c.userID}:${c.apiKey}`,
+                c === null
+                    ? null
+                    : c.backend === "web"
+                      ? `${c.userID}:${c.apiKey}`
+                      : `local:${c.serverID}:${c.userID}:${c.writeKey}`,
             ),
     };
 }
@@ -489,5 +553,296 @@ describe("ConnectionManager, unchanged configs", () => {
 
         expect(t.configs()).toEqual(["7:K1"]);
         expect(t.manager.status).toMatchObject({ kind: "connected" });
+    });
+});
+
+const NOT_RUNNING = new ZotFlowError(
+    ZotFlowErrorCode.NETWORK_ERROR,
+    "LocalBackend",
+    "Looking for desktop Zotero: desktop Zotero did not answer. Is it running?",
+);
+const API_OFF = new ZotFlowError(
+    ZotFlowErrorCode.CONFIG_MISSING,
+    "LocalBackend",
+    "Looking for desktop Zotero: Zotero's Local API is off. Turn on \"Allow other applications on this computer to communicate with Zotero\" in Zotero's settings (Advanced).",
+);
+
+/** Device values for desktop Zotero, found before. */
+function localDevice(account: LocalZoteroFacts = SERVER_A) {
+    return { backend: "local", localAccount: { ...account } };
+}
+
+describe("ConnectionManager, desktop Zotero", () => {
+    test("the first time, Zotero is found, its database kept, then opened", async () => {
+        const t = await setup({ device: { backend: "local" } });
+
+        await t.manager.schedule();
+        await t.settle();
+
+        expect(t.probeLocal).toHaveBeenCalledTimes(1);
+        expect(t.settings.get(CONNECTION_SETTINGS).localAccount).toEqual(
+            SERVER_A,
+        );
+        expect(t.configs()).toEqual(["local:SERVERA:7:"]);
+        expect(t.manager.status).toMatchObject({
+            kind: "connected",
+            backend: "local",
+            info: { serverID: "SERVERA", dbName: "local-SERVERA" },
+            zotero: { state: "answering", canUpload: false },
+        });
+    });
+
+    test("Zotero not running the first time: nothing opens until it is", async () => {
+        const t = await setup({ device: { backend: "local" } });
+        t.setZotero(NOT_RUNNING);
+
+        await t.manager.schedule();
+        await t.settle();
+
+        expect(t.connect).not.toHaveBeenCalled();
+        expect(t.manager.status).toEqual({
+            kind: "noZotero",
+            message: "Desktop Zotero is not running.",
+        });
+
+        t.setZotero(SERVER_A);
+        await t.manager.checkZotero();
+        await t.settle();
+
+        expect(t.configs()).toEqual(["local:SERVERA:7:"]);
+        expect(t.manager.status).toMatchObject({ kind: "connected" });
+    });
+
+    test("the Local API turned off says what to turn on", async () => {
+        const t = await setup({ device: { backend: "local" } });
+        t.setZotero(API_OFF);
+
+        await t.manager.schedule();
+
+        expect(t.manager.status).toMatchObject({
+            kind: "noZotero",
+            message: expect.stringMatching(/^Zotero's Local API is off/),
+        });
+    });
+
+    test("a known database opens while Zotero is closed, and says so", async () => {
+        const t = await setup({ device: localDevice(), localKey: "LK" });
+        t.setZotero(NOT_RUNNING);
+
+        await t.manager.schedule();
+        await t.settle();
+
+        expect(t.configs()).toEqual(["local:SERVERA:7:LK"]);
+        expect(t.manager.status).toMatchObject({
+            kind: "connected",
+            backend: "local",
+            zotero: {
+                state: "absent",
+                problem: "Desktop Zotero is not running.",
+                canUpload: true,
+            },
+        });
+    });
+
+    test("another database is offered, not opened; Use this Zotero opens it", async () => {
+        const t = await setup({ device: localDevice(), localKey: "LK" });
+        t.setZotero(SERVER_B);
+
+        await t.manager.schedule();
+        await t.settle();
+
+        expect(t.configs()).toEqual(["local:SERVERA:7:LK"]);
+        expect(t.manager.status).toMatchObject({
+            kind: "connected",
+            info: { serverID: "SERVERA" },
+            zotero: { state: "otherDatabase", other: SERVER_B },
+        });
+
+        expect(await t.manager.useOtherZotero()).toEqual({
+            allowed: true,
+            setAside: null,
+        });
+        await t.settle();
+
+        // The key was granted by the other database's Zotero.
+        expect(t.configs()).toEqual(["local:SERVERA:7:LK", "local:SERVERB:7:"]);
+        expect(t.manager.status).toMatchObject({
+            kind: "connected",
+            info: { serverID: "SERVERB" },
+            zotero: { state: "answering", other: null },
+        });
+    });
+
+    test("signing in to Zotero changes the user in place", async () => {
+        const t = await setup({
+            device: localDevice({ serverID: "SERVERA", userID: 0 }),
+        });
+
+        await t.manager.schedule();
+        await t.settle();
+
+        expect(t.configs()).toEqual(["local:SERVERA:0:", "local:SERVERA:7:"]);
+        expect(await t.connect.mock.results[1]!.value).toMatchObject({
+            status: "updated",
+        });
+        expect(t.settings.get(CONNECTION_SETTINGS).localAccount.userID).toBe(7);
+    });
+
+    test("Authorize asks Zotero with the vault's name and keeps a lasting key", async () => {
+        const t = await setup({ device: localDevice() });
+        await t.manager.schedule();
+        await t.settle();
+
+        expect(await t.manager.authorize()).toEqual({
+            status: "granted",
+            key: "LK",
+        });
+        await t.settle();
+
+        expect(t.authorizeLocal).toHaveBeenCalledWith(
+            "SERVERA",
+            "ZotFlow (Vault)",
+        );
+        expect(t.settings.get(CONNECTION_SETTINGS).zoterolocalkey).toBe("LK");
+        expect(t.configs()).toEqual(["local:SERVERA:7:", "local:SERVERA:7:LK"]);
+        expect(t.manager.status).toMatchObject({
+            zotero: { canUpload: true },
+        });
+    });
+
+    test("a single-use key, a refusal or a wait saves nothing", async () => {
+        const t = await setup({ device: localDevice() });
+        await t.manager.schedule();
+        await t.settle();
+
+        for (const answer of [
+            { status: "single-use" },
+            { status: "denied" },
+            { status: "busy", retryAfterSeconds: 30 },
+        ] as const) {
+            t.setAuthorization(answer);
+            expect(await t.manager.authorize()).toEqual(answer);
+        }
+
+        expect(t.settings.get(CONNECTION_SETTINGS).zoterolocalkey).toBe("");
+        expect(t.configs()).toEqual(["local:SERVERA:7:"]);
+    });
+
+    test("Authorize before Zotero was ever found asks nothing", async () => {
+        const t = await setup({ device: { backend: "local" } });
+        t.setZotero(NOT_RUNNING);
+        await t.manager.schedule();
+
+        await expect(t.manager.authorize()).rejects.toThrow(/not been found/);
+        expect(t.authorizeLocal).not.toHaveBeenCalled();
+    });
+
+    test("a refused write key is dropped", async () => {
+        const t = await setup({ device: localDevice(), localKey: "LK" });
+        await t.manager.schedule();
+        await t.settle();
+
+        await t.manager.writeRefused();
+        await t.settle();
+
+        expect(t.settings.get(CONNECTION_SETTINGS).zoterolocalkey).toBe("");
+        expect(t.configs()).toEqual(["local:SERVERA:7:LK", "local:SERVERA:7:"]);
+        // The sync that met the refusal tells the user, not the manager.
+        expect(t.notify).not.toHaveBeenCalled();
+    });
+});
+
+describe("ConnectionManager, leaving a connection (rule Z3)", () => {
+    const WAITING: PendingWork = { pushCount: 2, conflictCount: 1 };
+
+    test("nothing waiting: the switch goes ahead", async () => {
+        const t = await setup({ key: "K1" });
+        await t.manager.schedule();
+        await t.settle();
+
+        expect(await t.manager.useBackend("local")).toEqual({
+            allowed: true,
+            setAside: null,
+        });
+        await t.settle();
+
+        expect(t.configs()).toEqual(["7:K1", "local:SERVERA:7:"]);
+    });
+
+    test("work waiting in a Web connection that can sync: refused", async () => {
+        const t = await setup({ key: "K1" });
+        await t.manager.schedule();
+        await t.settle();
+        t.setPending(WAITING);
+
+        expect(await t.manager.useBackend("local")).toEqual({
+            allowed: false,
+            pending: WAITING,
+        });
+        await t.settle();
+
+        expect(t.settings.get(CONNECTION_SETTINGS).backend).toBe("web");
+        expect(t.configs()).toEqual(["7:K1"]);
+    });
+
+    test("work waiting in a Web connection that cannot sync: set aside", async () => {
+        const t = await setup({ key: "K1" });
+        await t.manager.schedule();
+        await t.settle();
+        t.setPending(WAITING);
+        t.setOffline(true);
+
+        expect(await t.manager.useBackend("local")).toEqual({
+            allowed: true,
+            setAside: WAITING,
+        });
+        await t.settle();
+
+        expect(t.configs()).toEqual(["7:K1", "local:SERVERA:7:"]);
+    });
+
+    test("work waiting with Zotero closed or without a write key: set aside", async () => {
+        const closed = await setup({ device: localDevice(), localKey: "LK" });
+        await closed.manager.schedule();
+        await closed.settle();
+        closed.setPending(WAITING);
+        closed.setZotero(NOT_RUNNING);
+        expect(await closed.manager.useBackend("web")).toMatchObject({
+            allowed: true,
+        });
+
+        const keyless = await setup({ device: localDevice() });
+        await keyless.manager.schedule();
+        await keyless.settle();
+        keyless.setPending(WAITING);
+        expect(await keyless.manager.useBackend("web")).toMatchObject({
+            allowed: true,
+        });
+    });
+
+    test("work waiting with Zotero answering and a write key: refused", async () => {
+        const t = await setup({ device: localDevice(), localKey: "LK" });
+        await t.manager.schedule();
+        await t.settle();
+        t.setPending(WAITING);
+
+        expect(await t.manager.useBackend("web")).toEqual({
+            allowed: false,
+            pending: WAITING,
+        });
+        expect(t.settings.get(CONNECTION_SETTINGS).backend).toBe("local");
+    });
+
+    test("choosing the backend already in use checks nothing", async () => {
+        const t = await setup({ key: "K1" });
+        await t.manager.schedule();
+        await t.settle();
+        t.setPending(WAITING);
+
+        expect(await t.manager.useBackend("web")).toEqual({
+            allowed: true,
+            setAside: null,
+        });
+        expect(t.pendingWork).not.toHaveBeenCalled();
     });
 });

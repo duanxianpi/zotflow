@@ -6,7 +6,7 @@ import Dexie from "dexie";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { LEGACY_DB_NAME, webDbName } from "connection/rules/stores";
-import { openConnectionStore } from "connection/worker/stores";
+import { openConnectionStore, openLocalStore } from "connection/worker/stores";
 import { ZotFlowDB } from "store/worker";
 import { ZotFlowErrorCode } from "shared/error";
 
@@ -181,5 +181,21 @@ describe("openConnectionStore", () => {
         } finally {
             exists.mockRestore();
         }
+    });
+});
+
+describe("openLocalStore", () => {
+    test("opens the database named for the Zotero database, never zotflow-dev", async () => {
+        await legacyV7([USER]);
+
+        const store = await openLocalStore(APP, "SERVERA");
+        opened.push(store);
+
+        expect(store).toMatchObject({
+            dbName: "zotflow-vault-local-SERVERA",
+            legacyDb: false,
+            claimedNow: false,
+        });
+        expect(await claimOf()).toBeUndefined();
     });
 });

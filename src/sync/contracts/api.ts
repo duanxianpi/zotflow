@@ -15,6 +15,12 @@ export interface AccountSummary {
     libraryIDs: number[];
 }
 
+/** Work a connection holds that only it can finish. */
+export interface PendingWork {
+    pushCount: number;
+    conflictCount: number;
+}
+
 /** Sync, in the per-connection layer. */
 export interface SyncFacade {
     /**
@@ -31,6 +37,13 @@ export interface SyncFacade {
      * of the server (one versions request; two when something was deleted).
      */
     countRemoteChanges(libraryID: number): Promise<number>;
+    /**
+     * What waits in every stored library, the account's former groups
+     * included: changes to upload and conflicts to resolve. A switch of
+     * connection is refused while any wait and this one can still sync
+     * (decisions of 2026-12-05 and 2026-12-06).
+     */
+    pendingWork(): Promise<PendingWork>;
     /** Every library's mode and access, for the main thread's mirror. */
     snapshot(): Promise<LibrarySnapshotEntry[]>;
 }

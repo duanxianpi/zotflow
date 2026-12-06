@@ -4,7 +4,11 @@ import type {
     GenWiredAll,
 } from "app/contracts/connection";
 import type { HostApi } from "app/contracts/hosts";
-import type { ConnectionFacade, WebKeysFacade } from "connection/contracts/api";
+import type {
+    ConnectionFacade,
+    LocalZoteroFacade,
+    WebKeysFacade,
+} from "connection/contracts/api";
 import type { ConnectionConfig } from "connection/contracts/config";
 import type { ConflictsFacade, SyncFacade } from "sync/contracts/api";
 import type { TasksFacade } from "tasks/contracts/api";
@@ -34,6 +38,7 @@ export interface RuntimeApi {
 export interface GlobalApi {
     runtime: RuntimeApi;
     webKeys: WebKeysFacade;
+    localZotero: LocalZoteroFacade;
     webdav: WebDavFacade;
 }
 

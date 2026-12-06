@@ -8,6 +8,8 @@ import { syncModes } from "sync/rules/modes-config";
 import { WEBDAV_SETTINGS } from "webdav/contracts/settings";
 import { webDavCredentials } from "webdav/rules/credentials";
 
+import { Platform } from "obsidian";
+
 import type { App } from "obsidian";
 import type { Feature } from "app/main/context";
 
@@ -33,10 +35,15 @@ export const connectionFeature: Feature = {
         const manager = disposer.add(
             new ConnectionManager({
                 appId: vaultId(ctx.app),
+                appName: `ZotFlow (${ctx.app.vault.getName()})`,
                 settings: ctx.settings,
                 verifyWebKey: (apiKey) => ctx.worker.webKeys.verify(apiKey),
+                probeLocal: () => ctx.worker.localZotero.probe(),
+                authorizeLocal: (serverID, appName) =>
+                    ctx.worker.localZotero.authorize(serverID, appName),
                 connect: (config) => ctx.connector.connect(config),
                 info: () => ctx.worker.connection.info(),
+                pendingWork: () => ctx.worker.sync.pendingWork(),
                 hashKey: hashApiKey,
                 log: ctx.log,
                 notify: ctx.notify,
@@ -50,6 +57,8 @@ export const connectionFeature: Feature = {
                     values.backend,
                     values.zoteroapikey,
                     values.webAccount,
+                    values.zoterolocalkey,
+                    values.localAccount,
                     values.legacyDbUserID,
                 ],
                 reconcile,
@@ -66,6 +75,13 @@ export const connectionFeature: Feature = {
             ),
         );
 
+        disposer.add(
+            ctx.events.on(
+                "connection.writeRefused",
+                () => void manager.writeRefused(),
+            ),
+        );
+
         const online = () => manager.online();
         window.addEventListener("online", online);
         disposer.add(
@@ -74,13 +90,15 @@ export const connectionFeature: Feature = {
 
         disposer.add(
             ctx.settingsPages.register(
-                new ConnectionSettingsPage(
+                new ConnectionSettingsPage({
                     manager,
-                    ctx.settings,
-                    ctx.log,
-                    ctx.notify,
-                    () => ctx.settingsPages.refresh(),
-                ),
+                    settings: ctx.settings,
+                    log: ctx.log,
+                    notify: ctx.notify,
+                    redraw: () => ctx.settingsPages.refresh(),
+                    // Desktop Zotero's Local API exists only on a computer.
+                    desktop: Platform.isDesktopApp,
+                }),
             ),
         );
         disposer.add(manager.onChange(() => ctx.settingsPages.refresh()));

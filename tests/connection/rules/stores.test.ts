@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 
 import {
     chooseStore,
+    localDbName,
     needsLegacyProbe,
     webDbName,
 } from "connection/rules/stores";
@@ -22,6 +23,14 @@ const facts = (legacy: LegacyProbe | null, ownExists = false): StoreFacts => ({
 describe("webDbName", () => {
     test("names the database for the vault and the user", () => {
         expect(webDbName("abc123", 7)).toBe("zotflow-abc123-web-7");
+    });
+});
+
+describe("localDbName", () => {
+    test("names the database for the vault and the Zotero database", () => {
+        expect(localDbName("vault", "SERVERA")).toBe(
+            "zotflow-vault-local-SERVERA",
+        );
     });
 });
 

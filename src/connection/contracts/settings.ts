@@ -15,12 +15,26 @@ export interface WebAccount {
     keyHash: string;
 }
 
+/**
+ * The desktop Zotero database this device's Local connection uses, as last
+ * found. Kept so the connection opens while Zotero is closed.
+ */
+export interface LocalAccount {
+    /** `""` while Zotero has not been found. */
+    serverID: string;
+    /** The zotero.org user Zotero was signed in as; 0 for none. */
+    userID: number;
+}
+
 export interface ConnectionSettings {
     /** How this device reaches Zotero. */
     backend: Backend;
     /** The Zotero Web API key; the key's name is 1.x's, so it carries over. */
     zoteroapikey: string;
     webAccount: WebAccount;
+    /** The key desktop Zotero granted for uploads ("Always Allow"). */
+    zoterolocalkey: string;
+    localAccount: LocalAccount;
     /**
      * The user whose connection opens 1.x's `zotflow-dev` in this vault, on
      * this device; 0 for none. Saves looking into `zotflow-dev` on every
@@ -35,8 +49,16 @@ export const NO_WEB_ACCOUNT: WebAccount = {
     keyHash: "",
 };
 
+export const NO_LOCAL_ACCOUNT: LocalAccount = { serverID: "", userID: 0 };
+
 function isBackend(value: unknown): value is Backend {
-    return value === "web";
+    return value === "web" || value === "local";
+}
+
+function isLocalAccount(value: unknown): value is LocalAccount {
+    if (typeof value !== "object" || value === null) return false;
+    const { serverID, userID } = value as Record<string, unknown>;
+    return typeof serverID === "string" && isUserID(userID);
 }
 
 function isWebAccount(value: unknown): value is WebAccount {
@@ -64,6 +86,12 @@ export const CONNECTION_SETTINGS = defineSlice<ConnectionSettings>(
             area: "device",
             default: NO_WEB_ACCOUNT,
             valid: isWebAccount,
+        },
+        zoterolocalkey: { area: "secret", default: "" },
+        localAccount: {
+            area: "device",
+            default: NO_LOCAL_ACCOUNT,
+            valid: isLocalAccount,
         },
         legacyDbUserID: { area: "device", default: 0, valid: isUserID },
     },

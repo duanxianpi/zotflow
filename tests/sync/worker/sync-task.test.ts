@@ -539,6 +539,51 @@ describe("the sync layer", () => {
         );
     });
 
+    test("pending work counts every stored library, former groups too", async () => {
+        const { sync } = layer();
+        expect(await sync.sync.pendingWork()).toEqual({
+            pushCount: 0,
+            conflictCount: 0,
+        });
+
+        await seedLibrary({ id: USER_ID });
+        // A group the account has left: its rows stay stored (1.x).
+        await seedLibrary({ id: 999, type: "group" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
+        await seedItem({
+            libraryID: 999,
+            key: "EDITED01",
+            syncStatus: "updated",
+        });
+        await seedItem({
+            libraryID: 999,
+            key: "CONFLICT",
+            syncStatus: "conflict",
+        });
+        await db.syncConflicts.put({
+            libraryID: 999,
+            key: "CONFLICT",
+            kind: "changed",
+            remoteVersion: 3,
+            fields: [],
+            createdAt: "2026-12-06T00:00:00Z",
+        });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "SYNCED01",
+            syncStatus: "synced",
+        });
+
+        expect(await sync.sync.pendingWork()).toEqual({
+            pushCount: 2,
+            conflictCount: 1,
+        });
+    });
+
     test("task updates are reported", async () => {
         const { sync, tasks } = layer();
         const id = sync.sync.sync();

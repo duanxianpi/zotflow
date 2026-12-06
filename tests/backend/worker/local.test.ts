@@ -4,7 +4,12 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { alternateUserID, LocalBackend } from "backend/worker";
+import {
+    alternateUserID,
+    authorizeLocal,
+    LocalBackend,
+    probeLocalZotero,
+} from "backend/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { createFakeZoteroServer } from "../../sync/fakes/zotero-server";
 
@@ -231,5 +236,112 @@ describe("writing", () => {
         );
 
         expect(error.status).toBe(412);
+    });
+});
+
+describe("probeLocalZotero", () => {
+    test("names the database and the signed-in user", async () => {
+        server.library(1);
+
+        expect(await probeLocalZotero(globalThis.fetch)).toEqual({
+            serverID: SERVER,
+            userID: 1,
+        });
+        expect(server.requests[0]!.headers.get("Zotero-Allowed-Request")).toBe(
+            "1",
+        );
+    });
+
+    test("no answer, the API off, no Local API at all", async () => {
+        const refused = await failure(
+            probeLocalZotero(() => Promise.reject(new TypeError("refused"))),
+        );
+        expect(refused.code).toBe(ZotFlowErrorCode.NETWORK_ERROR);
+        expect(refused.message).toMatch(/Is it running/);
+
+        server.failNext({
+            pathIncludes: "/groups",
+            status: 403,
+            body: "Local API is not enabled",
+        });
+        const off = await failure(probeLocalZotero(globalThis.fetch));
+        expect(off.code).toBe(ZotFlowErrorCode.CONFIG_MISSING);
+
+        const old = await failure(
+            probeLocalZotero(async () => new Response("", { status: 404 })),
+        );
+        expect(old.code).toBe(ZotFlowErrorCode.CONFIG_MISSING);
+        expect(old.message).toMatch(/Zotero 7/);
+    });
+});
+
+describe("authorizeLocal", () => {
+    /** Zotero's authorize endpoint answering `status` with `body`. */
+    function zotero(
+        status: number,
+        body: unknown,
+        headers: Record<string, string> = {},
+    ) {
+        const calls: { url: string; init: RequestInit | undefined }[] = [];
+        const fetch = (url: string, init?: RequestInit) => {
+            calls.push({ url, init });
+            return Promise.resolve(
+                new Response(JSON.stringify(body), { status, headers }),
+            );
+        };
+        return { fetch, calls };
+    }
+
+    test("sends the app name with the server ID", async () => {
+        const z = zotero(200, { key: "K".repeat(32), remember: true });
+
+        expect(await authorizeLocal(z.fetch, SERVER, "ZotFlow (V)")).toEqual({
+            status: "granted",
+            key: "K".repeat(32),
+        });
+        const [call] = z.calls;
+        expect(call!.url).toBe("http://127.0.0.1:23119/api/local/authorize");
+        expect(call!.init?.method).toBe("POST");
+        const headers = new Headers(call!.init?.headers);
+        expect(headers.get("Zotero-Server-ID")).toBe(SERVER);
+        expect(headers.get("Zotero-Allowed-Request")).toBe("1");
+        expect(JSON.parse(call!.init?.body as string)).toEqual({
+            appName: "ZotFlow (V)",
+        });
+    });
+
+    test("Allow gives a single-use key, which is not handed on", async () => {
+        const answer = await authorizeLocal(
+            zotero(200, { key: "ONCE", remember: false }).fetch,
+            SERVER,
+            "ZotFlow",
+        );
+
+        expect(answer).toEqual({ status: "single-use" });
+    });
+
+    test("Deny, and too many requests", async () => {
+        expect(
+            await authorizeLocal(
+                zotero(403, { denied: true }).fetch,
+                SERVER,
+                "ZotFlow",
+            ),
+        ).toEqual({ status: "denied" });
+        expect(
+            await authorizeLocal(
+                zotero(429, {}, { "Retry-After": "42" }).fetch,
+                SERVER,
+                "ZotFlow",
+            ),
+        ).toEqual({ status: "busy", retryAfterSeconds: 42 });
+    });
+
+    test("another database answers 412", async () => {
+        const error = await failure(
+            authorizeLocal(zotero(412, {}).fetch, "OLDSERVER", "ZotFlow"),
+        );
+
+        expect(error.code).toBe(ZotFlowErrorCode.SERVER_MISMATCH);
     });
 });

@@ -1,6 +1,10 @@
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { Listeners } from "shared/listeners";
-import { libraryRows, storeAccount } from "sync/worker/account";
+import {
+    countLocalChanges,
+    libraryRows,
+    storeAccount,
+} from "sync/worker/account";
 import { ConflictResolver } from "sync/worker/conflict";
 import { LibraryModes } from "sync/worker/library";
 import { SyncEngine } from "sync/worker/sync";
@@ -157,6 +161,17 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
                     );
                 }
                 return engine.countRemoteChanges(library.type, libraryID);
+            },
+            async pendingWork() {
+                const total = { pushCount: 0, conflictCount: 0 };
+                for (const id of await store.libraries
+                    .toCollection()
+                    .primaryKeys()) {
+                    const counts = await countLocalChanges(store, id);
+                    total.pushCount += counts.pushCount;
+                    total.conflictCount += counts.conflictCount;
+                }
+                return total;
             },
             snapshot: () => libraries.snapshot(),
         },

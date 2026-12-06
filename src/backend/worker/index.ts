@@ -14,10 +14,12 @@ export type {
 export { backendStatus } from "backend/worker/backend";
 export {
     alternateUserID,
+    authorizeLocal,
     LOCAL_API_ROOT,
     LOCAL_HEADERS,
     LocalBackend,
     localUrl,
+    probeLocalZotero,
 } from "backend/worker/local";
 export type { LocalBackendOptions, LocalFetch } from "backend/worker/local";
 export { WebBackend } from "backend/worker/web";
