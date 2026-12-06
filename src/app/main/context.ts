@@ -17,9 +17,16 @@ export interface Logger {
 
 export type NoticeType = "info" | "success" | "warning" | "error";
 
+/** A link shown after a notice's message, opened in a new tab. */
+export interface NoticeLink {
+    text: string;
+    href: string;
+}
+
 /** Shows a user-facing notice. */
 export interface Notifier {
-    notify(type: NoticeType, message: string): void;
+    /** A notice with a link stays until dismissed, so it can be clicked. */
+    notify(type: NoticeType, message: string, link?: NoticeLink): void;
 }
 
 /**
