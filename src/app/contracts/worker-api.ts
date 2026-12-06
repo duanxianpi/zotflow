@@ -4,6 +4,7 @@ import type {
     GenWiredAll,
 } from "app/contracts/connection";
 import type { HostApi } from "app/contracts/hosts";
+import type { ConnectionFacade, WebKeysFacade } from "connection/contracts/api";
 import type { ConnectionConfig } from "connection/contracts/config";
 
 /**
@@ -29,21 +30,25 @@ export interface RuntimeApi {
 /** Facades of the global layer. */
 export interface GlobalApi {
     runtime: RuntimeApi;
+    webKeys: WebKeysFacade;
 }
 
 /**
  * Facades of the per-connection layer. Add `module: ModuleApi` here and the
  * module's name to `CONNECTION_FACADES` when a module moves in.
  */
-export type ConnectionApi = Record<never, never>;
+export interface ConnectionApi {
+    connection: ConnectionFacade;
+}
 
 /**
  * The connection facades by name. Both sides need the list at run time: the
  * worker to wire each facade to the current layer, the main thread to add
  * the generation to each call.
  */
-export const CONNECTION_FACADES =
-    [] as const satisfies readonly (keyof ConnectionApi)[];
+export const CONNECTION_FACADES = [
+    "connection",
+] as const satisfies readonly (keyof ConnectionApi)[];
 
 /** Fails to compile while a key of `ConnectionApi` is missing from the list. */
 export const CONNECTION_FACADES_COMPLETE: [

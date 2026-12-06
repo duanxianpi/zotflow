@@ -2,6 +2,7 @@ import { CONNECTION_FACADES } from "app/contracts/worker-api";
 import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
 import { connectionIdentity } from "connection/rules/identity";
+import { createWebKeys, openConnection } from "connection/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { installErrorTransfer } from "shared/rpc";
 
@@ -11,7 +12,7 @@ import type {
     GlobalApi,
     WorkerApi,
 } from "app/contracts/worker-api";
-import type { ConnectionPart, Part } from "app/worker/runtime";
+import type { ConnectionPart, LayerScope, Part } from "app/worker/runtime";
 import type { HostApi } from "app/contracts/hosts";
 import type { ConnectionConfig } from "connection/contracts/config";
 
@@ -24,11 +25,24 @@ type BuiltGlobalApi = Omit<GlobalApi, "runtime">;
  * adds its factory call here and its facade to `app/contracts/worker-api`.
  */
 function buildGlobal(): Part<BuiltGlobalApi> {
-    return { api: {}, dispose() {} };
+    return { api: { webKeys: createWebKeys() }, dispose() {} };
 }
 
-function buildConnection(): ConnectionPart<ConnectionApi, ConnectionConfig> {
-    return { api: {}, dispose() {} };
+async function buildConnection(
+    scope: LayerScope,
+    _global: BuiltGlobalApi,
+    config: ConnectionConfig,
+): Promise<ConnectionPart<ConnectionApi, ConnectionConfig>> {
+    const connection = await openConnection(config, (level, message, data) => {
+        void scope.host.log
+            .write(level, message, "Connection", data)
+            .catch(() => {});
+    });
+    return {
+        api: { connection: connection.facade },
+        update: (next) => connection.update(next),
+        dispose: () => connection.dispose(),
+    };
 }
 
 /**

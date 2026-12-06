@@ -37,3 +37,13 @@ test("an id registered twice throws", () => {
     pages.register(page("sync", 1));
     expect(() => pages.register(page("sync", 2))).toThrow(/already registered/);
 });
+
+test("refresh asks for a redraw without changing the pages", () => {
+    const pages = new SettingsPages();
+    pages.register(page("sync", 1));
+    const changed = vi.fn();
+    pages.onChange(changed);
+    pages.refresh();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(pages.build().map((p) => p.name)).toEqual(["sync"]);
+});

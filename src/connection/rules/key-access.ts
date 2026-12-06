@@ -1,4 +1,4 @@
-import type { ZoteroKey } from "types/zotero";
+import type { ZoteroKey } from "shared/zotero/api";
 
 /** What an API key grants on one library. */
 export interface LibraryAccess {

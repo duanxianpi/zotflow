@@ -135,7 +135,7 @@ async function startMain(
         log,
         notify: { notify: vi.fn() },
         settings: {} as Settings,
-        settingsPages: { register: vi.fn() },
+        settingsPages: { register: vi.fn(), refresh: vi.fn() },
         connectionFacades,
         features: [
             {

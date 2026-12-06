@@ -1,13 +1,16 @@
 /**
- * `utils/key-access` — key permissions as the Zotero server applies them.
+ * `connection/rules/key-access` — key permissions as the Zotero server applies them.
  * The `access` objects are the ones `/keys/current` returned for one key
  * under different settings on the key page (verified 2026-10-02).
  */
 import { describe, test, expect } from "vitest";
 
-import { groupLibraryAccess, userLibraryAccess } from "utils/key-access";
+import {
+    groupLibraryAccess,
+    userLibraryAccess,
+} from "connection/rules/key-access";
 
-import type { ZoteroKey, ZoteroKeyAccess } from "types/zotero";
+import type { ZoteroKey, ZoteroKeyAccess } from "shared/zotero/api";
 
 function key(access?: ZoteroKeyAccess): ZoteroKey {
     return { key: "K", userID: 1, username: "u", displayName: "", access };

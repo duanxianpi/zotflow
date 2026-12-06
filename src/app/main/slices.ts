@@ -1,3 +1,6 @@
+import { CONNECTION_SETTINGS } from "connection/contracts/settings";
+import { WEBDAV_SETTINGS } from "webdav/contracts/settings";
+
 import type { SettingsSlice } from "settings/contracts/slice";
 
 /**
@@ -6,4 +9,7 @@ import type { SettingsSlice } from "settings/contracts/slice";
  * here; the store reads, upgrades and checks exactly these keys, and keeps
  * any other key of data.json as it is.
  */
-export const SETTINGS_SLICES: readonly SettingsSlice<object>[] = [];
+export const SETTINGS_SLICES: readonly SettingsSlice<object>[] = [
+    CONNECTION_SETTINGS,
+    WEBDAV_SETTINGS,
+];

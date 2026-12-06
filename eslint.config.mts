@@ -31,6 +31,12 @@ const MODULE = alt(MODULES);
 
 type Runtime = "neutral" | "worker" | "main";
 
+// What a feature receives when it registers (AppContext, Feature, Logger,
+// Notifier): main-thread code of any module may import these types, never
+// values, from the composition root. Worker and neutral code stay out
+// through their own rules.
+const CONTEXT_TYPES = "app/main/context$";
+
 // The rule's options from the Obsidian preset (axios, moment, …): an override
 // replaces them, so every boundary config carries them along.
 const OBSIDIAN_RESTRICTED_PATHS: unknown[] = (() => {
@@ -68,16 +74,21 @@ function boundaries(files: string[], module: string | null, runtime: Runtime) {
         ),
         restrict(
             module === null
-                ? `^${MODULE}/(?:worker|main)/`
-                : `^(?!${alt([module])}/)${MODULE}/(?:worker|main)/`,
+                ? `^(?!${CONTEXT_TYPES})${MODULE}/(?:worker|main)/`
+                : `^(?!${alt([module])}/|${CONTEXT_TYPES})${MODULE}/(?:worker|main)/`,
             "Import another module's worker/ or main/ only through its index (`module/worker`, `module/main`).",
         ),
     ];
     if (module !== "app") {
         patterns.push(
             restrict(
-                `^app/(?:worker|main)(?:/|$)`,
+                `^(?!${CONTEXT_TYPES})app/(?:worker|main)(?:/|$)`,
                 "Only the entry points import the composition roots.",
+            ),
+            restrict(
+                `^${CONTEXT_TYPES}`,
+                "Features take the context's types only (`import type`); everything else arrives in ctx.",
+                true,
             ),
         );
     }

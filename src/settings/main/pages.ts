@@ -16,6 +16,11 @@ export interface SettingsPage {
 /** Where features add pages (`ctx.settingsPages`). */
 export interface SettingsPageSlots {
     register(page: SettingsPage): Disposable;
+    /**
+     * Redraw the tab, if open: for a page that shows state other than
+     * settings (a settings change redraws it already).
+     */
+    refresh(): void;
 }
 
 /**
@@ -42,6 +47,10 @@ export class SettingsPages implements SettingsPageSlots {
         });
     }
 
+    refresh(): void {
+        this.changed();
+    }
+
     /** The pages in order, built now. */
     build(): SettingDefinitionPage[] {
         return [...this.pages.values()]
@@ -49,7 +58,7 @@ export class SettingsPages implements SettingsPageSlots {
             .map((page) => page.build());
     }
 
-    /** Call `listener` when a page comes or goes. */
+    /** Call `listener` when a page comes or goes, or asks for a redraw. */
     onChange(listener: () => void): Disposable {
         this.listeners.add(listener);
         return toDisposable(() => this.listeners.delete(listener));
