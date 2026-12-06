@@ -8,8 +8,8 @@ import {
     DEVICE_RESET_MESSAGE,
     SettingsStore,
 } from "modules/settings/main/store";
-import { DEVICE_STORAGE_KEY } from "modules/settings/rules/files";
-import { defineSlice } from "modules/settings/rules/slice";
+import { DEVICE_STORAGE_KEY } from "modules/settings/shared/files";
+import { defineSlice } from "modules/settings/shared/slice";
 
 import type { SettingsBackends } from "modules/settings/main/store";
 

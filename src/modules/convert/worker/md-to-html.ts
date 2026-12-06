@@ -22,7 +22,7 @@
  * Runs entirely in the Web Worker — no DOM dependency.
  */
 
-import { matchLeadingNoteMeta } from "modules/convert/rules/note-meta";
+import { matchLeadingNoteMeta } from "modules/convert/worker/note-meta";
 import {
     runTransformMdastOut,
     runTransformHast,

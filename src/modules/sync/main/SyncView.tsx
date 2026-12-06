@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { CountChip } from "modules/sync/main/ConflictPanel";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
-import type { LibraryRow } from "modules/sync/contracts/sync";
+import type { LibraryRow } from "modules/sync/shared/sync";
 import type { SyncActivity } from "modules/sync/main/sync-activity";
 
 /** A library's pull count: known, being checked, or unreachable. */

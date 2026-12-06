@@ -213,7 +213,7 @@ Markdown 表达不了这个包装，所以 `html2md` 把该 div 的属性序列�
 
 由流水线本身处理而非交给 feature，因为解包会产生一个调用方必须往外传的值。
 
-该标记的单一真相源是 `src/convert/rules/note-meta.ts`——`matchLeadingNoteMeta`、
+该标记的单一真相源是 `src/modules/convert/worker/note-meta.ts`——`matchLeadingNoteMeta`、
 `stripLeadingNoteMeta`、`formatNoteMeta`、`createNoteMetaScanner`。
 
 过去有四个调用点各自持有这个正则的副本，而且已经漂移了：转换器接受两种 legacy

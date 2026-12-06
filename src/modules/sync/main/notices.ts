@@ -1,5 +1,5 @@
 import type { NoticeType } from "app/main/context";
-import type { ITaskInfo } from "modules/tasks/contracts/tasks";
+import type { ITaskInfo } from "modules/tasks/shared/tasks";
 
 /** One notice to show. */
 export interface SyncNotice {

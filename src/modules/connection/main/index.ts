@@ -4,3 +4,4 @@ export type {
     ConnectionManagerDeps,
     ConnectionStatus,
 } from "modules/connection/main/manager";
+export { CONNECTION_SETTINGS } from "modules/connection/main/settings";

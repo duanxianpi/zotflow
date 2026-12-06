@@ -8,28 +8,25 @@ import { describe, expect, test, vi } from "vitest";
 import {
     CONNECTION_SETTINGS,
     NO_WEB_ACCOUNT,
-} from "modules/connection/contracts/settings";
+} from "modules/connection/main/settings";
 import { hashApiKey } from "modules/connection/main/key-hash";
 import { ConnectionManager, KEYS_PAGE } from "modules/connection/main/manager";
-import { connectionIdentity } from "modules/connection/rules/identity";
+import { connectionIdentity } from "modules/connection/shared/identity";
 import { SettingsStore } from "modules/settings/main/store";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
-import { SYNC_SETTINGS } from "modules/sync/contracts/settings";
-import { WEBDAV_SETTINGS } from "modules/webdav/contracts/settings";
+import { SYNC_SETTINGS } from "modules/sync/main/settings";
+import { WEBDAV_SETTINGS } from "modules/webdav/main/settings";
 
-import type { ConnectOutcome } from "app/contracts/connection";
+import type { ConnectOutcome } from "app/shared/connection";
 import type {
     LocalAuthorization,
     LocalZoteroFacts,
-} from "modules/backend/contracts/local";
-import type {
-    ConnectionInfo,
-    WebKeyInfo,
-} from "modules/connection/contracts/api";
-import type { ConnectionConfig } from "modules/connection/contracts/config";
+} from "modules/backend/shared/local";
+import type { ConnectionInfo, WebKeyInfo } from "modules/connection/shared/rpc";
+import type { ConnectionConfig } from "modules/connection/shared/config";
 import type { ConnectionManagerDeps } from "modules/connection/main/manager";
 import type { SettingsBackends } from "modules/settings/main/store";
-import type { PendingWork } from "modules/sync/contracts/api";
+import type { PendingWork } from "modules/sync/shared/rpc";
 
 const ALICE: WebKeyInfo = { userID: 7, username: "alice" };
 const BOB: WebKeyInfo = { userID: 8, username: "bob" };

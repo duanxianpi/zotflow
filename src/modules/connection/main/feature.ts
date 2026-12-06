@@ -1,12 +1,12 @@
-import { CONNECTION_SETTINGS } from "modules/connection/contracts/settings";
+import { CONNECTION_SETTINGS } from "modules/connection/main/settings";
 import { hashApiKey } from "modules/connection/main/key-hash";
 import { ConnectionManager } from "modules/connection/main/manager";
 import { ConnectionSettingsPage } from "modules/connection/main/settings-page";
 import { Disposer, toDisposable } from "common/lifecycle";
-import { SYNC_SETTINGS } from "modules/sync/contracts/settings";
-import { syncModes } from "modules/sync/rules/modes-config";
-import { WEBDAV_SETTINGS } from "modules/webdav/contracts/settings";
-import { webDavCredentials } from "modules/webdav/rules/credentials";
+import { SYNC_SETTINGS } from "modules/sync/main";
+import { syncModes } from "modules/sync/main";
+import { WEBDAV_SETTINGS } from "modules/webdav/main";
+import { webDavCredentials } from "modules/webdav/main";
 
 import { Platform } from "obsidian";
 

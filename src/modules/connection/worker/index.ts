@@ -16,8 +16,8 @@ import type {
     ConnectionInfo,
     LocalZoteroFacade,
     WebKeysFacade,
-} from "modules/connection/contracts/api";
-import type { ConnectionConfig } from "modules/connection/contracts/config";
+} from "modules/connection/shared/rpc";
+import type { ConnectionConfig } from "modules/connection/shared/config";
 import type { OpenedStore } from "modules/connection/worker/stores";
 import type { ZotFlowDB } from "modules/store/worker";
 
@@ -156,3 +156,9 @@ export async function openConnection(
         dispose,
     };
 }
+export { errorStatus, webApiError } from "modules/connection/worker/http";
+export {
+    groupLibraryAccess,
+    userLibraryAccess,
+} from "modules/connection/worker/key-access";
+export type { LibraryAccess } from "modules/connection/worker/key-access";

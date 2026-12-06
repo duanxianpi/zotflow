@@ -11,8 +11,8 @@ import {
     markForRecreation,
     onRemoteObject,
     settleJournal,
-} from "modules/store/rules/decide";
-import { normalizeCollection } from "modules/store/rules/normalize";
+} from "modules/store/shared/decide";
+import { normalizeCollection } from "modules/store/shared/normalize";
 import {
     deleteQueueEntry,
     getDescendants,
@@ -31,20 +31,20 @@ import type {
     AnyIDBZoteroItem,
     IDBZoteroCollection,
     ItemDataJSON,
-} from "modules/store/contracts/db-schema";
+} from "modules/store/shared/schema";
 import type {
     FollowUp,
     WriteObject,
     WriteResult,
-} from "modules/store/rules/decide";
-import type { KeyState } from "modules/store/rules/model";
+} from "modules/store/shared/decide";
+import type { KeyState } from "modules/store/shared/model";
 import type { ZotFlowDB } from "modules/store/worker";
 import type { AnyZoteroItem } from "common/zotero/api";
 import type {
     ItemIdentifier,
     LibrarySyncMode,
     SyncResult,
-} from "modules/sync/contracts/sync";
+} from "modules/sync/shared/sync";
 import type { LibraryModes } from "modules/sync/worker/library";
 
 /* ================================================================ */
@@ -171,7 +171,7 @@ function ref(libraryType: "user" | "group", libraryID: number): LibraryRef {
  * Bidirectional sync engine, after Zotero's (docs/sync-architecture.md §4):
  * per library, upload first and download after; a download is consistent
  * (one library version throughout) and moves the cursor only when complete;
- * every decision is a pure function in `store/rules/decide.ts`, applied in a
+ * every decision is a pure function in `modules/store/shared/decide.ts`, applied in a
  * Dexie transaction that re-reads the object's state first. It reads and
  * writes Zotero only through its backend.
  */

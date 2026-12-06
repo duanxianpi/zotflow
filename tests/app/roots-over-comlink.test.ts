@@ -14,11 +14,11 @@ import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { toDisposable } from "common/lifecycle";
 
 import type { Plugin } from "obsidian";
-import type { HostApi } from "app/contracts/hosts";
-import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
+import type { HostApi } from "app/shared/hosts";
+import type { AppWorkerEntry, WorkerApi } from "app/shared/rpc";
 import type { AppContext } from "app/main/context";
 import type { RequestUrl } from "app/main/net-host";
-import type { ConnectionConfig } from "modules/connection/contracts/config";
+import type { ConnectionConfig } from "modules/connection/shared/config";
 import type { Settings } from "modules/settings/main";
 import type { Disposable } from "common/lifecycle";
 

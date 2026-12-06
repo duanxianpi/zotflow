@@ -12,7 +12,7 @@ import type {
     ITaskInfo,
     TaskStatus,
     TaskType,
-} from "modules/tasks/contracts/tasks";
+} from "modules/tasks/shared/tasks";
 
 function task(
     id: string,

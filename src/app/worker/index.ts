@@ -1,7 +1,7 @@
-import { CONNECTION_FACADES } from "app/contracts/worker-api";
+import { CONNECTION_FACADES } from "app/shared/rpc";
 import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
-import { connectionIdentity } from "modules/connection/rules/identity";
+import { connectionIdentity } from "modules/connection/shared/identity";
 import {
     createLocalZotero,
     createWebKeys,
@@ -20,10 +20,10 @@ import type {
     ConnectionApi,
     GlobalApi,
     WorkerApi,
-} from "app/contracts/worker-api";
+} from "app/shared/rpc";
 import type { ConnectionPart, LayerScope, Part } from "app/worker/runtime";
-import type { HostApi, LogLevel } from "app/contracts/hosts";
-import type { ConnectionConfig } from "modules/connection/contracts/config";
+import type { HostApi, LogLevel } from "app/shared/hosts";
+import type { ConnectionConfig } from "modules/connection/shared/config";
 
 /** Global facades the composition builds; the runtime adds `runtime` itself. */
 type BuiltGlobalApi = Omit<GlobalApi, "runtime">;
@@ -31,7 +31,7 @@ type BuiltGlobalApi = Omit<GlobalApi, "runtime">;
 /**
  * The worker's composition root (architecture decision 7): the one place
  * that knows which module goes into which layer. A module that moves in
- * adds its factory call here and its facade to `app/contracts/worker-api`.
+ * adds its factory call here and its facade to `app/shared/rpc`.
  */
 /** A layer's log, under one context; nobody waits for it. */
 function logTo(scope: LayerScope, context: string) {

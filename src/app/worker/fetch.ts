@@ -1,4 +1,4 @@
-import type { NetHost, NetResponse } from "app/contracts/hosts";
+import type { NetHost, NetResponse } from "app/shared/hosts";
 import type { HostFetch } from "app/worker/runtime";
 
 /** Statuses whose response must not carry a body (`new Response` throws). */

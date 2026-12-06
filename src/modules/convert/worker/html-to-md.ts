@@ -20,7 +20,7 @@ import { unified } from "unified";
 import rehypeRemark from "rehype-remark";
 import { toHtml } from "hast-util-to-html";
 
-import { formatNoteMeta } from "modules/convert/rules/note-meta";
+import { formatNoteMeta } from "modules/convert/worker/note-meta";
 import {
     buildHastHandlers,
     buildStringifyHandlers,

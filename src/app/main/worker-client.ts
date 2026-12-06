@@ -1,13 +1,9 @@
-import { CONNECTION_FACADES } from "app/contracts/worker-api";
+import { CONNECTION_FACADES } from "app/shared/rpc";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type * as Comlink from "comlink";
-import type { AsyncFacade, Gen } from "app/contracts/connection";
-import type {
-    ConnectionApi,
-    GlobalApi,
-    WorkerApi,
-} from "app/contracts/worker-api";
+import type { AsyncFacade, Gen } from "app/shared/connection";
+import type { ConnectionApi, GlobalApi, WorkerApi } from "app/shared/rpc";
 import type { GenerationTracker } from "app/main/generation";
 
 /** The worker's facades as main-thread code calls them. */

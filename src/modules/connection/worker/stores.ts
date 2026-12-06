@@ -7,12 +7,15 @@ import {
     localDbName,
     needsLegacyProbe,
     webDbName,
-} from "modules/connection/rules/stores";
+} from "modules/connection/worker/store-choice";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { ZotFlowDB } from "modules/store/worker";
 
-import type { LegacyClaim, LegacyProbe } from "modules/connection/rules/stores";
-import type { IDBMetaClaim } from "modules/store/contracts/db-schema";
+import type {
+    LegacyClaim,
+    LegacyProbe,
+} from "modules/connection/worker/store-choice";
+import type { IDBMetaClaim } from "modules/store/shared/schema";
 
 const CONTEXT = "ConnectionStore";
 
@@ -33,7 +36,7 @@ export interface OpenedStore {
 }
 
 /**
- * Open the connection's database (src/connection/rules/stores.ts): the
+ * Open the connection's database (src/modules/connection/worker/store-choice.ts): the
  * vault's own, or `zotflow-dev` when this vault claimed it or claims it
  * now. Opening upgrades the schema, so a claimed 1.x database is migrated
  * here.

@@ -22,9 +22,9 @@ import { createFakeZoteroServer } from "./zotero-server";
 
 import type { Backend } from "modules/backend/worker";
 import type { Converter } from "modules/convert/worker";
-import type { AnyIDBZoteroItem } from "modules/store/contracts/db-schema";
+import type { AnyIDBZoteroItem } from "modules/store/shared/schema";
 import type { ZoteroKeyAccess } from "common/zotero/api";
-import type { LibrarySyncMode } from "modules/sync/contracts/sync";
+import type { LibrarySyncMode } from "modules/sync/shared/sync";
 import type { FakeLog } from "./log";
 import type { FakeZoteroServer } from "./zotero-server";
 

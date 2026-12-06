@@ -3,14 +3,14 @@ import Dexie from "dexie";
 import {
     groupLibraryAccess,
     userLibraryAccess,
-} from "modules/connection/rules/key-access";
-import { libraryModes } from "modules/sync/rules/modes";
+} from "modules/connection/worker";
+import { libraryModes } from "modules/sync/worker/modes";
 
 import type { AccountFacts } from "modules/backend/worker";
-import type { LibraryAccess } from "modules/connection/rules/key-access";
-import type { IDBZoteroKey } from "modules/store/contracts/db-schema";
+import type { LibraryAccess } from "modules/connection/worker";
+import type { IDBZoteroKey } from "modules/store/shared/schema";
 import type { ZotFlowDB } from "modules/store/worker";
-import type { LibraryRow, LibrarySyncMode } from "modules/sync/contracts/sync";
+import type { LibraryRow, LibrarySyncMode } from "modules/sync/shared/sync";
 
 /** A version-0 library row's sync time: the time it was first stored (1.x). */
 function nowSeconds(): string {

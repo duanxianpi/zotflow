@@ -1,6 +1,6 @@
 import * as Comlink from "comlink";
 
-import type { AppWorkerEntry } from "app/contracts/worker-api";
+import type { AppWorkerEntry } from "app/shared/rpc";
 import type { Disposable } from "common/lifecycle";
 
 /** The running worker and the Comlink proxy to its entry. */

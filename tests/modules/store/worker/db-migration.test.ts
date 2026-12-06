@@ -10,7 +10,7 @@ import { describe, test, expect, beforeEach } from "vitest";
 
 import { ZotFlowDB } from "modules/store/worker/db";
 
-import type { AnyIDBZoteroItem } from "modules/store/contracts/db-schema";
+import type { AnyIDBZoteroItem } from "modules/store/shared/schema";
 
 const LIB = 1;
 

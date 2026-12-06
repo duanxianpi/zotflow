@@ -6,3 +6,4 @@
 export { Converter } from "modules/convert/worker/convert";
 export type { Html2MdOptions } from "modules/convert/worker/html-to-md";
 export type { ConvertOptions } from "modules/convert/worker/md-to-html";
+export { stripLeadingNoteMeta } from "modules/convert/worker/note-meta";

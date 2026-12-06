@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from "react";
 
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
-import type { ITaskInfo, TaskType } from "modules/tasks/contracts/tasks";
+import type { ITaskInfo, TaskType } from "modules/tasks/shared/tasks";
 import type { TaskMonitor } from "modules/tasks/main/task-monitor";
 
 const TASK_TYPE_ICONS: Record<TaskType, string> = {

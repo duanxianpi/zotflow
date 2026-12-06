@@ -5,7 +5,10 @@
 import Dexie from "dexie";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { LEGACY_DB_NAME, webDbName } from "modules/connection/rules/stores";
+import {
+    LEGACY_DB_NAME,
+    webDbName,
+} from "modules/connection/worker/store-choice";
 import {
     openConnectionStore,
     openLocalStore,

@@ -1,4 +1,4 @@
-import { CONNECTION_SETTINGS } from "modules/connection/contracts/settings";
+import { CONNECTION_SETTINGS } from "modules/connection/main/settings";
 import { KEYS_PAGE } from "modules/connection/main/manager";
 import { errorMessage } from "common/error";
 
@@ -9,13 +9,13 @@ import type {
     Setting,
 } from "obsidian";
 import type { Logger, Notifier } from "app/main/context";
-import type { Backend } from "modules/connection/contracts/config";
+import type { Backend } from "modules/connection/shared/config";
 import type {
     ConnectionManager,
     ConnectionStatus,
     LeaveCheck,
 } from "modules/connection/main/manager";
-import type { PendingWork } from "modules/sync/contracts/api";
+import type { PendingWork } from "modules/sync/shared/rpc";
 import type { Settings, SettingsPage } from "modules/settings/main";
 
 const CONTEXT = "Settings";

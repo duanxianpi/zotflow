@@ -10,7 +10,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 
 // src/ holds src/main.ts (the plugin entry), src/common, src/ui-kit, the
 // composition roots in src/app and one folder per module in src/modules,
-// each split into rules/, contracts/, worker/ and main/. A module is named
+// each split into shared/, worker/ and main/. A module is named
 // by its import root (`app`, `modules/sync`), which is also its folder under
 // src/. The rules are generated from the folders that exist, so a module
 // that arrives is covered without editing this file.
@@ -99,11 +99,11 @@ function boundaries(files: string[], module: string | null, runtime: Runtime) {
         patterns.push(
             restrict(
                 `^${MODULE}/(?:worker|main)(?:/|$)|^ui-kit(?:/|$)`,
-                "rules/ and contracts/ run on both threads: no worker/ or main/ code.",
+                "shared/ runs on both threads: no worker/ or main/ code.",
             ),
             restrict(
                 `^(?:obsidian|dexie|react|react-dom)(?:/|$)`,
-                "rules/ and contracts/ run on both threads: no Obsidian, Dexie or React.",
+                "shared/ runs on both threads: no Obsidian, Dexie or React.",
             ),
         );
         if (module === null) {
@@ -158,11 +158,7 @@ const BOUNDARY_CONFIGS = [
     // The plugin entry belongs to app: it starts the main composition root.
     boundaries(["src/main.ts"], "app", "main"),
     ...MODULES.flatMap((module) => [
-        boundaries(
-            [...ts(`src/${module}/rules`), ...ts(`src/${module}/contracts`)],
-            module,
-            "neutral",
-        ),
+        boundaries(ts(`src/${module}/shared`), module, "neutral"),
         boundaries(ts(`src/${module}/worker`), module, "worker"),
         boundaries(ts(`src/${module}/main`), module, "main"),
     ]),
@@ -245,7 +241,7 @@ export default defineConfig(
         // go through one mutation path. A sync field written anywhere else is
         // a transition nobody reviewed against the rest. Only worker code can
         // write the DB. The pure rules that decide the state
-        // (store/rules/decide.ts, migrate-v7.ts) write nothing, so they are
+        // (store/shared/decide.ts, migrate-v7.ts) write nothing, so they are
         // not covered.
         files: ["src/modules/*/worker/**/*.ts"],
         ignores: [
@@ -259,19 +255,19 @@ export default defineConfig(
                     selector:
                         "CallExpression[callee.property.name=/^(put|add|update|bulkPut|bulkAdd|modify)$/] ObjectExpression > Property[key.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
                     message:
-                        "Write sync state only through store/rules/decide + store/worker/commit, or store/worker/mutate.",
+                        "Write sync state only through store/shared/decide + store/worker/commit, or store/worker/mutate.",
                 },
                 {
                     selector:
                         "AssignmentExpression > MemberExpression.left[property.name=/^(syncStatus|synced|localRevision|localOnly)$/]",
                     message:
-                        "Write sync state only through store/rules/decide + store/worker/commit, or store/worker/mutate.",
+                        "Write sync state only through store/shared/decide + store/worker/commit, or store/worker/mutate.",
                 },
                 {
                     selector:
                         "CallExpression[callee.object.property.name='items'][callee.property.name=/^(update|modify)$/] Property[key.name='version']",
                     message:
-                        "An item's version is sync state: write it through store/rules/decide + store/worker/commit.",
+                        "An item's version is sync state: write it through store/shared/decide + store/worker/commit.",
                 },
                 {
                     selector:

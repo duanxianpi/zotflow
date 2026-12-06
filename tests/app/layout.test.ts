@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 const SRC = path.resolve(import.meta.dirname, "../../src");
 const PLACE =
-    /^(?:main\.ts|(?:common|ui-kit)\/.+|app\/(?:contracts|worker|main)\/.+|modules\/[a-z][a-z0-9-]*\/(?:rules|contracts|worker|main)\/.+)$/;
+    /^(?:main\.ts|(?:common|ui-kit)\/.+|app\/(?:shared|worker|main)\/.+|modules\/[a-z][a-z0-9-]*\/(?:shared|worker|main)\/.+)$/;
 
 function files(dir: string): string[] {
     return fs

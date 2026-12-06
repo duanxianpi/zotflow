@@ -7,7 +7,7 @@ import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 import type {
     ConflictItemInfo,
     ConflictResolution,
-} from "modules/sync/contracts/conflicts";
+} from "modules/sync/shared/conflicts";
 import type { ConflictEntry } from "modules/sync/main/ConflictPanel";
 import type { SyncActivity } from "modules/sync/main/sync-activity";
 

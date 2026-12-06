@@ -5,10 +5,10 @@ import {
     escapeQuoted,
     joinUrl,
     parseDigestChallenge,
-} from "modules/webdav/rules/digest";
+} from "modules/webdav/worker/digest";
 
-import type { WebDavCredentials } from "modules/webdav/contracts/credentials";
-import type { DigestChallenge } from "modules/webdav/rules/digest";
+import type { WebDavCredentials } from "modules/webdav/shared/credentials";
+import type { DigestChallenge } from "modules/webdav/worker/digest";
 
 const CONTEXT = "WebDav";
 

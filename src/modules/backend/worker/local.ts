@@ -1,11 +1,11 @@
-import { fillOmittedFields } from "modules/backend/rules/local-items";
+import { fillOmittedFields } from "modules/backend/worker/local-items";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
-import type { BackendCapabilities } from "modules/backend/contracts/backend";
+import type { BackendCapabilities } from "modules/backend/worker/capabilities";
 import type {
     LocalAuthorization,
     LocalZoteroFacts,
-} from "modules/backend/contracts/local";
+} from "modules/backend/shared/local";
 import type {
     AccountFacts,
     Backend,

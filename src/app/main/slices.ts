@@ -1,12 +1,12 @@
-import { CONNECTION_SETTINGS } from "modules/connection/contracts/settings";
-import { SYNC_SETTINGS } from "modules/sync/contracts/settings";
-import { WEBDAV_SETTINGS } from "modules/webdav/contracts/settings";
+import { CONNECTION_SETTINGS } from "modules/connection/main";
+import { SYNC_SETTINGS } from "modules/sync/main";
+import { WEBDAV_SETTINGS } from "modules/webdav/main";
 
-import type { SettingsSlice } from "modules/settings/contracts/slice";
+import type { SettingsSlice } from "modules/settings/shared/slice-types";
 
 /**
  * Every settings slice of the plugin (architecture decision 9). A module
- * that moves in declares its slice in its own `contracts/` and adds it
+ * that moves in declares its slice in its own `main/settings.ts` and adds it
  * here; the store reads, upgrades and checks exactly these keys, and keeps
  * any other key of data.json as it is.
  */

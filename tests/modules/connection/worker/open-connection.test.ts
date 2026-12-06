@@ -10,7 +10,7 @@ import { LOCAL_ACCOUNT_ROW, openConnection } from "modules/connection/worker";
 import type {
     LocalConnectionConfig,
     WebConnectionConfig,
-} from "modules/connection/contracts/config";
+} from "modules/connection/shared/config";
 import type { ConnectionDeps, OpenConnection } from "modules/connection/worker";
 
 const opened: OpenConnection[] = [];

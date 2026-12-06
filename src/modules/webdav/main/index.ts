@@ -20,3 +20,7 @@ export const webDavFeature: Feature = {
         );
     },
 };
+
+export { WEBDAV_SETTINGS } from "modules/webdav/main/settings";
+export type { WebDavSettings } from "modules/webdav/main/settings";
+export { webDavCredentials } from "modules/webdav/main/credentials";

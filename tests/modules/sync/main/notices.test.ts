@@ -7,7 +7,7 @@ import type {
     ITaskInfo,
     ITaskResult,
     TaskStatus,
-} from "modules/tasks/contracts/tasks";
+} from "modules/tasks/shared/tasks";
 
 function sync(
     status: TaskStatus,

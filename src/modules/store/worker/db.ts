@@ -1,12 +1,12 @@
 import Dexie from "dexie";
 
-import { itemTitle } from "modules/store/rules/normalize";
+import { itemTitle } from "modules/store/shared/normalize";
 import {
     migrateRowV7,
     needsWholeRow,
     planV7Migration,
     toV6Index,
-} from "modules/store/rules/migrate-v7";
+} from "modules/store/shared/migrate-v7";
 import { BASE_FIELD_MAP } from "common/zotero/base-fields";
 
 import type { IndexableTypePart, Table } from "dexie";
@@ -25,8 +25,8 @@ import type {
     IDBSyncGroup,
     IDBSyncQueueEntry,
     IDBUploadJournal,
-} from "modules/store/contracts/db-schema";
-import type { V6Index, V6Row } from "modules/store/rules/migrate-v7";
+} from "modules/store/shared/schema";
+import type { V6Index, V6Row } from "modules/store/shared/migrate-v7";
 
 /**
  * A connection's store: the Dexie database with ZotFlow's IndexedDB schema.
@@ -148,7 +148,7 @@ export class ZotFlowDB extends Dexie {
         // `syncCache`, pending deletes in `syncDeleteLog`, conflicts (and
         // remote-deletion groups) in their tables, retries in `syncQueue`,
         // writes of unknown outcome in `uploadJournal`. `syncStatus` stays,
-        // derived. See src/store/rules/migrate-v7.ts for the mapping.
+        // derived. See src/modules/store/shared/migrate-v7.ts for the mapping.
         this.version(7)
             .stores({
                 syncCache: "&[libraryID+key]",
@@ -195,7 +195,7 @@ export class ZotFlowDB extends Dexie {
             });
 
         // v8: facts about the database itself, such as which vault claimed
-        // 1.x's shared `zotflow-dev` (src/connection/rules/claim.ts). 1.x
+        // 1.x's shared `zotflow-dev` (src/modules/connection/worker/store-choice.ts). 1.x
         // still opens a v8 database: Dexie 4 reopens at the installed
         // version when the declared one is older.
         this.version(8).stores({

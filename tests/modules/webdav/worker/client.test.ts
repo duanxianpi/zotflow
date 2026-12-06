@@ -10,7 +10,7 @@ import { ZotFlowErrorCode } from "common/error";
 import { createWebDavFacade, WebDavClient } from "modules/webdav/worker";
 import { verifyWebDav } from "modules/webdav/worker/client";
 
-import type { WebDavCredentials } from "modules/webdav/contracts/credentials";
+import type { WebDavCredentials } from "modules/webdav/shared/credentials";
 
 const URL_BASE = "https://dav.example.com/zotero";
 const USER = "alice";

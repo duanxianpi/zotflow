@@ -230,7 +230,7 @@ it.
 Handled by the pipeline rather than by a feature, because unwrapping produces a
 value the caller has to thread back out.
 
-The marker's single source of truth is `src/convert/rules/note-meta.ts` —
+The marker's single source of truth is `src/modules/convert/worker/note-meta.ts` —
 `matchLeadingNoteMeta`, `stripLeadingNoteMeta`, `formatNoteMeta`,
 `createNoteMetaScanner`. Four call sites used to carry their own copy of the
 regex and had already drifted: the converter accepted two legacy spellings the

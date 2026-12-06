@@ -11,8 +11,8 @@ import { installErrorTransfer } from "common/rpc";
 
 import type { Plugin } from "obsidian";
 import type { ActivitySlots } from "modules/activity/main";
-import type { HostApi } from "app/contracts/hosts";
-import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
+import type { HostApi } from "app/shared/hosts";
+import type { AppWorkerEntry, WorkerApi } from "app/shared/rpc";
 import type {
     AppContext,
     Connector,

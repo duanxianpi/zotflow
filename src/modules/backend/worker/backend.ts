@@ -3,7 +3,7 @@ import { ZotFlowError } from "common/error";
 import type {
     BackendCapabilities,
     BackendKind,
-} from "modules/backend/contracts/backend";
+} from "modules/backend/worker/capabilities";
 import type {
     AnyZoteroItem,
     ZoteroCollection,

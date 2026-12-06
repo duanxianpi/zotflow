@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 
-import type { NetHost, NetRequest, NetResponse } from "app/contracts/hosts";
+import type { NetHost, NetRequest, NetResponse } from "app/shared/hosts";
 
 function fakeNet(response: Partial<NetResponse> = {}) {
     const request = vi.fn<(r: NetRequest) => Promise<NetResponse>>(

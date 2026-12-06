@@ -1,11 +1,11 @@
 import type { App, Plugin } from "obsidian";
 
 import type { ActivitySlots } from "modules/activity/main";
-import type { ConnectOutcome } from "app/contracts/connection";
-import type { LogLevel } from "app/contracts/hosts";
+import type { ConnectOutcome } from "app/shared/connection";
+import type { LogLevel } from "app/shared/hosts";
 import type { EventRouter } from "app/main/event-router";
 import type { WorkerClient } from "app/main/worker-client";
-import type { ConnectionConfig } from "modules/connection/contracts/config";
+import type { ConnectionConfig } from "modules/connection/shared/config";
 import type { Settings, SettingsPageSlots } from "modules/settings/main";
 import type { Disposable } from "common/lifecycle";
 

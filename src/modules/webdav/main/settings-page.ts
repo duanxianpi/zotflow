@@ -1,10 +1,10 @@
-import { WEBDAV_SETTINGS } from "modules/webdav/contracts/settings";
+import { WEBDAV_SETTINGS } from "modules/webdav/main/settings";
 import { errorMessage } from "common/error";
 
 import type { SettingDefinitionPage, Setting } from "obsidian";
 import type { Logger, Notifier } from "app/main/context";
 import type { Settings, SettingsPage } from "modules/settings/main";
-import type { WebDavFacade } from "modules/webdav/contracts/api";
+import type { WebDavFacade } from "modules/webdav/shared/rpc";
 
 const CONTEXT = "Settings";
 

@@ -1,15 +1,15 @@
 import {
     groupLibraryAccess,
     userLibraryAccess,
-} from "modules/connection/rules/key-access";
+} from "modules/connection/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
-import type { LibraryAccess } from "modules/connection/rules/key-access";
-import type { IDBZoteroKey } from "modules/store/contracts/db-schema";
+import type { LibraryAccess } from "modules/connection/worker";
+import type { IDBZoteroKey } from "modules/store/shared/schema";
 import type {
     LibrarySnapshotEntry,
     LibrarySyncMode,
-} from "modules/sync/contracts/sync";
+} from "modules/sync/shared/sync";
 
 const NO_ACCESS: LibraryAccess = { library: false, write: false, notes: false };
 

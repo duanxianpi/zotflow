@@ -1,7 +1,7 @@
-import { errorStatus, webApiError } from "modules/connection/rules/http";
+import { errorStatus, webApiError } from "modules/connection/worker";
 
 import type { ApiChain, RequestOptions } from "zotero-api-client";
-import type { BackendCapabilities } from "modules/backend/contracts/backend";
+import type { BackendCapabilities } from "modules/backend/worker/capabilities";
 import type {
     AccountFacts,
     Backend,

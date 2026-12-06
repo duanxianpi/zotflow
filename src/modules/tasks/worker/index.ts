@@ -1,6 +1,6 @@
 import { TaskManager } from "modules/tasks/worker/manager";
 
-import type { TasksFacade } from "modules/tasks/contracts/api";
+import type { TasksFacade } from "modules/tasks/shared/rpc";
 
 export { BaseTask } from "modules/tasks/worker/base";
 export type { TaskLog } from "modules/tasks/worker/base";

@@ -1,34 +1,31 @@
 import {
     CONNECTION_SETTINGS,
     NO_WEB_ACCOUNT,
-} from "modules/connection/contracts/settings";
-import { connectionIdentity } from "modules/connection/rules/identity";
+} from "modules/connection/main/settings";
+import { connectionIdentity } from "modules/connection/shared/identity";
 import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
-import { webDavCredentials } from "modules/webdav/rules/credentials";
-import { SYNC_SETTINGS } from "modules/sync/contracts/settings";
-import { syncModes } from "modules/sync/rules/modes-config";
-import { WEBDAV_SETTINGS } from "modules/webdav/contracts/settings";
+import { webDavCredentials } from "modules/webdav/main";
+import { SYNC_SETTINGS } from "modules/sync/main";
+import { syncModes } from "modules/sync/main";
+import { WEBDAV_SETTINGS } from "modules/webdav/main";
 
-import type { ConnectOutcome } from "app/contracts/connection";
+import type { ConnectOutcome } from "app/shared/connection";
 import type { Logger, NoticeLink, Notifier } from "app/main/context";
 import type {
     LocalAuthorization,
     LocalZoteroFacts,
-} from "modules/backend/contracts/local";
-import type {
-    ConnectionInfo,
-    WebKeyInfo,
-} from "modules/connection/contracts/api";
+} from "modules/backend/shared/local";
+import type { ConnectionInfo, WebKeyInfo } from "modules/connection/shared/rpc";
 import type {
     Backend,
     ConnectionConfig,
-} from "modules/connection/contracts/config";
+} from "modules/connection/shared/config";
 import type {
     ConnectionSettings,
     LocalAccount,
     WebAccount,
-} from "modules/connection/contracts/settings";
-import type { PendingWork } from "modules/sync/contracts/api";
+} from "modules/connection/main/settings";
+import type { PendingWork } from "modules/sync/shared/rpc";
 import type { Settings } from "modules/settings/main";
 import type { Disposable } from "common/lifecycle";
 

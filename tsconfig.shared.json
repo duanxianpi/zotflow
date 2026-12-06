@@ -1,6 +1,7 @@
 {
-    // Code that runs on both threads: src/common and every module's rules/
-    // and contracts/. Plain ECMAScript: no DOM, no worker globals.
+    // Code that runs on both threads, or must stay pure: src/common,
+    // src/app/shared and every module's shared/. Plain ECMAScript: no DOM,
+    // no worker globals.
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
         "lib": ["ES2022"],
@@ -8,8 +9,7 @@
     },
     "include": [
         "src/common/**/*",
-        "src/app/contracts/**/*",
-        "src/modules/*/rules/**/*",
-        "src/modules/*/contracts/**/*"
+        "src/app/shared/**/*",
+        "src/modules/*/shared/**/*"
     ]
 }

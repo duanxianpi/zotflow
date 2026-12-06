@@ -1,4 +1,4 @@
-import type { Gen } from "app/contracts/connection";
+import type { Gen } from "app/shared/connection";
 
 /**
  * The newest connection generation the main thread has heard of. It only

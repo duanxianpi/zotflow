@@ -5,10 +5,10 @@ import type {
     ConnectOutcome,
     Gen,
     GenWiredAll,
-} from "app/contracts/connection";
-import type { AppEventName, AppEvents } from "app/contracts/events";
-import type { HostApi } from "app/contracts/hosts";
-import type { RuntimeApi } from "app/contracts/worker-api";
+} from "app/shared/connection";
+import type { AppEventName, AppEvents } from "app/shared/events";
+import type { HostApi } from "app/shared/hosts";
+import type { RuntimeApi } from "app/shared/rpc";
 
 const CONTEXT = "WorkerRuntime";
 

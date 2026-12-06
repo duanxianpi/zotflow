@@ -1,6 +1,6 @@
 import { verifyWebDav } from "modules/webdav/worker/client";
 
-import type { WebDavFacade } from "modules/webdav/contracts/api";
+import type { WebDavFacade } from "modules/webdav/shared/rpc";
 import type { WebDavFetch, WebDavLog } from "modules/webdav/worker/client";
 
 export { WebDavClient } from "modules/webdav/worker/client";
