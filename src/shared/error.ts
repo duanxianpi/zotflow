@@ -21,6 +21,8 @@ export enum ZotFlowErrorCode {
     STALE_CONNECTION = "STALE_CONNECTION",
     /** The worker runtime was called before it started or after it stopped. */
     RUNTIME_NOT_READY = "RUNTIME_NOT_READY",
+    /** A connection facade was called while no Zotero connection is open. */
+    NOT_CONNECTED = "NOT_CONNECTED",
 }
 
 /**

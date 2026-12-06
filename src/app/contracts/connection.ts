@@ -28,3 +28,22 @@ export type AsyncFacade<F> = {
         ? (...args: A) => Promise<Awaited<R>>
         : never;
 };
+
+/** Why a connection could not be opened; plain data, so it crosses threads. */
+export interface ConnectError {
+    code: string;
+    message: string;
+}
+
+/**
+ * What `connect` did. `gen` is the generation serving afterwards (the main
+ * thread adopts it):
+ * - `connected`: a layer for the new config serves;
+ * - `updated`: the same connection serves, with the config's credentials;
+ * - `disconnected`: no layer serves, as asked;
+ * - `fellBack`: the new config failed; the previous one serves again;
+ * - `failed`: the new config failed and nothing serves.
+ */
+export type ConnectOutcome =
+    | { status: "connected" | "updated" | "disconnected"; gen: Gen }
+    | { status: "fellBack" | "failed"; gen: Gen; error: ConnectError };

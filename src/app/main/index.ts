@@ -3,6 +3,7 @@ import * as Comlink from "comlink";
 import { EventRouter } from "app/main/event-router";
 import { FEATURES } from "app/main/features";
 import { GenerationTracker } from "app/main/generation";
+import { createNetHost } from "app/main/net-host";
 import { createWorkerClient } from "app/main/worker-client";
 import { Disposer } from "shared/lifecycle";
 import { installErrorTransfer } from "shared/rpc";
@@ -10,7 +11,14 @@ import { installErrorTransfer } from "shared/rpc";
 import type { Plugin } from "obsidian";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
-import type { AppContext, Feature, Logger, Notifier } from "app/main/context";
+import type {
+    AppContext,
+    Connector,
+    Feature,
+    Logger,
+    Notifier,
+} from "app/main/context";
+import type { RequestUrl } from "app/main/net-host";
 import type { Settings, SettingsPageSlots } from "settings/main";
 import type { Disposable } from "shared/lifecycle";
 
@@ -18,12 +26,13 @@ const CONTEXT = "AppMain";
 
 /**
  * What `main.ts` hands the composition root: the plugin, the worker's
- * entry, the log and notice sinks, the opened settings and the settings
- * tab's page slot.
+ * entry, Obsidian's `requestUrl`, the log and notice sinks, the opened
+ * settings and the settings tab's page slot.
  */
 export interface AppMainDeps {
     plugin: Plugin;
     worker: Comlink.Remote<AppWorkerEntry>;
+    requestUrl: RequestUrl;
     log: Logger;
     notify: Notifier;
     settings: Settings;
@@ -67,6 +76,7 @@ export async function startAppMain(deps: AppMainDeps): Promise<Disposable> {
                 events.dispatch(envelope);
             },
         },
+        net: createNetHost(deps.requestUrl),
     };
     const { gen } = await deps.worker.start(Comlink.proxy(host));
     generation.adopt(gen);
@@ -81,6 +91,14 @@ export async function startAppMain(deps: AppMainDeps): Promise<Disposable> {
         });
     });
 
+    const connector: Connector = {
+        async connect(config) {
+            const outcome = await deps.worker.connect(config);
+            generation.adopt(outcome.gen);
+            return outcome;
+        },
+    };
+
     const ctx: AppContext = {
         app: deps.plugin.app,
         plugin: deps.plugin,
@@ -93,6 +111,7 @@ export async function startAppMain(deps: AppMainDeps): Promise<Disposable> {
             deps.connectionFacades,
         ),
         events,
+        connector,
         log,
         notify: deps.notify,
         settings: deps.settings,

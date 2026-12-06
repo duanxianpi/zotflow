@@ -1,4 +1,4 @@
-import { Plugin } from "obsidian";
+import { Plugin, requestUrl } from "obsidian";
 import workerCode from "virtual:worker";
 
 import { startAppMain } from "app/main";
@@ -55,6 +55,7 @@ export default class ZotFlowPlugin extends Plugin {
                 await startAppMain({
                     plugin: this,
                     worker: thread.remote,
+                    requestUrl,
                     log,
                     notify,
                     settings,

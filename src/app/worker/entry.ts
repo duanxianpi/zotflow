@@ -6,4 +6,4 @@ import * as Comlink from "comlink";
 
 import { createAppWorker } from "app/worker";
 
-Comlink.expose(createAppWorker());
+Comlink.expose(createAppWorker(self));

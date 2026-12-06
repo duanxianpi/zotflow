@@ -1,8 +1,10 @@
 import type { App, Plugin } from "obsidian";
 
+import type { ConnectOutcome } from "app/contracts/connection";
 import type { LogLevel } from "app/contracts/hosts";
 import type { EventRouter } from "app/main/event-router";
 import type { WorkerClient } from "app/main/worker-client";
+import type { ConnectionConfig } from "connection/contracts/config";
 import type { Settings, SettingsPageSlots } from "settings/main";
 import type { Disposable } from "shared/lifecycle";
 
@@ -31,6 +33,15 @@ export interface Notifier {
 }
 
 /**
+ * Opens and closes the worker's Zotero connection. Only the connection
+ * feature uses it; everyone else follows `app.connectionChanged`.
+ */
+export interface Connector {
+    /** See `AppWorkerEntry.connect`; the outcome's generation is adopted. */
+    connect(config: ConnectionConfig | null): Promise<ConnectOutcome>;
+}
+
+/**
  * What a feature receives when it registers (architecture decision 4).
  * Features get their dependencies here, never from a global singleton;
  * the context grows as modules move in (hosts, more UI slots).
@@ -46,6 +57,7 @@ export interface AppContext {
     readonly worker: WorkerClient;
     /** Worker events; a subscription ends when its Disposable is disposed. */
     readonly events: EventRouter;
+    readonly connector: Connector;
     readonly log: Logger;
     readonly notify: Notifier;
     /** Read, write and watch settings slices. */

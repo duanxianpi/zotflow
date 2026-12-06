@@ -1,6 +1,11 @@
-import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
+import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "shared/error";
 
-import type { Gen, GenWiredAll } from "app/contracts/connection";
+import type {
+    ConnectError,
+    ConnectOutcome,
+    Gen,
+    GenWiredAll,
+} from "app/contracts/connection";
 import type { AppEventName, AppEvents } from "app/contracts/events";
 import type { HostApi } from "app/contracts/hosts";
 import type { RuntimeApi } from "app/contracts/worker-api";
@@ -13,9 +18,17 @@ export interface Part<Api> {
     dispose(): void | Promise<void>;
 }
 
+/** A connection layer: it may take new credentials without a rebuild. */
+export interface ConnectionPart<Api, Cfg> extends Part<Api> {
+    /** Take a config with the same identity; throwing rebuilds the layer. */
+    update?(config: Cfg): void | Promise<void>;
+}
+
 /** What a layer's factories receive. */
 export interface LayerScope {
     host: HostApi;
+    /** HTTP through the main thread (`NetHost`); use this, not the global. */
+    fetch: HostFetch;
     /** The generation this layer serves; `null` for the global layer. */
     gen: Gen | null;
     /** Raise an event for the main thread, stamped with this layer's generation. */
@@ -24,15 +37,28 @@ export interface LayerScope {
     reportError(message: string, error: unknown): void;
 }
 
-export interface RuntimeOptions<G extends object, C extends object> {
+/** `fetch` as the worker's code calls it. */
+export type HostFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+export interface RuntimeOptions<G extends object, C extends object, Cfg> {
     host: HostApi;
+    fetch: HostFetch;
     buildGlobal(scope: LayerScope): Part<G> | Promise<Part<G>>;
     buildConnection(
         scope: LayerScope & { gen: Gen },
         global: G,
-    ): Part<C> | Promise<Part<C>>;
+        config: Cfg,
+    ): ConnectionPart<C, Cfg> | Promise<ConnectionPart<C, Cfg>>;
+    /** Configs with the same identity open the same connection. */
+    identify(config: Cfg): string;
     /** The connection facades by name (`CONNECTION_FACADES`). */
     connectionFacades: readonly (keyof C & string)[];
+}
+
+interface Serving<C, Cfg> {
+    part: ConnectionPart<C, Cfg>;
+    config: Cfg;
+    identity: string;
 }
 
 /** The API a runtime serves: global facades as built, connection facades wired. */
@@ -41,23 +67,24 @@ export type RuntimeFacades<G, C> = G & { runtime: RuntimeApi } & GenWiredAll<C>;
 /**
  * The worker's two layers (architecture decision 7).
  *
- * The global layer is built once. The connection layer is rebuilt on every
- * switch, and each switch bumps the generation. Connection facades are
- * stable objects that, on every call, check the caller's generation and
- * then delegate to the layer that serves it now; a call for an older
- * generation fails with STALE_CONNECTION.
+ * The global layer is built when the runtime starts. A connection layer is
+ * built by `connect`, for one config at a time; none serves until then.
+ * Every new layer, and every disconnect, bumps the generation. Connection
+ * facades are stable objects that, on every call, check the caller's
+ * generation and then delegate to the layer that serves it now; a call for
+ * an older generation fails with STALE_CONNECTION.
  */
-export class WorkerRuntime<G extends object, C extends object> {
+export class WorkerRuntime<G extends object, C extends object, Cfg> {
     readonly api: RuntimeFacades<G, C>;
 
     private _gen: Gen = 0;
-    private connection: Part<C> | undefined;
+    private serving: Serving<C, Cfg> | undefined;
     private stopped = false;
-    /** Switches run one after another. */
-    private switching: Promise<unknown> = Promise.resolve();
+    /** Connects run one after another. */
+    private queue: Promise<unknown> = Promise.resolve();
 
     private constructor(
-        private readonly options: RuntimeOptions<G, C>,
+        private readonly options: RuntimeOptions<G, C, Cfg>,
         private readonly global: Part<G>,
     ) {
         const facades: Record<string, unknown> = {
@@ -70,19 +97,14 @@ export class WorkerRuntime<G extends object, C extends object> {
         this.api = facades as RuntimeFacades<G, C>;
     }
 
-    /** Build the global layer, then the first connection layer. */
-    static async start<G extends object, C extends object>(
-        options: RuntimeOptions<G, C>,
-    ): Promise<WorkerRuntime<G, C>> {
-        const global = await options.buildGlobal(makeScope(options.host, null));
-        const runtime = new WorkerRuntime(options, global);
-        try {
-            await runtime.switchConnection();
-        } catch (error) {
-            await runtime.stop();
-            throw error;
-        }
-        return runtime;
+    /** Build the global layer. No connection serves until `connect`. */
+    static async start<G extends object, C extends object, Cfg>(
+        options: RuntimeOptions<G, C, Cfg>,
+    ): Promise<WorkerRuntime<G, C, Cfg>> {
+        const global = await options.buildGlobal(
+            makeScope(options.host, options.fetch, null),
+        );
+        return new WorkerRuntime(options, global);
     }
 
     get gen(): Gen {
@@ -90,13 +112,20 @@ export class WorkerRuntime<G extends object, C extends object> {
     }
 
     /**
-     * Replace the connection layer. The generation moves first, so calls
-     * for the old layer are refused while the new one is built. If building
-     * fails, no layer serves until the next switch, and the error is thrown.
+     * Serve `config`, or no connection for `null`.
+     *
+     * A config with the identity of the serving one goes to that layer's
+     * `update`: same generation, nothing rebuilt. A layer without `update`,
+     * or whose `update` throws, is rebuilt. Any other config replaces
+     * the layer: the generation moves first, so calls for the old layer are
+     * refused while the new one is built. If building fails, the previous
+     * config is built again (the generation moves again); if that fails too,
+     * or there was none, nothing serves. Failures are logged here and
+     * reported in the outcome, never thrown.
      */
-    switchConnection(): Promise<Gen> {
-        const next = this.switching.then(() => this.doSwitch());
-        this.switching = next.catch(() => undefined);
+    connect(config: Cfg | null): Promise<ConnectOutcome> {
+        const next = this.queue.then(() => this.doConnect(config));
+        this.queue = next.catch(() => undefined);
         return next;
     }
 
@@ -104,17 +133,13 @@ export class WorkerRuntime<G extends object, C extends object> {
     async stop(): Promise<void> {
         if (this.stopped) return;
         this.stopped = true;
-        await this.switching;
+        await this.queue;
         this._gen += 1;
-        const connection = this.connection;
-        this.connection = undefined;
-        if (connection !== undefined) {
-            await this.disposePart(connection, "connection");
-        }
+        await this.drop();
         await this.disposePart(this.global, "global");
     }
 
-    private async doSwitch(): Promise<Gen> {
+    private async doConnect(config: Cfg | null): Promise<ConnectOutcome> {
         if (this.stopped) {
             throw new ZotFlowError(
                 ZotFlowErrorCode.RUNTIME_NOT_READY,
@@ -122,19 +147,82 @@ export class WorkerRuntime<G extends object, C extends object> {
                 "The worker runtime has stopped",
             );
         }
-        const gen = ++this._gen;
-        const previous = this.connection;
-        this.connection = undefined;
-        if (previous !== undefined) {
-            await this.disposePart(previous, "connection");
+        if (config === null) {
+            if (this.serving !== undefined) {
+                this._gen += 1;
+                await this.drop();
+                this.announce();
+            }
+            return { status: "disconnected", gen: this._gen };
         }
-        const scope = makeScope(this.options.host, gen);
-        this.connection = await this.options.buildConnection(
+
+        const identity = this.options.identify(config);
+        const serving = this.serving;
+        if (
+            serving?.identity === identity &&
+            serving.part.update !== undefined
+        ) {
+            try {
+                await serving.part.update(config);
+                serving.config = config;
+                return { status: "updated", gen: this._gen };
+            } catch (error) {
+                this.log("Updating the connection failed; rebuilding", error);
+            }
+        }
+
+        const previous = serving?.config;
+        try {
+            await this.build(config, identity);
+            return { status: "connected", gen: this._gen };
+        } catch (error) {
+            this.log("Opening the connection failed", error);
+            const failure = toConnectError(error);
+            if (previous !== undefined) {
+                try {
+                    await this.build(previous, this.options.identify(previous));
+                    return {
+                        status: "fellBack",
+                        gen: this._gen,
+                        error: failure,
+                    };
+                } catch (again) {
+                    this.log("Reopening the previous connection failed", again);
+                }
+            }
+            this.announce();
+            return { status: "failed", gen: this._gen, error: failure };
+        }
+    }
+
+    /** Replace the serving layer with one for `config`; throws if it fails. */
+    private async build(config: Cfg, identity: string): Promise<void> {
+        const gen = ++this._gen;
+        await this.drop();
+        const scope = makeScope(this.options.host, this.options.fetch, gen);
+        const part = await this.options.buildConnection(
             scope,
             this.global.api,
+            config,
         );
-        scope.emit("app.connectionChanged", { gen });
-        return gen;
+        this.serving = { part, config, identity };
+        this.announce();
+    }
+
+    /** Dispose the serving layer, if any. */
+    private async drop(): Promise<void> {
+        const serving = this.serving;
+        this.serving = undefined;
+        if (serving !== undefined) {
+            await this.disposePart(serving.part, "connection");
+        }
+    }
+
+    private announce(): void {
+        makeScope(this.options.host, this.options.fetch, this._gen).emit(
+            "app.connectionChanged",
+            { gen: this._gen },
+        );
     }
 
     /** The layer serving `gen`, or the reason there is none. */
@@ -147,14 +235,16 @@ export class WorkerRuntime<G extends object, C extends object> {
                 { serving: this._gen },
             );
         }
-        if (this.connection === undefined) {
+        if (this.serving === undefined) {
             throw new ZotFlowError(
-                ZotFlowErrorCode.RUNTIME_NOT_READY,
+                this.stopped
+                    ? ZotFlowErrorCode.RUNTIME_NOT_READY
+                    : ZotFlowErrorCode.NOT_CONNECTED,
                 CONTEXT,
-                "No connection layer is serving",
+                "No Zotero connection is open",
             );
         }
-        return this.connection.api;
+        return this.serving.part.api;
     }
 
     /**
@@ -202,24 +292,25 @@ export class WorkerRuntime<G extends object, C extends object> {
         try {
             await part.dispose();
         } catch (error) {
-            void this.options.host.log
-                .write(
-                    "error",
-                    `Disposing the ${layer} layer failed`,
-                    CONTEXT,
-                    error,
-                )
-                .catch(ignore);
+            this.log(`Disposing the ${layer} layer failed`, error);
         }
+    }
+
+    private log(message: string, error: unknown): void {
+        void this.options.host.log
+            .write("error", message, CONTEXT, error)
+            .catch(ignore);
     }
 }
 
 function makeScope<G extends Gen | null>(
     host: HostApi,
+    fetch: HostFetch,
     gen: G,
 ): LayerScope & { gen: G } {
     return {
         host,
+        fetch,
         gen,
         emit(name, payload) {
             void host.events.dispatch({ name, payload, gen }).catch(ignore);
@@ -227,6 +318,15 @@ function makeScope<G extends Gen | null>(
         reportError(message, error) {
             void host.log.write("error", message, CONTEXT, error).catch(ignore);
         },
+    };
+}
+
+function toConnectError(error: unknown): ConnectError {
+    return {
+        code: ZotFlowError.isZotFlowError(error)
+            ? error.code
+            : ZotFlowErrorCode.UNKNOWN,
+        message: errorMessage(error),
     };
 }
 

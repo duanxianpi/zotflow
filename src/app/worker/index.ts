@@ -1,5 +1,7 @@
 import { CONNECTION_FACADES } from "app/contracts/worker-api";
+import { createHostFetch, installGlobalFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
+import { connectionIdentity } from "connection/rules/identity";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { installErrorTransfer } from "shared/rpc";
 
@@ -9,8 +11,9 @@ import type {
     GlobalApi,
     WorkerApi,
 } from "app/contracts/worker-api";
-import type { Part } from "app/worker/runtime";
+import type { ConnectionPart, Part } from "app/worker/runtime";
 import type { HostApi } from "app/contracts/hosts";
+import type { ConnectionConfig } from "connection/contracts/config";
 
 /** Global facades the composition builds; the runtime adds `runtime` itself. */
 type BuiltGlobalApi = Omit<GlobalApi, "runtime">;
@@ -24,17 +27,33 @@ function buildGlobal(): Part<BuiltGlobalApi> {
     return { api: {}, dispose() {} };
 }
 
-function buildConnection(): Part<ConnectionApi> {
+function buildConnection(): ConnectionPart<ConnectionApi, ConnectionConfig> {
     return { api: {}, dispose() {} };
 }
 
 /**
  * The worker's entry, exposed over Comlink by `app/worker/entry.ts`.
- * Nothing is built until the main thread calls `start`.
+ * Nothing is built until the main thread calls `start`, which also routes
+ * `scope.fetch` (the worker's global, for zotero-api-client) through the
+ * main thread until `stop`.
  */
-export function createAppWorker(): AppWorkerEntry {
+export function createAppWorker(scope: { fetch: unknown }): AppWorkerEntry {
     installErrorTransfer();
-    let runtime: WorkerRuntime<BuiltGlobalApi, ConnectionApi> | undefined;
+    let runtime:
+        | WorkerRuntime<BuiltGlobalApi, ConnectionApi, ConnectionConfig>
+        | undefined;
+    let restoreFetch: (() => void) | undefined;
+
+    const started = () => {
+        if (runtime === undefined) {
+            throw new ZotFlowError(
+                ZotFlowErrorCode.RUNTIME_NOT_READY,
+                "AppWorker",
+                "The worker runtime has not started",
+            );
+        }
+        return runtime;
+    };
 
     return {
         async start(host: HostApi) {
@@ -45,28 +64,30 @@ export function createAppWorker(): AppWorkerEntry {
                     "The worker runtime has already started",
                 );
             }
+            const fetch = createHostFetch(host.net);
+            restoreFetch = installGlobalFetch(scope, fetch);
             runtime = await WorkerRuntime.start({
                 host,
+                fetch,
                 buildGlobal,
                 buildConnection,
+                identify: connectionIdentity,
                 connectionFacades: CONNECTION_FACADES,
             });
             return { gen: runtime.gen };
+        },
+        connect(config) {
+            return started().connect(config);
         },
         async stop() {
             const stopping = runtime;
             runtime = undefined;
             await stopping?.stop();
+            restoreFetch?.();
+            restoreFetch = undefined;
         },
         get api(): WorkerApi {
-            if (runtime === undefined) {
-                throw new ZotFlowError(
-                    ZotFlowErrorCode.RUNTIME_NOT_READY,
-                    "AppWorker",
-                    "The worker runtime has not started",
-                );
-            }
-            return runtime.api;
+            return started().api;
         },
     };
 }

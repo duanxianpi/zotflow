@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { startAppMain } from "app/main";
 import { createAppWorker } from "app/worker";
+import { createHostFetch } from "app/worker/fetch";
 import { WorkerRuntime } from "app/worker/runtime";
 import { ZotFlowError, ZotFlowErrorCode } from "shared/error";
 import { toDisposable } from "shared/lifecycle";
@@ -16,6 +17,8 @@ import type { Plugin } from "obsidian";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
 import type { AppContext } from "app/main/context";
+import type { RequestUrl } from "app/main/net-host";
+import type { ConnectionConfig } from "connection/contracts/config";
 import type { Settings } from "settings/main";
 import type { Disposable } from "shared/lifecycle";
 
@@ -37,28 +40,59 @@ function connect<T>(api: T): Comlink.Remote<T> {
     return Comlink.wrap<T>(port2);
 }
 
+/** Configs the test entry tells apart by user. */
+const config = (userID: number): ConnectionConfig => ({
+    backend: "web",
+    appId: "vault",
+    userID,
+    apiKey: "key",
+    legacyDb: false,
+    webdav: null,
+});
+
 /**
  * A worker entry like `createAppWorker`, with one connection facade and
- * the levers a test needs: switch the connection, raise an event for any
- * generation. The runtime's own announcements are kept off the wire, so the
- * main thread learns of a switch only from a refused call.
+ * the levers a test needs: connect behind the main thread's back, raise an
+ * event for any generation, fetch through the host. The runtime's own
+ * announcements are kept off the wire, so the main thread learns of a
+ * switch only from a refused call.
  */
 function testEntry() {
-    let runtime: WorkerRuntime<object, { echo: Echo }> | undefined;
+    let runtime:
+        WorkerRuntime<object, { echo: Echo }, ConnectionConfig> | undefined;
     let host: HostApi | undefined;
     const entry = {
         async start(h: HostApi) {
             host = h;
-            runtime = await WorkerRuntime.start<object, { echo: Echo }>({
-                host: { log: h.log, events: { dispatch: async () => {} } },
+            runtime = await WorkerRuntime.start<
+                object,
+                { echo: Echo },
+                ConnectionConfig
+            >({
+                host: {
+                    log: h.log,
+                    events: { dispatch: async () => {} },
+                    net: h.net,
+                },
+                fetch: createHostFetch(h.net),
                 buildGlobal: () => ({ api: {}, dispose() {} }),
-                buildConnection: (scope) => ({
-                    api: { echo: { hi: (name) => `hi ${name} @${scope.gen}` } },
+                buildConnection: (scope, _global, c) => ({
+                    api: {
+                        echo: {
+                            hi: (name) =>
+                                `hi ${name} @${scope.gen} (${c.userID})`,
+                        },
+                    },
                     dispose() {},
                 }),
+                identify: (c) => String(c.userID),
                 connectionFacades: ["echo"],
             });
             return { gen: runtime.gen };
+        },
+        async connect(c: ConnectionConfig | null) {
+            if (runtime === undefined) throw new Error("not started");
+            return runtime.connect(c);
         },
         async stop() {
             await runtime?.stop();
@@ -66,7 +100,16 @@ function testEntry() {
         get api() {
             return runtime?.api as unknown as WorkerApi;
         },
-        switchConnection: () => runtime?.switchConnection(),
+        /** Fetch through `NetHost` and report what the worker's code sees. */
+        async fetchText(url: string, init?: RequestInit) {
+            if (host === undefined) throw new Error("not started");
+            const response = await createHostFetch(host.net)(url, init);
+            return {
+                status: response.status,
+                type: response.headers.get("content-type"),
+                text: await response.text(),
+            };
+        },
         emitAt: async (gen: number, payload: number) => {
             await host?.events.dispatch({
                 name: "app.connectionChanged",
@@ -81,12 +124,14 @@ function testEntry() {
 async function startMain(
     worker: Comlink.Remote<AppWorkerEntry>,
     connectionFacades: string[] = [],
+    requestUrl: RequestUrl = vi.fn(),
 ) {
     let ctx: AppContext | undefined;
     const log = { log: vi.fn() };
     const app = await startAppMain({
         plugin: { app: {} } as unknown as Plugin,
         worker,
+        requestUrl,
         log,
         notify: { notify: vi.fn() },
         settings: {} as Settings,
@@ -112,10 +157,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 describe("composition roots over Comlink", () => {
     it("starts the real worker root and answers through the runtime facade", async () => {
-        const worker = connect(createAppWorker());
+        const worker = connect(createAppWorker({ fetch: undefined }));
         const { app, ctx } = await startMain(worker);
 
-        await expect(ctx.worker.runtime.gen()).resolves.toBe(1);
+        await expect(ctx.worker.runtime.gen()).resolves.toBe(0);
 
         app.dispose();
         await settle();
@@ -129,7 +174,7 @@ describe("composition roots over Comlink", () => {
     });
 
     it("refuses a second start with a typed error", async () => {
-        const worker = connect(createAppWorker());
+        const worker = connect(createAppWorker({ fetch: undefined }));
         await startMain(worker);
 
         const error: unknown = await worker
@@ -143,6 +188,25 @@ describe("composition roots over Comlink", () => {
         });
     });
 
+    it("connects through the connector and calls the new layer at once", async () => {
+        const worker = connect(testEntry());
+        const { ctx } = await startMain(worker, ["echo"]);
+        const echo = (
+            ctx.worker as unknown as {
+                echo: { hi(name: string): Promise<string> };
+            }
+        ).echo;
+        const before: unknown = await echo.hi("a").catch((e: unknown) => e);
+        expect(before).toMatchObject({ code: ZotFlowErrorCode.NOT_CONNECTED });
+
+        await expect(ctx.connector.connect(config(7))).resolves.toEqual({
+            status: "connected",
+            gen: 1,
+        });
+
+        await expect(echo.hi("b")).resolves.toBe("hi b @1 (7)");
+    });
+
     it("refuses a stale call, catches up, then calls the new layer", async () => {
         const entry = testEntry();
         const worker = connect(entry);
@@ -152,9 +216,9 @@ describe("composition roots over Comlink", () => {
                 echo: { hi(name: string): Promise<string> };
             }
         ).echo;
-        await expect(echo.hi("a")).resolves.toBe("hi a @1");
+        await ctx.connector.connect(config(7));
 
-        await entry.switchConnection();
+        await worker.connect(config(8));
         const refused: unknown = await echo.hi("b").catch((e: unknown) => e);
 
         expect(refused).toBeInstanceOf(ZotFlowError);
@@ -162,7 +226,53 @@ describe("composition roots over Comlink", () => {
             code: ZotFlowErrorCode.STALE_CONNECTION,
             data: { serving: 2 },
         });
-        await expect(echo.hi("c")).resolves.toBe("hi c @2");
+        await expect(echo.hi("c")).resolves.toBe("hi c @2 (8)");
+    });
+
+    it("fetches through the main thread's requestUrl", async () => {
+        const requestUrl = vi.fn<RequestUrl>(async () => ({
+            status: 404,
+            headers: { "content-type": "text/plain" },
+            arrayBuffer: new TextEncoder().encode("nope").buffer,
+        }));
+        const worker = connect(testEntry());
+        await startMain(worker, [], requestUrl);
+
+        const seen = await worker.fetchText("https://api.zotero.org/x", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Zotero-API-Version": "3",
+            },
+            body: "{}",
+        });
+
+        expect(seen).toEqual({ status: 404, type: "text/plain", text: "nope" });
+        expect(requestUrl).toHaveBeenCalledWith({
+            url: "https://api.zotero.org/x",
+            method: "POST",
+            headers: { "zotero-api-version": "3" },
+            contentType: "application/json",
+            body: "{}",
+            throw: false,
+        });
+    });
+
+    it("turns a request with no answer into a TypeError, as fetch does", async () => {
+        const requestUrl = vi.fn<RequestUrl>(async () => {
+            throw new Error("offline");
+        });
+        const worker = connect(testEntry());
+        await startMain(worker, [], requestUrl);
+
+        const error: unknown = await worker
+            .fetchText("https://api.zotero.org/x")
+            .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(Error);
+        expect(String(error)).toMatch(
+            /Network request failed: .*api\.zotero\.org got no answer: offline/,
+        );
     });
 
     it("delivers events of the current generation and drops older ones", async () => {

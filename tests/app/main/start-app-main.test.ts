@@ -40,6 +40,7 @@ function deps(features: Feature[]) {
             startAppMain({
                 plugin,
                 worker: fake.worker,
+                requestUrl: vi.fn(),
                 log,
                 notify,
                 settings: {} as Settings,

@@ -1,5 +1,10 @@
-import type { Gen, GenWiredAll } from "app/contracts/connection";
+import type {
+    ConnectOutcome,
+    Gen,
+    GenWiredAll,
+} from "app/contracts/connection";
 import type { HostApi } from "app/contracts/hosts";
+import type { ConnectionConfig } from "connection/contracts/config";
 
 /**
  * The worker's API (architecture decisions 4 and 7): a
@@ -57,8 +62,14 @@ export interface StartInfo {
 
 /** What the worker exposes over Comlink (`app/worker/entry.ts`). */
 export interface AppWorkerEntry {
-    /** Build the global and the first connection layer. */
+    /** Build the global layer; no connection is open yet. */
     start(host: HostApi): Promise<StartInfo>;
+    /**
+     * Open the connection `config` describes, take new credentials for the
+     * open one, or close it (`null`). Only the main thread's connection
+     * feature calls this (architecture decision 9).
+     */
+    connect(config: ConnectionConfig | null): Promise<ConnectOutcome>;
     /** Dispose every layer; later calls fail with RUNTIME_NOT_READY. */
     stop(): Promise<void>;
     /** The facades. Read on every call, so a call always meets the current layer. */
