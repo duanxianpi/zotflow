@@ -7,9 +7,9 @@ import { describe, test, expect } from "vitest";
 import {
     zotflowToZoteroLinks,
     zoteroToZotflowLinks,
-} from "worker/convert/note-links";
+} from "convert/worker/note-links";
 
-import type { NoteLinkResolver } from "worker/convert/note-links";
+import type { NoteLinkResolver } from "convert/worker/note-links";
 
 /** Personal library 1; group library 777; annotation ANNO1 → attachment ATT1. */
 const resolver: NoteLinkResolver = {

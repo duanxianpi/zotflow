@@ -6,20 +6,21 @@ import remarkStringify from "remark-stringify";
 import rehypeStringify from "rehype-stringify";
 import remarkParse from "remark-parse";
 
-import { remarkGfmNoFootnotes } from "worker/convert/gfm";
-import { html2mdWithProcessors } from "worker/convert/html-to-md";
-import { md2htmlWithProcessors } from "worker/convert/md-to-html";
-import { annoHtml2md, annoMd2html } from "worker/convert/annotation-comment";
+import { remarkGfmNoFootnotes } from "convert/worker/gfm";
+import { html2mdWithProcessors } from "convert/worker/html-to-md";
+import { md2htmlWithProcessors } from "convert/worker/md-to-html";
+import { annoHtml2md, annoMd2html } from "convert/worker/annotation-comment";
 
 import type { Root as MRoot } from "mdast";
 import type { Handle as StringifyHandle } from "mdast-util-to-markdown";
-import type { ConvertProcessors } from "worker/convert/processors";
-import type { Html2MdOptions } from "worker/convert/html-to-md";
-import type { ConvertOptions } from "worker/convert/md-to-html";
+import type { ConvertProcessors } from "convert/worker/processors";
+import type { Html2MdOptions } from "convert/worker/html-to-md";
+import type { ConvertOptions } from "convert/worker/md-to-html";
 
 /**
- * Singleton service that owns the frozen unified processor instances and
- * exposes all HTML ↔ Markdown conversion methods.
+ * HTML ↔ Markdown conversion for Zotero notes and annotation comments. One
+ * instance lives in the worker's global layer and owns the frozen unified
+ * processors.
  *
  * Each processor is built for one job and stays frozen and reused for the
  * lifetime of the service. Binding them into `ConvertProcessors` here — five
@@ -28,7 +29,7 @@ import type { ConvertOptions } from "worker/convert/md-to-html";
  * loosely enough for every use, which is what previously erased the tree type
  * at each call site.
  */
-export class ConvertService {
+export class Converter {
     private readonly processors: ConvertProcessors;
 
     constructor() {

@@ -22,7 +22,7 @@
  * Runs entirely in the Web Worker — no DOM dependency.
  */
 
-import { matchLeadingNoteMeta } from "utils/note-meta";
+import { matchLeadingNoteMeta } from "convert/rules/note-meta";
 import {
     runTransformMdastOut,
     runTransformHast,
@@ -66,7 +66,7 @@ function toContext(options?: ConvertOptions): FeatureContext {
  * by `html2md`), the wrapper `<div>` is restored with its original
  * `data-schema-version` / `data-citation-items` attributes.
  *
- * Processors are injected by ConvertService (frozen, reusable).
+ * Processors are injected by Converter (frozen, reusable).
  */
 export async function md2htmlWithProcessors(
     md: string,

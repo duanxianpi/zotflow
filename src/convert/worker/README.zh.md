@@ -213,7 +213,7 @@ Markdown 表达不了这个包装，所以 `html2md` 把该 div 的属性序列�
 
 由流水线本身处理而非交给 feature，因为解包会产生一个调用方必须往外传的值。
 
-该标记的单一真相源是 `src/utils/note-meta.ts`——`matchLeadingNoteMeta`、
+该标记的单一真相源是 `src/convert/rules/note-meta.ts`——`matchLeadingNoteMeta`、
 `stripLeadingNoteMeta`、`formatNoteMeta`、`createNoteMetaScanner`。
 
 过去有四个调用点各自持有这个正则的副本，而且已经漂移了：转换器接受两种 legacy
@@ -348,14 +348,14 @@ handler，造成无限递归）。这也是 `stringifyHandlers` 里按引用捕�
 
 ## 10. Processors
 
-见 `processors.ts`。`ConvertService` 持有冻结的 `unified()` 实例并在所有笔记间
+见 `processors.ts`。`Converter` 持有冻结的 `unified()` 实例并在所有笔记间
 复用；流水线只需要五个操作：`parseHtml`、`parseMarkdown`、`mdastToHast`、
 `stringifyHtml`、`stringifyMarkdown`。
 
 直接声明这五个操作、而不是到处传 `Processor` 值，是为了让每一步的树类型保持具体。
 unified 的 `Processor` 对其输入输出树是泛型的，而共享复用的实例必须宽松到能覆盖
 所有情况——这会在每个调用点抹掉树类型，并在每处强迫一次 cast。这些 cast 现在只
-存在于唯一一个地方：`ConvertService` 的构造函数。
+存在于唯一一个地方：`Converter` 的构造函数。
 
 ### 类型
 

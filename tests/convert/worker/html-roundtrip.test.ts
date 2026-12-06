@@ -8,11 +8,11 @@
  * Migrated from scripts/_test-html-roundtrip-entry.ts.
  */
 import { describe, test, expect, beforeAll } from "vitest";
-import { ConvertService } from "worker/services/convert";
+import { Converter } from "convert/worker";
 
-import type { Html2MdOptions } from "worker/convert/html-to-md";
+import type { Html2MdOptions } from "convert/worker/html-to-md";
 
-const convert = new ConvertService();
+const convert = new Converter();
 
 const WRAPPER_OPEN = `<div data-citation-items="%5B%7B%22uris%22%3A%5B%22http%3A%2F%2Fzotero.org%2Fusers%2F4100175%2Fitems%2FU285LCSS%22%5D%2C%22itemData%22%3A%7B%22id%22%3A%22http%3A%2F%2Fzotero.org%2Fusers%2F4100175%2Fitems%2FU285LCSS%22%2C%22type%22%3A%22article-journal%22%2C%22title%22%3A%22Bitcoin%3A%20A%20Peer-to-Peer%20Electronic%20Cash%20System%22%2C%22author%22%3A%5B%7B%22family%22%3A%22Nakamoto%22%2C%22given%22%3A%22Satoshi%22%7D%5D%7D%7D%5D" data-schema-version="5">`;
 const WRAPPER_CLOSE = `</div>`;

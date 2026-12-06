@@ -8,9 +8,9 @@
  * Migrated from scripts/_test-md-roundtrip-entry.ts.
  */
 import { describe, test, expect, beforeAll } from "vitest";
-import { ConvertService } from "worker/services/convert";
+import { Converter } from "convert/worker";
 
-const convert = new ConvertService();
+const convert = new Converter();
 
 
 /**

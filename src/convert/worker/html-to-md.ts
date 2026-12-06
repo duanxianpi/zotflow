@@ -20,7 +20,7 @@ import { unified } from "unified";
 import rehypeRemark from "rehype-remark";
 import { toHtml } from "hast-util-to-html";
 
-import { formatNoteMeta } from "utils/note-meta";
+import { formatNoteMeta } from "convert/rules/note-meta";
 import {
     buildHastHandlers,
     buildStringifyHandlers,
@@ -126,7 +126,7 @@ function parseNoteHtml(
 /**
  * Convert Zotero-format note HTML to Markdown.
  *
- * Processors are injected by ConvertService (frozen, reusable).
+ * Processors are injected by Converter (frozen, reusable).
  */
 export async function html2mdWithProcessors(
     html: string,

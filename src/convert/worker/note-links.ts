@@ -26,7 +26,7 @@ import {
     zoteroLibraryPrefix,
     zoteroOpenPdfUri,
     zoteroSelectItemUri,
-} from "utils/zotero-uri";
+} from "shared/zotero/uri";
 
 /** Lookups the converter needs; backed by the worker DB in production. */
 export interface NoteLinkResolver {

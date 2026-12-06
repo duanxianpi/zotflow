@@ -230,7 +230,7 @@ it.
 Handled by the pipeline rather than by a feature, because unwrapping produces a
 value the caller has to thread back out.
 
-The marker's single source of truth is `src/utils/note-meta.ts` —
+The marker's single source of truth is `src/convert/rules/note-meta.ts` —
 `matchLeadingNoteMeta`, `stripLeadingNoteMeta`, `formatNoteMeta`,
 `createNoteMetaScanner`. Four call sites used to carry their own copy of the
 regex and had already drifted: the converter accepted two legacy spellings the
@@ -381,7 +381,7 @@ is hard to bound. One pass visits each character once.
 
 ## 10. Processors
 
-`processors.ts`. `ConvertService` owns the frozen `unified()` instances and
+`processors.ts`. `Converter` owns the frozen `unified()` instances and
 reuses them across every note; the pipelines only need five operations:
 `parseHtml`, `parseMarkdown`, `mdastToHast`, `stringifyHtml`,
 `stringifyMarkdown`.
@@ -391,7 +391,7 @@ the tree types concrete at each step. unified's `Processor` is generic over its
 input and output trees, and shared reusable instances must be typed loosely
 enough to cover all of them — which erased the tree type at every call site and
 forced a cast at each one. Those casts now live in exactly one place,
-`ConvertService`'s constructor.
+`Converter`'s constructor.
 
 ### Types
 

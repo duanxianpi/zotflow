@@ -1,14 +1,14 @@
 /**
  * Citation/annotation span link wrap-strip tests, end-to-end through
- * ConvertService html2md/md2html.
+ * Converter html2md/md2html.
  *
  * Migrated from scripts/_test-citation-spans-entry.ts.
  */
 import { describe, test, expect } from "vitest";
-import { ConvertService } from "worker/services/convert";
-import { stripCitationSpanLinks } from "worker/convert/citation-span-links";
+import { Converter } from "convert/worker";
+import { stripCitationSpanLinks } from "convert/worker/citation-span-links";
 
-const convert = new ConvertService();
+const convert = new Converter();
 
 /** Real-world sample (user library 12985680). */
 const ANNOTATION_PAYLOAD = encodeURIComponent(

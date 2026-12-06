@@ -1,14 +1,14 @@
 /**
  * The conversion primitives the two pipelines need, named by what they do.
  *
- * ConvertService owns the frozen `unified()` instances and reuses them across
+ * Converter owns the frozen `unified()` instances and reuses them across
  * every note; the pipelines only ever need five operations from them. Stating
  * those directly — rather than passing `Processor` values around — keeps the
  * tree types concrete at each step. unified's `Processor` is generic over its
  * input and output trees, and the shared, reusable instances have to be typed
  * loosely enough to cover all of them, which erased the tree type at every
  * call site and forced a cast at each one. Those casts now live in exactly one
- * place: ConvertService's constructor.
+ * place: Converter's constructor.
  */
 
 import type { Root as HRoot } from "hast";

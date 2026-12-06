@@ -7,9 +7,9 @@
  * outside the mark instead.
  */
 import { describe, test, expect } from "vitest";
-import { ConvertService } from "worker/services/convert";
+import { Converter } from "convert/worker";
 
-const convert = new ConvertService();
+const convert = new Converter();
 
 async function h2m(html: string): Promise<string> {
     return (await convert.html2md(html)).trim();

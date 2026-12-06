@@ -49,9 +49,9 @@
  * Migrated from scripts/_test-obsidian-syntax-entry.ts.
  */
 import { describe, test, afterAll } from "vitest";
-import { ConvertService } from "worker/services/convert";
+import { Converter } from "convert/worker";
 
-const convert = new ConvertService();
+const convert = new Converter();
 
 /* ================================================================ */
 /*  Case model                                                      */
