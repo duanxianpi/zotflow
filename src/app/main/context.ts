@@ -3,6 +3,7 @@ import type { App, Plugin } from "obsidian";
 import type { LogLevel } from "app/contracts/hosts";
 import type { EventRouter } from "app/main/event-router";
 import type { WorkerClient } from "app/main/worker-client";
+import type { Settings, SettingsPageSlots } from "settings/main";
 import type { Disposable } from "shared/lifecycle";
 
 /** Writes to the plugin's log (Activity Center, console). */
@@ -32,7 +33,7 @@ export interface Notifier {
 /**
  * What a feature receives when it registers (architecture decision 4).
  * Features get their dependencies here, never from a global singleton;
- * the context grows as modules move in (settings, hosts, UI slots).
+ * the context grows as modules move in (hosts, more UI slots).
  */
 export interface AppContext {
     readonly app: App;
@@ -47,6 +48,10 @@ export interface AppContext {
     readonly events: EventRouter;
     readonly log: Logger;
     readonly notify: Notifier;
+    /** Read, write and watch settings slices. */
+    readonly settings: Settings;
+    /** Add pages to ZotFlow's settings tab. */
+    readonly settingsPages: SettingsPageSlots;
 }
 
 /**

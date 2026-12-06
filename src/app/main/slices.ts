@@ -1,0 +1,9 @@
+import type { SettingsSlice } from "settings/contracts/slice";
+
+/**
+ * Every settings slice of the plugin (architecture decision 9). A module
+ * that moves in declares its slice in its own `contracts/` and adds it
+ * here; the store reads, upgrades and checks exactly these keys, and keeps
+ * any other key of data.json as it is.
+ */
+export const SETTINGS_SLICES: readonly SettingsSlice<object>[] = [];

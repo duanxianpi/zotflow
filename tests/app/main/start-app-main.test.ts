@@ -8,6 +8,7 @@ import type { Plugin } from "obsidian";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry } from "app/contracts/worker-api";
 import type { AppContext, Feature } from "app/main/context";
+import type { Settings } from "settings/main";
 
 function fakeWorker() {
     const state: { host?: HostApi } = {};
@@ -41,6 +42,8 @@ function deps(features: Feature[]) {
                 worker: fake.worker,
                 log,
                 notify,
+                settings: {} as Settings,
+                settingsPages: { register: vi.fn() },
                 features,
             }),
     };

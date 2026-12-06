@@ -11,19 +11,23 @@ import type { Plugin } from "obsidian";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
 import type { AppContext, Feature, Logger, Notifier } from "app/main/context";
+import type { Settings, SettingsPageSlots } from "settings/main";
 import type { Disposable } from "shared/lifecycle";
 
 const CONTEXT = "AppMain";
 
 /**
  * What `main.ts` hands the composition root: the plugin, the worker's
- * entry, and the log and notice sinks.
+ * entry, the log and notice sinks, the opened settings and the settings
+ * tab's page slot.
  */
 export interface AppMainDeps {
     plugin: Plugin;
     worker: Comlink.Remote<AppWorkerEntry>;
     log: Logger;
     notify: Notifier;
+    settings: Settings;
+    settingsPages: SettingsPageSlots;
     /** Defaults to `FEATURES`; tests pass their own. */
     features?: readonly Feature[];
     /** Defaults to `CONNECTION_FACADES`; tests pass their own. */
@@ -91,6 +95,8 @@ export async function startAppMain(deps: AppMainDeps): Promise<Disposable> {
         events,
         log,
         notify: deps.notify,
+        settings: deps.settings,
+        settingsPages: deps.settingsPages,
     };
 
     for (const feature of deps.features ?? FEATURES) {

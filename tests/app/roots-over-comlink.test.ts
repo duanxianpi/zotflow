@@ -16,6 +16,7 @@ import type { Plugin } from "obsidian";
 import type { HostApi } from "app/contracts/hosts";
 import type { AppWorkerEntry, WorkerApi } from "app/contracts/worker-api";
 import type { AppContext } from "app/main/context";
+import type { Settings } from "settings/main";
 import type { Disposable } from "shared/lifecycle";
 
 interface Echo {
@@ -88,6 +89,8 @@ async function startMain(
         worker,
         log,
         notify: { notify: vi.fn() },
+        settings: {} as Settings,
+        settingsPages: { register: vi.fn() },
         connectionFacades,
         features: [
             {

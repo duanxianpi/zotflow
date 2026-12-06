@@ -4,26 +4,52 @@ import workerCode from "virtual:worker";
 import { startAppMain } from "app/main";
 import { LogBuffer } from "app/main/log-buffer";
 import { ObsidianNotifier } from "app/main/notifier";
+import { SETTINGS_SLICES } from "app/main/slices";
 import { spawnWorker } from "app/main/worker-thread";
+import {
+    obsidianBackends,
+    SettingsPages,
+    SettingsStore,
+    ZotFlowSettingTab,
+} from "settings/main";
 import { Disposer } from "shared/lifecycle";
 
 const CONTEXT = "Plugin";
 
 /**
- * The plugin entry: lifecycle only. Build the sinks, start the worker, hand
- * both to the composition root; on unload, dispose in reverse.
+ * The plugin entry: lifecycle only. Build the sinks, open the settings,
+ * start the worker, hand them to the composition root; on unload, dispose
+ * in reverse.
  */
 export default class ZotFlowPlugin extends Plugin {
     private running: Disposer | undefined;
+    private settingsStore: SettingsStore | undefined;
+    private readonly log = new LogBuffer();
 
     override async onload(): Promise<void> {
-        const log = new LogBuffer();
+        const log = this.log;
         const notify = new ObsidianNotifier();
         const disposer = new Disposer((error) =>
             log.log("error", "Unloading failed", CONTEXT, error),
         );
         this.running = disposer;
         try {
+            const settings = await SettingsStore.open({
+                backends: obsidianBackends(this),
+                slices: SETTINGS_SLICES,
+                log,
+                notify,
+            });
+            this.settingsStore = settings;
+            disposer.add(() => {
+                this.settingsStore = undefined;
+            });
+            const settingsPages = new SettingsPages();
+            const tab = disposer.add(
+                new ZotFlowSettingTab(this.app, this, settingsPages, settings),
+            );
+            this.addSettingTab(tab);
+
             const thread = disposer.add(spawnWorker(workerCode));
             disposer.add(
                 await startAppMain({
@@ -31,12 +57,28 @@ export default class ZotFlowPlugin extends Plugin {
                     worker: thread.remote,
                     log,
                     notify,
+                    settings,
+                    settingsPages,
                 }),
             );
         } catch (error) {
             log.log("error", "ZotFlow failed to start", CONTEXT, error);
             notify.notify("error", "ZotFlow failed to start.");
             disposer.dispose();
+        }
+    }
+
+    /** data.json changed on disk (Obsidian Sync or another tool). */
+    override async onExternalSettingsChange(): Promise<void> {
+        try {
+            await this.settingsStore?.reload();
+        } catch (error) {
+            this.log.log(
+                "error",
+                "Reading the changed settings failed",
+                CONTEXT,
+                error,
+            );
         }
     }
 
