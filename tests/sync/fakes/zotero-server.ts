@@ -203,6 +203,30 @@ function deleteWithChildren(
     lib.deletedItems.set(key, version);
 }
 
+/**
+ * Whether desktop Zotero counts the object as in the trash: deleted itself
+ * or, for an item, under a deleted parent (its trash view lists those).
+ */
+function inTrash(
+    lib: LibraryState,
+    entry: { data: Record<string, unknown> },
+    isItem: boolean,
+): boolean {
+    const seen = new Set<unknown>();
+    let current: { data: Record<string, unknown> } | undefined = entry;
+    while (current !== undefined && !seen.has(current)) {
+        if (current.data.deleted) return true;
+        if (!isItem) return false;
+        seen.add(current);
+        const parent: unknown = current.data.parentItem;
+        current =
+            typeof parent === "string" && parent !== ""
+                ? lib.items.get(parent)
+                : undefined;
+    }
+    return false;
+}
+
 /** Item data as the Local API sends it: empty fields left out. */
 function withoutEmpty(data: Record<string, unknown>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
@@ -506,11 +530,17 @@ export function createFakeZoteroServer(
             const store = isItems ? lib.items : lib.collections;
 
             if (method === "GET") {
-                // Local: trashed objects only on request.
+                const keyParam = query.get(
+                    isItems ? "itemKey" : "collectionKey",
+                );
+                // Local: trashed objects only on request, and never when
+                // asked for by key (measured on Zotero 10.0.10: `itemKey`
+                // ignores `includeTrashed`; an item under a trashed parent
+                // counts as trashed).
                 const listed = (entry: { data: Record<string, unknown> }) =>
                     !local ||
-                    query.get("includeTrashed") === "1" ||
-                    !entry.data.deleted;
+                    !inTrash(lib, entry, isItems) ||
+                    (query.get("includeTrashed") === "1" && !keyParam);
                 if (query.get("format") === "versions") {
                     const since = Number(query.get("since") ?? 0);
                     const map: Record<string, number> = {};
@@ -522,9 +552,6 @@ export function createFakeZoteroServer(
                     return json(map, lib.version);
                 }
 
-                const keyParam = query.get(
-                    isItems ? "itemKey" : "collectionKey",
-                );
                 const wanted = keyParam
                     ? keyParam.split(",").filter(Boolean)
                     : [...store.keys()];
@@ -754,7 +781,29 @@ export function createFakeZoteroServer(
         if (itemKeyMatch && method === "GET") {
             const entry = lib.items.get(itemKeyMatch[1]!);
             if (!entry) return json({ message: "Not found" }, lib.version, 404);
-            return json(entry, lib.version);
+            if (!local) return json(entry, lib.version);
+            // Local: trashed items too; the header is the item's version.
+            const include = (query.get("include") ?? "data").split(",");
+            return json(
+                {
+                    key: entry.key,
+                    version: entry.version,
+                    library: entry.library,
+                    meta: {},
+                    data: withoutEmpty(entry.data),
+                    ...(include.includes("csljson") && "csljson" in entry
+                        ? { csljson: entry.csljson }
+                        : {}),
+                },
+                entry.version,
+            );
+        }
+
+        const collectionKeyMatch = /^\/collections\/([A-Za-z0-9]+)$/.exec(rest);
+        if (local && collectionKeyMatch && method === "GET") {
+            const entry = lib.collections.get(collectionKeyMatch[1]!);
+            if (!entry) return json({ message: "Not found" }, lib.version, 404);
+            return json(entry, entry.version);
         }
 
         throw new Error(

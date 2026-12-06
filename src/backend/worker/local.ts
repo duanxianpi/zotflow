@@ -150,6 +150,7 @@ export class LocalBackend implements Backend {
         options: { csljson: boolean },
         signal?: AbortSignal,
     ): Promise<Fetched<AnyZoteroItem>> {
+        const include = options.csljson ? "data,csljson" : undefined;
         const response = await this.send(
             {
                 method: "GET",
@@ -157,13 +158,23 @@ export class LocalBackend implements Backend {
                 query: {
                     itemKey: keys.join(","),
                     includeTrashed: 1,
-                    include: options.csljson ? "data,csljson" : undefined,
+                    include,
                 },
             },
             "Fetching items",
             signal,
         );
         const objects = (await response.json()) as AnyZoteroItem[];
+        objects.push(
+            ...(await this.trashed<AnyZoteroItem>(
+                library,
+                "items",
+                keys,
+                objects,
+                include,
+                signal,
+            )),
+        );
         return {
             version: versionOf(response),
             objects: objects.map(
@@ -193,6 +204,16 @@ export class LocalBackend implements Backend {
             signal,
         );
         const objects = (await response.json()) as ZoteroCollection[];
+        objects.push(
+            ...(await this.trashed<ZoteroCollection>(
+                library,
+                "collections",
+                keys,
+                objects,
+                undefined,
+                signal,
+            )),
+        );
         return {
             version: versionOf(response),
             objects: objects.map((collection) => ({
@@ -245,6 +266,48 @@ export class LocalBackend implements Backend {
             signal,
         );
         return { version: versionOf(response) };
+    }
+
+    /**
+     * The asked-for objects a key-filtered list left out, one by one. Zotero
+     * leaves trashed objects (and items under a trashed parent) out of a
+     * list by key even with `includeTrashed=1`, though its versions list
+     * has them (measured on Zotero 10.0.10, 2026-12-06); a single fetch
+     * returns them. One gone since the listing (404) is skipped, as a list
+     * would. A single fetch's `Last-Modified-Version` is the object's, so
+     * the list's version stands for the library.
+     */
+    private async trashed<T extends { key: string }>(
+        library: LibraryRef,
+        kind: "items" | "collections",
+        keys: string[],
+        found: T[],
+        include: string | undefined,
+        signal?: AbortSignal,
+    ): Promise<T[]> {
+        const have = new Set(found.map((object) => object.key));
+        const out: T[] = [];
+        for (const key of keys) {
+            if (have.has(key)) continue;
+            try {
+                const response = await this.send(
+                    {
+                        method: "GET",
+                        path: `${libraryPath(library)}/${kind}/${key}`,
+                        query: { include },
+                    },
+                    kind === "items"
+                        ? "Fetching a trashed item"
+                        : "Fetching a trashed collection",
+                    signal,
+                );
+                out.push((await response.json()) as T);
+            } catch (error) {
+                if (statusOf(error) === 404) continue;
+                throw error;
+            }
+        }
+        return out;
     }
 
     private async listing(
@@ -386,6 +449,12 @@ export function localUrl(
     }
     const search = params.toString();
     return `${LOCAL_API_ROOT}${path}${search ? `?${search}` : ""}`;
+}
+
+function statusOf(error: unknown): number | undefined {
+    if (!ZotFlowError.isZotFlowError(error)) return undefined;
+    const status = (error.data as { status?: unknown } | undefined)?.status;
+    return typeof status === "number" ? status : undefined;
 }
 
 function versionOf(response: Response): number | null {

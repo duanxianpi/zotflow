@@ -140,6 +140,61 @@ describe("reading", () => {
         expect(data.collections).toEqual([]);
     });
 
+    test("trashed items, which a list by key leaves out, come one by one", async () => {
+        const lib = server.library(1);
+        lib.addItem({ key: "LIVEITEM" });
+        lib.addItem({ key: "TRASHED1", data: { deleted: 1 } });
+        lib.addItem({
+            key: "CHILDOF1",
+            data: { itemType: "note", parentItem: "TRASHED1" },
+        });
+        const libraryVersion = lib.version;
+
+        const fetched = await backend().items(
+            USER,
+            ["LIVEITEM", "TRASHED1", "CHILDOF1", "GONEGONE"],
+            { csljson: false },
+        );
+
+        expect(fetched.objects.map((o) => o.key).sort()).toEqual([
+            "CHILDOF1",
+            "LIVEITEM",
+            "TRASHED1",
+        ]);
+        // The single fetches' headers carry the items' own versions.
+        expect(fetched.version).toBe(libraryVersion);
+        expect(
+            (
+                fetched.objects.find((o) => o.key === "CHILDOF1")!
+                    .data as unknown as Record<string, unknown>
+            ).tags,
+        ).toEqual([]);
+        expect(
+            server.requests.map((r) => r.path).filter((p) => /items\//.test(p)),
+        ).toEqual([
+            "/users/1/items/TRASHED1",
+            "/users/1/items/CHILDOF1",
+            "/users/1/items/GONEGONE",
+        ]);
+    });
+
+    test("a trashed collection comes one by one too", async () => {
+        const lib = server.library(1);
+        lib.addCollection({ key: "COLLLIVE" });
+        lib.addCollection({ key: "COLLTRSH", data: { deleted: true } });
+
+        const fetched = await backend().collections(USER, [
+            "COLLLIVE",
+            "COLLTRSH",
+        ]);
+
+        expect(fetched.objects.map((o) => o.key).sort()).toEqual([
+            "COLLLIVE",
+            "COLLTRSH",
+        ]);
+        expect(fetched.version).toBe(lib.version);
+    });
+
     test("an answer from another Zotero database is refused", async () => {
         const error = await failure(
             backend({ serverID: "OTHERSERVER1" }).itemVersions(USER, 0),
