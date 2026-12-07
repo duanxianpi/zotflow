@@ -44,7 +44,8 @@ export interface Settings {
     /**
      * Write some of a slice's values, each to its own store. A value the
      * slice would not accept is a programming error: the promise rejects
-     * and nothing is written.
+     * and nothing is written. If a store fails, the promise rejects too, and
+     * the values are what was stored until then.
      */
     update<V extends object>(
         slice: SettingsSlice<V>,
@@ -182,28 +183,43 @@ export class SettingsStore implements Settings {
             const device: Record<string, unknown> = { ...this.device };
             let sharedChanged = false;
             let deviceChanged = false;
-            for (const [name, value] of entries) {
-                const area = this.index.get(name)?.area;
-                if (area === "shared") {
-                    shared[name] = value;
-                    sharedChanged = true;
-                } else if (area === "device") {
-                    device[name] = value;
-                    deviceChanged = true;
-                } else {
-                    this.options.backends.secrets.set(name, value as string);
+            try {
+                for (const [name, value] of entries) {
+                    const area = this.index.get(name)?.area;
+                    if (area === "shared") {
+                        shared[name] = value;
+                        sharedChanged = true;
+                    } else if (area === "device") {
+                        device[name] = value;
+                        deviceChanged = true;
+                    } else {
+                        this.options.backends.secrets.set(
+                            name,
+                            value as string,
+                        );
+                    }
                 }
+                if (deviceChanged) {
+                    this.options.backends.device.save(
+                        serializeDeviceFile(device),
+                    );
+                    this.device = device;
+                }
+                if (sharedChanged) {
+                    const next = nextDataFile(
+                        this.data,
+                        shared,
+                        this.secretKeys,
+                    );
+                    await this.options.backends.data.save(
+                        serializeDataFile(next),
+                    );
+                    this.data = next;
+                }
+            } finally {
+                // A failed write may have stored part of it.
+                this.changed();
             }
-            if (deviceChanged) {
-                this.options.backends.device.save(serializeDeviceFile(device));
-                this.device = device;
-            }
-            if (sharedChanged) {
-                const next = nextDataFile(this.data, shared, this.secretKeys);
-                await this.options.backends.data.save(serializeDataFile(next));
-                this.data = next;
-            }
-            this.changed();
         });
     }
 
@@ -256,6 +272,16 @@ export class SettingsStore implements Settings {
     private async load(opening: boolean): Promise<void> {
         const { backends, log, notify } = this.options;
         const data = parseDataFile(await backends.data.load());
+        if (!opening && !data.existed && this.data.existed) {
+            // Likely caught while another tool rewrites it. Taking it for a
+            // fresh install would save defaults over the user's settings.
+            log.log(
+                "warn",
+                "data.json could not be read or is empty; keeping the current settings",
+                CONTEXT,
+            );
+            return;
+        }
         const device = parseDeviceFile(backends.device.load());
         const plan = planOpen(
             data,

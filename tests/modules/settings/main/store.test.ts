@@ -317,3 +317,64 @@ test("keys by name, for the settings tab", async () => {
     await expect(store.writeKey("nope", 1)).rejects.toThrow(/Unknown setting/);
     expect(state.data).toEqual({ version: 2, settings: { sort: "desc" } });
 });
+
+describe("a store that fails", () => {
+    test("the values are what was stored, and watchers hear of it (B6)", async () => {
+        const { state, backends } = memory();
+        const { store } = await open(backends);
+        backends.device.save = () => {
+            throw new Error("quota exceeded");
+        };
+        const seen = vi.fn();
+        store.watch(connection, (v) => v.apikey, seen);
+
+        await expect(
+            store.update(connection, {
+                apikey: "NEW",
+                storagePath: "/z",
+                mode: "b",
+            }),
+        ).rejects.toThrow("quota exceeded");
+
+        expect(state.secrets.get("apikey")).toBe("NEW");
+        expect(store.get(connection)).toEqual({
+            apikey: "NEW",
+            storagePath: "",
+            mode: "a",
+        });
+        expect(seen).toHaveBeenCalledWith("NEW");
+        // The next write is not held up.
+        await store.update(tree, { size: 3 });
+        expect(state.data).toEqual({ version: 2, settings: { size: 3 } });
+    });
+
+    test.each([null, undefined, ""])(
+        "a reload that reads %j keeps the settings (B7)",
+        async (nothing) => {
+            const { state, backends } = memory(
+                {
+                    version: 2,
+                    settings: { sort: "desc", unknown: 1 },
+                    viewStates: { a: 1 },
+                },
+                { version: 1, values: {} },
+            );
+            const { store, log } = await open(backends);
+            state.data = nothing;
+            await store.reload();
+
+            expect(store.get(tree).sort).toBe("desc");
+            expect(log.log).toHaveBeenCalledWith(
+                "warn",
+                expect.stringContaining("data.json"),
+                "Settings",
+            );
+            await store.update(tree, { size: 3 });
+            expect(state.data).toEqual({
+                version: 2,
+                settings: { sort: "desc", unknown: 1, size: 3 },
+                viewStates: { a: 1 },
+            });
+        },
+    );
+});
