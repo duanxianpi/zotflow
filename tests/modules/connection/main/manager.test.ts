@@ -613,10 +613,7 @@ describe("ConnectionManager, desktop Zotero", () => {
             zotero: { state: "otherDatabase", other: SERVER_B },
         });
 
-        expect(await t.manager.useOtherZotero()).toEqual({
-            allowed: true,
-            setAside: null,
-        });
+        expect(await t.manager.useOtherZotero(async () => false)).toBe(true);
         await t.settle();
 
         // The key was granted by the other database's Zotero.
@@ -707,85 +704,76 @@ describe("ConnectionManager, desktop Zotero", () => {
     });
 });
 
-describe("ConnectionManager, leaving a connection (rule Z3)", () => {
+describe("ConnectionManager, leaving a connection (B2)", () => {
     const WAITING: PendingWork = { pushCount: 2, conflictCount: 1 };
+    const asked = (answer: boolean) =>
+        vi.fn(async (_work: PendingWork) => answer);
 
-    test("nothing waiting: the switch goes ahead", async () => {
+    test("nothing waiting: switches without asking", async () => {
         const t = await setup({ key: "K1" });
         await t.manager.schedule();
         await t.settle();
+        const confirm = asked(false);
 
-        expect(await t.manager.useBackend("local")).toEqual({
-            allowed: true,
-            setAside: null,
-        });
+        expect(await t.manager.useBackend("local", confirm)).toBe(true);
         await t.settle();
 
+        expect(confirm).not.toHaveBeenCalled();
         expect(t.configs()).toEqual(["7:K1", "local:SERVERA:7:"]);
     });
 
-    test("work waiting in a Web connection that can sync: refused", async () => {
+    test("work waiting: a yes switches, whether or not it could sync", async () => {
+        const t = await setup({ key: "K1" });
+        await t.manager.schedule();
+        await t.settle();
+        t.setPending(WAITING);
+        t.verifyWebKey.mockClear();
+        const confirm = asked(true);
+
+        expect(await t.manager.useBackend("local", confirm)).toBe(true);
+        await t.settle();
+
+        expect(confirm.mock.calls).toEqual([[WAITING]]);
+        expect(t.verifyWebKey).not.toHaveBeenCalled();
+        expect(t.configs()).toEqual(["7:K1", "local:SERVERA:7:"]);
+    });
+
+    test("work waiting: a no changes nothing", async () => {
         const t = await setup({ key: "K1" });
         await t.manager.schedule();
         await t.settle();
         t.setPending(WAITING);
 
-        expect(await t.manager.useBackend("local")).toEqual({
-            allowed: false,
-            pending: WAITING,
-        });
+        expect(await t.manager.useBackend("local", asked(false))).toBe(false);
         await t.settle();
 
         expect(t.settings.get(CONNECTION_SETTINGS).backend).toBe("web");
         expect(t.configs()).toEqual(["7:K1"]);
     });
 
-    test("work waiting in a Web connection that cannot sync: set aside", async () => {
+    test("Use this Zotero asks too", async () => {
+        const t = await setup({ device: localDevice(), localKey: "LK" });
+        t.setZotero(SERVER_B);
+        await t.manager.schedule();
+        await t.settle();
+        t.setPending(WAITING);
+
+        expect(await t.manager.useOtherZotero(asked(false))).toBe(false);
+        await t.settle();
+        expect(t.configs()).toEqual(["local:SERVERA:7:LK"]);
+
+        expect(await t.manager.useOtherZotero(asked(true))).toBe(true);
+        await t.settle();
+        expect(t.configs()).toEqual(["local:SERVERA:7:LK", "local:SERVERB:7:"]);
+    });
+
+    test("a connection that cannot count its work can be left", async () => {
         const t = await setup({ key: "K1" });
         await t.manager.schedule();
         await t.settle();
-        t.setPending(WAITING);
-        t.setOffline(true);
+        t.pendingWork.mockRejectedValueOnce(new Error("closed"));
 
-        expect(await t.manager.useBackend("local")).toEqual({
-            allowed: true,
-            setAside: WAITING,
-        });
-        await t.settle();
-
-        expect(t.configs()).toEqual(["7:K1", "local:SERVERA:7:"]);
-    });
-
-    test("work waiting with Zotero closed or without a write key: set aside", async () => {
-        const closed = await setup({ device: localDevice(), localKey: "LK" });
-        await closed.manager.schedule();
-        await closed.settle();
-        closed.setPending(WAITING);
-        closed.setZotero(NOT_RUNNING);
-        expect(await closed.manager.useBackend("web")).toMatchObject({
-            allowed: true,
-        });
-
-        const keyless = await setup({ device: localDevice() });
-        await keyless.manager.schedule();
-        await keyless.settle();
-        keyless.setPending(WAITING);
-        expect(await keyless.manager.useBackend("web")).toMatchObject({
-            allowed: true,
-        });
-    });
-
-    test("work waiting with Zotero answering and a write key: refused", async () => {
-        const t = await setup({ device: localDevice(), localKey: "LK" });
-        await t.manager.schedule();
-        await t.settle();
-        t.setPending(WAITING);
-
-        expect(await t.manager.useBackend("web")).toEqual({
-            allowed: false,
-            pending: WAITING,
-        });
-        expect(t.settings.get(CONNECTION_SETTINGS).backend).toBe("local");
+        expect(await t.manager.useBackend("local", asked(false))).toBe(true);
     });
 
     test("choosing the backend already in use checks nothing", async () => {
@@ -794,10 +782,7 @@ describe("ConnectionManager, leaving a connection (rule Z3)", () => {
         await t.settle();
         t.setPending(WAITING);
 
-        expect(await t.manager.useBackend("web")).toEqual({
-            allowed: true,
-            setAside: null,
-        });
+        expect(await t.manager.useBackend("web", asked(true))).toBe(false);
         expect(t.pendingWork).not.toHaveBeenCalled();
     });
 });

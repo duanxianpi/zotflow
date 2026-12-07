@@ -1,5 +1,6 @@
 import { CONNECTION_SETTINGS } from "modules/connection/main/settings";
 import { hashApiKey } from "modules/connection/main/key-hash";
+import { confirmLeave } from "modules/connection/main/leave-dialog";
 import { ConnectionManager } from "modules/connection/main/manager";
 import { ConnectionSettingsPage } from "modules/connection/main/settings-page";
 import { Disposer, toDisposable } from "common/lifecycle";
@@ -82,6 +83,7 @@ export const connectionFeature: Feature = {
                     log: ctx.log,
                     notify: ctx.notify,
                     redraw: () => ctx.settingsPages.refresh(),
+                    confirmLeave: (work) => confirmLeave(ctx.app, work),
                     // Desktop Zotero's Local API exists only on a computer.
                     desktop: Platform.isDesktopApp,
                 }),

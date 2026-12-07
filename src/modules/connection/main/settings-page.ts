@@ -11,9 +11,9 @@ import type {
 import type { Logger, Notifier } from "app/main/context";
 import type { Backend } from "modules/connection/core/config";
 import type {
+    ConfirmLeave,
     ConnectionManager,
     ConnectionStatus,
-    LeaveCheck,
 } from "modules/connection/main/manager";
 import type { PendingWork } from "modules/sync/protocol/rpc";
 import type { Settings, SettingsPage } from "modules/settings/main";
@@ -68,6 +68,8 @@ export interface ConnectionSettingsPageDeps {
     log: Logger;
     notify: Notifier;
     redraw: () => void;
+    /** Asked before a switch that leaves unsynced work behind. */
+    confirmLeave: ConfirmLeave;
     /** Desktop Zotero can be used here (not on a phone or tablet). */
     desktop: boolean;
 }
@@ -166,7 +168,7 @@ export class ConnectionSettingsPage implements SettingsPage {
     private async switchBackend(backend: Backend): Promise<void> {
         this.setBusy(true);
         try {
-            this.tellLeave(await this.manager.useBackend(backend));
+            await this.manager.useBackend(backend, this.deps.confirmLeave);
         } catch (error) {
             this.log.log(
                 "error",
@@ -273,7 +275,7 @@ export class ConnectionSettingsPage implements SettingsPage {
     private async useOtherZotero(): Promise<void> {
         this.setBusy(true);
         try {
-            this.tellLeave(await this.manager.useOtherZotero());
+            await this.manager.useOtherZotero(this.deps.confirmLeave);
         } catch (error) {
             this.log.log(
                 "error",
@@ -337,21 +339,6 @@ export class ConnectionSettingsPage implements SettingsPage {
             );
         } finally {
             this.setBusy(false);
-        }
-    }
-
-    /** Tell the user what a switch did with the work left behind (Z3). */
-    private tellLeave(check: LeaveCheck): void {
-        if (!check.allowed) {
-            this.notify.notify(
-                "warning",
-                `Sync first: this connection has ${describeWork(check.pending)}. Switch once they are done.`,
-            );
-        } else if (check.setAside !== null) {
-            this.notify.notify(
-                "info",
-                `${capitalize(describeWork(check.setAside))} stay with the previous connection, which cannot sync now. Switch back to finish them.`,
-            );
         }
     }
 
@@ -494,8 +481,4 @@ export function describeWork(work: PendingWork): string {
         );
     }
     return parts.join(" and ");
-}
-
-function capitalize(text: string): string {
-    return text.charAt(0).toUpperCase() + text.slice(1);
 }

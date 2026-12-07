@@ -54,9 +54,8 @@ export interface SyncFacade {
     countRemoteChanges(libraryID: number): Promise<number>;
     /**
      * What waits in every stored library, the account's former groups
-     * included: changes to upload and conflicts to resolve. A switch of
-     * connection is refused while any wait and this one can still sync
-     * (decisions of 2026-12-05 and 2026-12-06).
+     * included: changes to upload and conflicts to resolve. The user is
+     * told of them before a switch of connection (decision of 2026-12-07).
      */
     pendingWork(): Promise<PendingWork>;
     /** Every library's mode and access, for the main thread's mirror. */

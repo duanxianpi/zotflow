@@ -76,12 +76,8 @@ export interface LocalZoteroState {
     canUpload: boolean;
 }
 
-/** Whether the connection may be left for another (rule Z3). */
-export type LeaveCheck =
-    /** `setAside`: what stays behind for when the user switches back. */
-    | { allowed: true; setAside: PendingWork | null }
-    /** It can still sync: the user syncs or resolves first. */
-    | { allowed: false; pending: PendingWork };
+/** Asks the user whether to switch and leave `work` with the open connection. */
+export type ConfirmLeave = (work: PendingWork) => Promise<boolean>;
 
 /** What the manager needs; in the plugin, the worker and the app. */
 export interface ConnectionManagerDeps {
@@ -229,65 +225,57 @@ export class ConnectionManager implements Disposable {
     }
 
     /**
-     * Whether the open connection may be left for another (rule Z3,
-     * decisions of 2026-12-05 and 2026-12-06): yes when nothing waits in it,
-     * or when it cannot sync now (the work is set aside until the user
-     * switches back); no when it could sync what waits.
+     * Connect through `backend` instead. If changes or conflicts wait in the
+     * open connection, `confirm` is asked first: they stay in its database
+     * until the user switches back (decision of 2026-12-07). Returns whether
+     * it switched.
      */
-    async mayLeave(): Promise<LeaveCheck> {
-        if (this.serving === null) return { allowed: true, setAside: null };
+    async useBackend(
+        backend: Backend,
+        confirm: ConfirmLeave,
+    ): Promise<boolean> {
+        if (this.deps.settings.get(CONNECTION_SETTINGS).backend === backend) {
+            return false;
+        }
+        if (!(await this.mayLeave(confirm))) return false;
+        await this.deps.settings.update(CONNECTION_SETTINGS, { backend });
+        return true;
+    }
+
+    /**
+     * Open the database desktop Zotero now serves instead of the stored one
+     * ("Use this Zotero"), asking as `useBackend` does. The write key
+     * belonged to the other database and is dropped.
+     */
+    async useOtherZotero(confirm: ConfirmLeave): Promise<boolean> {
+        const other = this.zotero.other;
+        if (other === null) return false;
+        if (!(await this.mayLeave(confirm))) return false;
+        await this.deps.settings.update(CONNECTION_SETTINGS, {
+            localAccount: { ...other },
+            zoterolocalkey: "",
+        });
+        return true;
+    }
+
+    /** Whether the open connection may be left; asks only if work waits in it. */
+    private async mayLeave(confirm: ConfirmLeave): Promise<boolean> {
+        if (this.serving === null) return true;
         let pending: PendingWork;
         try {
             pending = await this.deps.pendingWork();
         } catch (error) {
-            // The connection cannot even answer: nothing it could sync.
+            // Nothing to tell the user; the switch keeps the data anyway.
             this.deps.log.log(
                 "warn",
                 "Could not count the connection's unsynced changes",
                 CONTEXT,
                 errorMessage(error),
             );
-            return { allowed: true, setAside: null };
+            return true;
         }
-        if (pending.pushCount === 0 && pending.conflictCount === 0) {
-            return { allowed: true, setAside: null };
-        }
-        return (await this.canSync())
-            ? { allowed: false, pending }
-            : { allowed: true, setAside: pending };
-    }
-
-    /**
-     * Connect through `backend` instead, if the open connection may be left.
-     * Returns the check; the settings change only when it allows.
-     */
-    async useBackend(backend: Backend): Promise<LeaveCheck> {
-        if (this.deps.settings.get(CONNECTION_SETTINGS).backend === backend) {
-            return { allowed: true, setAside: null };
-        }
-        const check = await this.mayLeave();
-        if (check.allowed) {
-            await this.deps.settings.update(CONNECTION_SETTINGS, { backend });
-        }
-        return check;
-    }
-
-    /**
-     * Open the database desktop Zotero now serves instead of the stored one
-     * ("Use this Zotero"), if the open connection may be left. The write
-     * key belonged to the other database and is dropped.
-     */
-    async useOtherZotero(): Promise<LeaveCheck> {
-        const other = this.zotero.other;
-        if (other === null) return { allowed: true, setAside: null };
-        const check = await this.mayLeave();
-        if (check.allowed) {
-            await this.deps.settings.update(CONNECTION_SETTINGS, {
-                localAccount: { ...other },
-                zoterolocalkey: "",
-            });
-        }
-        return check;
+        if (pending.pushCount === 0 && pending.conflictCount === 0) return true;
+        return confirm(pending);
     }
 
     /**
@@ -657,28 +645,6 @@ export class ConnectionManager implements Disposable {
             });
         }
         this.showConnected();
-    }
-
-    /** Whether the open connection could sync now (for rule Z3). */
-    private async canSync(): Promise<boolean> {
-        const values = this.deps.settings.get(CONNECTION_SETTINGS);
-        const serving = this.serving;
-        if (serving === null) return false;
-        if (serving.info.backend === "local") {
-            if (values.zoterolocalkey === "") return false;
-            await this.checkLocal(serving.info.serverID);
-            return this.zotero.state === "answering";
-        }
-        if (this.keyRejected || values.zoteroapikey === "") return false;
-        try {
-            await this.deps.verifyWebKey(values.zoteroapikey);
-            return true;
-        } catch (error) {
-            if (codeOf(error) === ZotFlowErrorCode.AUTH_INVALID) {
-                this.keyRejected = true;
-            }
-            return false;
-        }
     }
 
     /** The desktop Zotero database the settings name, or the open one. */

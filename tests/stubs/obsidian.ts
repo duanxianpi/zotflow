@@ -26,6 +26,8 @@ export class Modal {
     }
 }
 
+export class ConfirmationModal extends Modal {}
+
 export function requestUrl(): never {
     return notAvailable("requestUrl");
 }
