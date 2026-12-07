@@ -43,3 +43,29 @@ export async function putAccount(
         }
     });
 }
+
+/**
+ * Keep the account's row under the fixed name `name`. 1.x, and 1.8's first
+ * builds, named it by the raw API key: such a row of `userID` (the one of
+ * `apiKey`, if there are several) takes the new name, and the account's
+ * rows under keys go, so none of its keys stays in the database. Rows of
+ * other accounts are not this connection's: a 1.x vault may still use
+ * `zotflow-dev` with one.
+ */
+export async function adoptAccountRow(
+    db: ZotFlowDB,
+    name: string,
+    userID: number,
+    apiKey: string,
+): Promise<void> {
+    await db.transaction("rw", db.keys, async () => {
+        const byKey = (await db.keys.toArray()).filter(
+            (row) => row.userID === userID && row.key !== name,
+        );
+        const row = byKey.find((r) => r.key === apiKey) ?? byKey[0];
+        if (row === undefined) return;
+        if ((await db.keys.get(name)) === undefined)
+            await db.keys.put({ ...row, key: name });
+        await db.keys.bulkDelete(byKey.map((r) => r.key));
+    });
+}

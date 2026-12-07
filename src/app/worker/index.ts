@@ -98,7 +98,7 @@ async function buildConnection(
     const sync = createSyncLayer({
         store: connection.db,
         backend: connection.backend,
-        accountKey: () => connection.accountKey(),
+        accountRow: connection.accountRow,
         modes: state.syncModes,
         tasks,
         log: logTo(scope, "Sync"),

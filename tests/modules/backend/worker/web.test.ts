@@ -50,6 +50,19 @@ beforeEach(() => {
 
 afterEach(() => server.restore());
 
+describe("account", () => {
+    test("asks for every group, page by page (A8)", async () => {
+        server.account.groups = Array.from({ length: 230 }, (_, i) => i + 10);
+
+        const { groups } = await backend().account();
+
+        expect(groups.map((g) => g.id)).toEqual(server.account.groups);
+        expect(
+            server.requestsFor("/groups").map((r) => r.query.get("start")),
+        ).toEqual(["0", "100", "200"]);
+    });
+});
+
 /** The ZotFlowError a rejection carries. */
 async function failure(promise: Promise<unknown>): Promise<ZotFlowError> {
     const error = await promise.then(

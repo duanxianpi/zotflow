@@ -47,8 +47,8 @@ export interface ItemsRemoved {
 export interface SyncLayerDeps {
     store: ZotFlowDB;
     backend: Backend;
-    /** The key the account row is stored under: the raw API key on the Web (1.x). */
-    accountKey: () => string;
+    /** The name the account's row is stored under. */
+    accountRow: string;
     /** Each library's sync mode, as the main thread last pushed it. */
     modes: SyncModes;
     tasks: TaskManager;
@@ -82,9 +82,8 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
     const onItemsRemoved = (libraryID: number, rows: AnyIDBZoteroItem[]) =>
         itemsRemoved.run({ libraryID, rows });
 
-    const libraries = new LibraryModes(modes, () =>
-        store.keys.get(deps.accountKey()),
-    );
+    const account = () => store.keys.get(deps.accountRow);
+    const libraries = new LibraryModes(modes, account);
     const onChanged = (libraryID: number) => deps.changed([libraryID]);
     const engine = new SyncEngine({
         store,
@@ -104,12 +103,14 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
 
     const refreshAccount = async (signal?: AbortSignal) => {
         const facts = await backend.account(signal);
-        return storeAccount(store, deps.accountKey(), facts);
+        return storeAccount(store, deps.accountRow, facts);
     };
-    const ensureAccount = async (signal: AbortSignal) => {
-        if ((await store.keys.get(deps.accountKey())) === undefined) {
-            await refreshAccount(signal);
-        }
+    // Every sync starts with what the account may use now: groups joined or
+    // left, names and the key's access change on the server only.
+    const beforeSync = async (signal: AbortSignal) => {
+        // Offline, the engine says so itself.
+        if (backend.kind === "web" && !navigator.onLine) return;
+        await refreshAccount(signal);
     };
 
     return {
@@ -128,7 +129,7 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
                             engine,
                             afterSync,
                             libraryID,
-                            ensureAccount,
+                            beforeSync,
                         ),
                 );
             },
@@ -142,11 +143,7 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
                 };
             },
             async libraries() {
-                return libraryRows(
-                    store,
-                    await store.keys.get(deps.accountKey()),
-                    modes,
-                );
+                return libraryRows(store, await account(), modes);
             },
             async countRemoteChanges(libraryID) {
                 const library = await store.libraries.get(libraryID);

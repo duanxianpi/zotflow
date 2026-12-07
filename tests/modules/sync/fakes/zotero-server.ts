@@ -38,6 +38,8 @@ import {
     ITEM_TYPES_WITH_CREATORS,
 } from "common/zotero/item-type-fields";
 
+import type { ZoteroKeyAccess } from "common/zotero/api";
+
 const API_HOST = "api.zotero.org";
 const LOCAL_HOST = "127.0.0.1:23119";
 
@@ -161,6 +163,8 @@ export interface FakeZoteroServerOptions {
     userID?: number;
     /** Group ids reported as joined by the key. Defaults to none. */
     joinedGroups?: number[];
+    /** What the key may do. Defaults to everything. */
+    access?: ZoteroKeyAccess;
     /** Username reported by `/keys/current`. */
     username?: string;
 }
@@ -172,6 +176,16 @@ export interface FakeZoteroServer {
     install(): void;
     /** Put the original `globalThis.fetch` back. */
     restore(): void;
+    /**
+     * The account as `/keys/current` and `/groups` report it; change it in
+     * place. `userID` (Local): the signed-in user, 0 for none.
+     */
+    readonly account: {
+        groups: number[];
+        groupNames: Map<number, string>;
+        access: ZoteroKeyAccess;
+        userID: number;
+    };
     /** Every request the client made, in order. */
     readonly requests: RecordedRequest[];
     /** Requests whose path contains `needle`. */
@@ -311,7 +325,17 @@ export function createFakeZoteroServer(
     const serverID = options.serverID ?? "FAKESERVER01";
     const apiKey = options.apiKey;
     const userID = options.userID ?? 1;
-    const joinedGroups = options.joinedGroups ?? [];
+    const account = {
+        groups: options.joinedGroups ?? [],
+        groupNames: new Map<number, string>(),
+        access: options.access ?? {
+            user: { library: true, files: true, notes: true, write: true },
+            groups: { all: { library: true, write: true } },
+        },
+        userID,
+    };
+    const groupName = (id: number) =>
+        account.groupNames.get(id) ?? `Group ${id}`;
 
     const libraries = new Map<number, LibraryState>();
     const requests: RecordedRequest[] = [];
@@ -494,15 +518,7 @@ export function createFakeZoteroServer(
                     userID,
                     username: options.username ?? "test-user",
                     displayName: "Test User",
-                    access: {
-                        user: {
-                            library: true,
-                            files: true,
-                            notes: true,
-                            write: true,
-                        },
-                        groups: { all: { library: true, write: true } },
-                    },
+                    access: account.access,
                 },
                 0,
             );
@@ -522,7 +538,7 @@ export function createFakeZoteroServer(
 
         if (rest === "/groups" && local) {
             const response = json(
-                joinedGroups.map((id) => ({
+                account.groups.map((id) => ({
                     id,
                     version: 1,
                     links: {},
@@ -530,7 +546,7 @@ export function createFakeZoteroServer(
                     data: {
                         id,
                         version: 1,
-                        name: `Group ${id}`,
+                        name: groupName(id),
                         description: "",
                     },
                 })),
@@ -538,17 +554,23 @@ export function createFakeZoteroServer(
             );
             response.headers.set(
                 "Link",
-                `<http://${LOCAL_HOST}/api/users/0/groups>; rel="last", <https://www.zotero.org/users/${userID}/groups>; rel="alternate"`,
+                `<http://${LOCAL_HOST}/api/users/0/groups>; rel="last"` +
+                    (account.userID === 0
+                        ? ""
+                        : `, <https://www.zotero.org/users/${account.userID}/groups>; rel="alternate"`),
             );
             return response;
         }
 
         if (rest === "/groups") {
+            // 25 a page by default, 100 at most (dataserver).
+            const limit = Math.min(Number(query.get("limit") ?? 25), 100);
+            const start = Number(query.get("start") ?? 0);
             return json(
-                joinedGroups.map((id) => ({
+                account.groups.slice(start, start + limit).map((id) => ({
                     id,
                     version: 1,
-                    data: { id, name: `Group ${id}`, type: "Private" },
+                    data: { id, name: groupName(id), type: "Private" },
                 })),
                 lib.version,
             );
@@ -975,6 +997,7 @@ export function createFakeZoteroServer(
 
     return {
         library: handle,
+        account,
         saveState() {
             return structuredClone([...libraries.values()]);
         },

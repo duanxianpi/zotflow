@@ -5,7 +5,7 @@
 import Dexie from "dexie";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { LOCAL_ACCOUNT_ROW, openConnection } from "modules/connection/worker";
+import { ACCOUNT_ROWS, openConnection } from "modules/connection/worker";
 
 import type {
     LocalConnectionConfig,
@@ -54,7 +54,7 @@ async function open(config: WebConnectionConfig | LocalConnectionConfig) {
 }
 
 describe("openConnection", () => {
-    test("the Web: its database, the Web backend, the key as account row", async () => {
+    test("the Web: its database, the Web backend, the account row under a fixed name", async () => {
         const connection = await open(WEB);
 
         expect(connection.facade.info()).toEqual({
@@ -65,11 +65,59 @@ describe("openConnection", () => {
             legacyDb: false,
         });
         expect(connection.backend.kind).toBe("web");
-        expect(connection.accountKey()).toBe("K1");
+        expect(connection.accountRow).toBe(ACCOUNT_ROWS.web);
+    });
 
-        connection.update({ ...WEB, apiKey: "K2" });
+    test("a row named by the API key takes the fixed name; no key stays", async () => {
+        const first = await open(WEB);
+        const row = (key: string, userID: number, username: string) => ({
+            key,
+            userID,
+            username,
+            displayName: "",
+            access: {},
+            joinedGroups: [5],
+        });
+        await first.db.keys.bulkPut([
+            row("A-REPLACED-KEY", 7, "before"),
+            row("K1", 7, "alice"),
+            // Another account's, which a 1.x vault may still use.
+            row("OTHERS", 8, "bob"),
+        ]);
+        first.dispose();
 
-        expect(connection.accountKey()).toBe("K2");
+        const { db } = await open(WEB);
+
+        expect(await db.keys.get(ACCOUNT_ROWS.web)).toMatchObject({
+            userID: 7,
+            username: "alice",
+            joinedGroups: [5],
+        });
+        expect((await db.keys.toArray()).map((r) => r.key).sort()).toEqual([
+            "OTHERS",
+            ACCOUNT_ROWS.web,
+        ]);
+    });
+
+    test("a newer row under the fixed name is kept", async () => {
+        const first = await open(WEB);
+        const row = {
+            userID: 7,
+            displayName: "",
+            access: {},
+            joinedGroups: [],
+        };
+        await first.db.keys.bulkPut([
+            { ...row, key: "K1", username: "old" },
+            { ...row, key: ACCOUNT_ROWS.web, username: "new" },
+        ]);
+        first.dispose();
+
+        const { db } = await open(WEB);
+
+        expect((await db.keys.toArray()).map((r) => r.username)).toEqual([
+            "new",
+        ]);
     });
 
     test("desktop Zotero: the database named for Zotero's, the Local backend", async () => {
@@ -83,7 +131,7 @@ describe("openConnection", () => {
             legacyDb: false,
         });
         expect(connection.backend.kind).toBe("local");
-        expect(connection.accountKey()).toBe(LOCAL_ACCOUNT_ROW);
+        expect(connection.accountRow).toBe(ACCOUNT_ROWS.local);
         expect(connection.backend.capabilities.write).toBe(false);
     });
 
@@ -94,6 +142,6 @@ describe("openConnection", () => {
 
         expect(connection.backend.capabilities.write).toBe(true);
         expect(connection.facade.info().userID).toBe(7);
-        expect(connection.accountKey()).toBe(LOCAL_ACCOUNT_ROW);
+        expect(connection.accountRow).toBe(ACCOUNT_ROWS.local);
     });
 });

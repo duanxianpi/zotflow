@@ -5,7 +5,7 @@
  * argument: the connection layer opens it and passes it on.
  */
 export { ZotFlowDB, getCombinations } from "modules/store/worker/db";
-export { putAccount } from "modules/store/worker/account";
+export { adoptAccountRow, putAccount } from "modules/store/worker/account";
 export { claimOwner, claimStore } from "modules/store/worker/claim";
 export type { ClaimOwner } from "modules/store/worker/claim";
 export {

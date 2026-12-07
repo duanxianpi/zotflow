@@ -1,7 +1,7 @@
 /**
  * The sync task and the sync layer around it: what the Activity Center
  * shows of a sync, what runs after one, and the facade's bookkeeping
- * (one sync per scope, the account on demand, `sync.changed`).
+ * (one sync per scope, the account first, `sync.changed`).
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
 import { TaskManager } from "modules/tasks/worker";
@@ -12,7 +12,7 @@ import {
     noteBearingItems,
     SyncTask,
 } from "modules/sync/worker";
-import { WebBackend } from "modules/backend/worker";
+import { LocalBackend, WebBackend } from "modules/backend/worker";
 import { ZoteroWebApi } from "modules/backend/worker";
 import { db, resetDb, seedItem, seedLibrary } from "../fakes/db";
 import { createFakeLog } from "../fakes/log";
@@ -445,6 +445,7 @@ describe("note-bearing items", () => {
 });
 
 describe("the sync layer", () => {
+    const ROW = "web";
     let server: FakeZoteroServer;
     let updates: ITaskInfo[];
     let changed: number[][];
@@ -482,7 +483,7 @@ describe("the sync layer", () => {
                 log: host.log,
                 sleep,
             }),
-            accountKey: () => API_KEY,
+            accountRow: ROW,
             modes: syncModes,
             tasks,
             log: host.log,
@@ -499,14 +500,14 @@ describe("the sync layer", () => {
         return tasks.getTasks().find((t) => t.id === id)!;
     };
 
-    test("a sync stores the account first when it is not known", async () => {
+    test("a sync stores the account first", async () => {
         const { sync, tasks } = layer();
         server.library(USER_ID).addItem({ key: "AAAAAAAA" });
 
         const info = await finished(tasks, sync.sync.sync());
 
         expect(info.status).toBe("completed");
-        expect(await db.keys.get(API_KEY)).toMatchObject({
+        expect(await db.keys.get(ROW)).toMatchObject({
             userID: USER_ID,
             joinedGroups: [777],
         });
@@ -516,10 +517,95 @@ describe("the sync layer", () => {
         ]);
         expect(await db.items.count()).toBe(1);
         expect(server.requestsFor("/keys/current")).toHaveLength(1);
+    });
 
-        // Known now: the next sync asks no more.
+    test("every sync takes the account as it is then (A7)", async () => {
+        const { sync, tasks } = layer({});
         await finished(tasks, sync.sync.sync());
-        expect(server.requestsFor("/keys/current")).toHaveLength(1);
+        server.library(888, "group").addItem({ key: "NEWGROUP" });
+
+        // Joined one, left one, and renamed.
+        server.account.groups = [888];
+        server.account.groupNames.set(888, "Joined");
+        server.clearRequests();
+        await finished(tasks, sync.sync.sync());
+
+        const names = async () =>
+            (await sync.sync.libraries()).map((r) => [r.id, r.name, r.mode]);
+        expect(await names()).toEqual([
+            [USER_ID, "My Library", "bidirectional"],
+            [888, "Joined", "bidirectional"],
+        ]);
+        expect(await db.items.get([888, "NEWGROUP"])).toBeDefined();
+        expect(server.requestsFor("/groups/777")).toEqual([]);
+
+        // The name and the key's access change too.
+        server.account.groupNames.set(888, "Renamed");
+        server.account.access = {
+            user: { library: true, files: true, notes: true, write: true },
+            groups: { all: { library: true, write: false } },
+        };
+        await finished(tasks, sync.sync.sync());
+        expect(await names()).toEqual([
+            [USER_ID, "My Library", "bidirectional"],
+            [888, "Renamed", "readonly"],
+        ]);
+    });
+
+    test("a Zotero that signs in later keeps library 0 (B12)", async () => {
+        server.restore();
+        server = createFakeZoteroServer({
+            flavor: "local",
+            serverID: "FAKESERVER01",
+            apiKey: API_KEY,
+            userID: USER_ID,
+        });
+        server.install();
+        server.account.userID = 0;
+        const tasks = new TaskManager((info) => updates.push(info), host.log);
+        const syncModes = new SyncModes();
+        syncModes.set({});
+        const { sync } = createSyncLayer({
+            store: db,
+            backend: new LocalBackend({
+                fetch: (url, init) => globalThis.fetch(url, init),
+                serverID: "FAKESERVER01",
+                apiKey: () => API_KEY,
+                log: host.log,
+            }),
+            accountRow: "local",
+            modes: syncModes,
+            tasks,
+            log: host.log,
+            changed: () => {},
+        });
+        server.library(USER_ID).addItem({ key: "AAAAAAAA" });
+        await finished(tasks, sync.sync());
+        expect(await db.items.get([0, "AAAAAAAA"])).toBeDefined();
+
+        server.account.userID = USER_ID;
+        server.library(USER_ID).addItem({ key: "BBBBBBBB" });
+        await finished(tasks, sync.sync());
+
+        expect((await sync.libraries()).map((r) => r.id)).toEqual([0]);
+        expect(
+            (await db.items.toArray()).map((i) => [i.libraryID, i.key]),
+        ).toEqual([
+            [0, "AAAAAAAA"],
+            [0, "BBBBBBBB"],
+        ]);
+    });
+
+    test("a sync of a group the account left does nothing", async () => {
+        const { sync, tasks } = layer({ 777: "bidirectional" });
+        await finished(tasks, sync.sync.sync());
+        server.account.groups = [];
+        server.clearRequests();
+
+        const info = await finished(tasks, sync.sync.sync(777));
+
+        expect(info.result).toMatchObject({ successCount: 0, failCount: 0 });
+        expect(server.requestsFor("/groups/777")).toEqual([]);
     });
 
     test("nothing syncs before the modes are known: one may be ignored", async () => {

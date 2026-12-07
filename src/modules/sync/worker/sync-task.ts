@@ -26,7 +26,7 @@ export class SyncTask extends BaseTask {
         private readonly engine: SyncEngine,
         private readonly afterSync: Listeners<AfterSync>,
         private readonly libraryId?: number,
-        /** Runs first: makes sure the account is known. */
+        /** Runs first: asks the server for the account as it is now. */
         private readonly beforeSync?: (signal: AbortSignal) => Promise<void>,
     ) {
         super("sync", log);

@@ -17,9 +17,13 @@ function nowSeconds(): string {
 }
 
 /**
- * Store what the server said about the account: its key row (under
- * `rowKey`, the raw API key on the Web, as 1.x stored it), its groups and
- * their libraries (`putAccount`). Returns the key row.
+ * Store what the server said about the account: its row (under the fixed
+ * name `rowKey`), its groups and their libraries (`putAccount`). Returns
+ * the row.
+ *
+ * The personal library keeps the ID it was first stored under: desktop
+ * Zotero signed in to no account is user 0, and stays library 0 here when
+ * it signs in later (`/users/0` keeps working; decision of 2026-12-07).
  */
 export async function storeAccount(
     store: ZotFlowDB,
@@ -27,9 +31,10 @@ export async function storeAccount(
     facts: AccountFacts,
     now: () => string = nowSeconds,
 ): Promise<IDBZoteroKey> {
+    const stored = await store.keys.get(rowKey);
     const row: IDBZoteroKey = {
         key: rowKey,
-        userID: facts.userID,
+        userID: stored?.userID ?? facts.userID,
         username: facts.username,
         displayName: facts.displayName,
         access: facts.access,

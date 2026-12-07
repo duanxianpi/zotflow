@@ -10,6 +10,8 @@ import {
     openConnectionStore,
     openLocalStore,
 } from "modules/connection/worker/stores";
+import { adoptAccountRow } from "modules/store/worker";
+import { errorMessage } from "common/error";
 
 import type { Backend, BackendLog, LocalFetch } from "modules/backend/worker";
 import type {
@@ -29,8 +31,8 @@ export type ConnectionLog = (
     details?: Record<string, unknown>,
 ) => void;
 
-/** The key row of a desktop Zotero connection's account (one per database). */
-export const LOCAL_ACCOUNT_ROW = "local";
+/** The name of the account's row, by backend (one per database). */
+export const ACCOUNT_ROWS = { web: "web", local: "local" } as const;
 
 /** The global facade for Web API keys. */
 export function createWebKeys(): WebKeysFacade {
@@ -73,8 +75,8 @@ export interface OpenConnection {
     readonly facade: ConnectionFacade;
     readonly db: ZotFlowDB;
     readonly backend: Backend;
-    /** The key the account row is stored under (sync's `accountKey`). */
-    accountKey(): string;
+    /** The name the account's row is stored under. */
+    readonly accountRow: string;
     /** Take new credentials of the same connection. */
     update(config: ConnectionConfig): void;
     /** Close the database. */
@@ -113,7 +115,20 @@ export async function openConnection(
 
     if (config.backend === "web") {
         const web = new ZoteroWebApi(config.apiKey);
-        let apiKey = config.apiKey;
+        try {
+            await adoptAccountRow(
+                store.db,
+                ACCOUNT_ROWS.web,
+                config.userID,
+                config.apiKey,
+            );
+        } catch (error) {
+            // Not needed to work: a sync stores the row anew, and the next
+            // open tries again.
+            deps.log("warn", "Could not rename the account's row", {
+                error: errorMessage(error),
+            });
+        }
         return {
             facade,
             db: store.db,
@@ -122,11 +137,9 @@ export async function openConnection(
                 log: deps.backendLog,
                 sleep: deps.sleep,
             }),
-            // 1.x stored the account row under the raw API key.
-            accountKey: () => apiKey,
+            accountRow: ACCOUNT_ROWS.web,
             update(next) {
                 if (next.backend !== "web") return;
-                apiKey = next.apiKey;
                 web.setKey(next.apiKey);
             },
             dispose,
@@ -144,7 +157,7 @@ export async function openConnection(
             log: deps.backendLog,
             onWriteRefused: deps.onWriteRefused,
         }),
-        accountKey: () => LOCAL_ACCOUNT_ROW,
+        accountRow: ACCOUNT_ROWS.local,
         update(next) {
             if (next.backend !== "local") return;
             writeKey = next.writeKey;

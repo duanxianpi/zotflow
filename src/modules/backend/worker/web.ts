@@ -28,6 +28,9 @@ const CONTEXT = "WebBackend";
 /** Waits after a 429 or 503 without a server delay, in seconds (Zotero's `rateDelayIntervals`). */
 const RATE_DELAYS_S = [30, 60, 300];
 
+/** Groups per request (API limit). */
+const GROUPS_PAGE = 100;
+
 export type BackendLog = (
     level: "debug" | "info" | "warn" | "error",
     message: string,
@@ -89,13 +92,7 @@ export class WebBackend implements Backend {
                 signal,
             )
         ).getData() as ZoteroKey;
-        const groups = (
-            await this.request(
-                (c) => c.library("user", key.userID).groups().get(),
-                "Fetching the groups",
-                signal,
-            )
-        ).getData() as ZoteroGroup[];
+        const groups = await this.groups(key.userID, signal);
         return {
             userID: key.userID,
             username: key.username,
@@ -103,6 +100,29 @@ export class WebBackend implements Backend {
             access: key.access ?? {},
             groups,
         };
+    }
+
+    /** Every group of the user: the server answers 25 unless asked for more. */
+    private async groups(
+        userID: number,
+        signal?: AbortSignal,
+    ): Promise<ZoteroGroup[]> {
+        const found = new Map<number, ZoteroGroup>();
+        for (let start = 0; ; start += GROUPS_PAGE) {
+            const page = (
+                await this.request(
+                    (c) =>
+                        c
+                            .library("user", userID)
+                            .groups()
+                            .get({ limit: GROUPS_PAGE, start }),
+                    "Fetching the groups",
+                    signal,
+                )
+            ).getData() as ZoteroGroup[];
+            for (const group of page) found.set(group.id, group);
+            if (page.length < GROUPS_PAGE) return [...found.values()];
+        }
     }
 
     itemVersions(
