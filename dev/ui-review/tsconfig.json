@@ -1,0 +1,14 @@
+{
+    // The UI review (`npm run live:ui`): a plugin for the test vault only,
+    // type-checked so that a dialog's example follows the dialog.
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "outDir": "../../node_modules/.cache/tsc/ui-review"
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "references": [
+        { "path": "../../tsconfig.neutral.json" },
+        { "path": "../../tsconfig.main.json" }
+    ]
+}

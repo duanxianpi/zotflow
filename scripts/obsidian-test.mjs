@@ -20,6 +20,8 @@
 //   launch                     start (or reuse) the instance, enable the plugin
 //   login                      enter ZOTFLOW_TEST_API_KEY in settings and verify it
 //   reload                     disable + re-enable the plugin (after a rebuild)
+//   ui                         open the UI review: every dialog and notice, shown
+//                              with a click (npm run live:ui; run again to update)
 //   eval '<js>'                evaluate in the main window (promises are awaited)
 //   screenshot [out] [window]  PNG of the main window, or of the window whose
 //                              title contains [window] (e.g. "Settings")
@@ -51,6 +53,7 @@ import {
     saveConfig,
     scaffoldVault,
 } from "./obsidian-harness.mjs";
+import { installUiReview, UI_REVIEW_ID } from "./ui-review.mjs";
 
 const SETUP_FLAGS = {
     "--vault": "vaultPath",
@@ -214,6 +217,22 @@ async function reload(h) {
     if (!ok) process.exitCode = 1;
 }
 
+async function ui(h) {
+    await installUiReview(h.config);
+    await launch(h);
+    const id = JSON.stringify(UI_REVIEW_ID);
+    const ok = await h.evaluate(`(async () => {
+        await app.plugins.disablePlugin(${id});
+        await app.plugins.loadManifests();
+        await app.plugins.enablePluginAndSave(${id});
+        return !!app.plugins.plugins[${id}];
+    })()`);
+    console.log(
+        ok ? "The UI review is open" : "The UI review could not be loaded",
+    );
+    if (!ok) process.exitCode = 1;
+}
+
 async function screenshot(h, out, title) {
     const file = resolve(
         out ?? join(LOCAL_DIR, "screenshots", `${Date.now()}.png`),
@@ -320,6 +339,7 @@ const commands = {
     launch,
     login,
     reload,
+    ui,
     eval: async (h) =>
         console.log(JSON.stringify(await h.evaluate(args.join(" ")), null, 2)),
     screenshot: (h) => screenshot(h, args[0], args[1]),

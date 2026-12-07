@@ -1,0 +1,129 @@
+import { ItemView, Plugin, setIcon } from "obsidian";
+import notices from "virtual:notices";
+
+import { ObsidianNotifier } from "app/main/notifier";
+
+import { DIALOGS } from "./dialogs";
+
+import type { NoticeType } from "app/main/context";
+
+const VIEW_TYPE = "zotflow-ui-review";
+
+const ICONS: Record<NoticeType, string> = {
+    info: "info",
+    success: "check-circle",
+    warning: "alert-triangle",
+    error: "alert-octagon",
+};
+
+/** "sync" for a place in modules/sync/, "app" for the rest of src/. */
+function moduleOf(place: string): string {
+    return /^modules\/([^/]+)\//.exec(place)?.[1] ?? "app";
+}
+
+/**
+ * Every dialog and notice of ZotFlow in one tab, each shown for real with a
+ * click. Nothing here reaches Zotero, the worker or the database.
+ */
+class ReviewView extends ItemView {
+    private readonly notifier = new ObsidianNotifier();
+
+    override getViewType(): string {
+        return VIEW_TYPE;
+    }
+
+    override getDisplayText(): string {
+        return "ZotFlow UI review";
+    }
+
+    override getIcon(): string {
+        return "eye";
+    }
+
+    override async onOpen(): Promise<void> {
+        const el = this.contentEl;
+        el.empty();
+        el.addClass("zotflow-ui-review");
+        this.dialogs(el);
+        this.notices(el);
+    }
+
+    private dialogs(el: HTMLElement): void {
+        el.createEl("h2", { text: "Dialogs" });
+        for (const dialog of DIALOGS) {
+            el.createEl("h3", { text: dialog.name });
+            el.createDiv({ cls: "review-place", text: dialog.file });
+            const cases = el.createDiv({ cls: "review-cases" });
+            for (const [name, open] of Object.entries(dialog.cases)) {
+                cases
+                    .createEl("button", { text: name })
+                    .addEventListener("click", () => open(this.app));
+            }
+        }
+    }
+
+    private notices(el: HTMLElement): void {
+        el.createEl("h2", { text: `Notices (${notices.length})` });
+        const byModule = new Map<string, typeof notices>();
+        for (const notice of notices) {
+            const name = moduleOf(notice.places[0] ?? "");
+            byModule.set(name, [...(byModule.get(name) ?? []), notice]);
+        }
+        for (const [name, list] of byModule) {
+            el.createEl("h3", { text: name });
+            for (const { type, message, link, places } of list) {
+                const row = el.createDiv({ cls: "review-notice" });
+                setIcon(
+                    row.createSpan({
+                        cls: `zotflow-notice-icon zotflow-notice-icon-${type}`,
+                        attr: { "aria-label": type },
+                    }),
+                    ICONS[type],
+                );
+                const text = row.createDiv({ cls: "review-text" });
+                for (const part of message.split(/(\{[^{}]*\})/)) {
+                    if (part.startsWith("{")) {
+                        text.createEl("code", { text: part });
+                    } else {
+                        text.appendText(part);
+                    }
+                }
+                if (link) {
+                    text.createSpan({
+                        cls: "review-link",
+                        text: ` ${link.text}`,
+                        attr: { "aria-label": link.href },
+                    });
+                }
+                text.createDiv({
+                    cls: "review-place",
+                    text: places.join(", "),
+                });
+                row.createEl("button", { text: "Show" }).addEventListener(
+                    "click",
+                    () => this.notifier.notify(type, message, link),
+                );
+            }
+        }
+    }
+}
+
+export default class UiReviewPlugin extends Plugin {
+    override onload(): void {
+        this.registerView(VIEW_TYPE, (leaf) => new ReviewView(leaf));
+        this.addCommand({
+            id: "open",
+            name: "Open",
+            callback: () => void this.open(),
+        });
+        this.app.workspace.onLayoutReady(() => void this.open());
+    }
+
+    private async open(): Promise<void> {
+        const { workspace } = this.app;
+        const leaf =
+            workspace.getLeavesOfType(VIEW_TYPE)[0] ?? workspace.getLeaf("tab");
+        await leaf.setViewState({ type: VIEW_TYPE, active: true });
+        await workspace.revealLeaf(leaf);
+    }
+}

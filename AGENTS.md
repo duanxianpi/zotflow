@@ -87,6 +87,19 @@ In a transaction:
 - Never start one inside another; `transact` and the store's operations
   refuse to.
 
+### Dialogs and notices
+
+`npm run live:ui` opens a tab in the test Obsidian that lists every dialog
+and notice and shows each with a click.
+
+- A notice needs nothing: `scripts/ui-scan.mjs` reads its texts from the
+  source. Give the text as a string, a constant or a function that returns
+  one, so that the scan can follow it.
+- A new dialog gets its cases in `dev/ui-review/dialogs.ts`, or a line in
+  `OPENED_ANY_TIME` there if everyday use opens it.
+
+`npm test` fails when a dialog is missing or a notice cannot be read.
+
 ## Working rule
 
 Ask the user before going ahead when:
@@ -103,4 +116,5 @@ Do not settle either on your own.
 npm run typecheck     # tsc -b over every project
 npm run build:plugin  # type-check main + worker, then esbuild
 npm test              # lint + typecheck + vitest + script tests
+npm run live:ui       # every dialog and notice, in the test Obsidian
 ```

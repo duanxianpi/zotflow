@@ -1,0 +1,30 @@
+.zotflow-ui-review {
+    user-select: text;
+}
+.zotflow-ui-review > * {
+    max-width: 60rem;
+    margin-inline: auto;
+}
+.zotflow-ui-review .review-place {
+    color: var(--text-faint);
+    font-size: var(--font-ui-smaller);
+}
+.zotflow-ui-review .review-cases {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--size-4-2);
+    margin-block: var(--size-4-2) var(--size-4-4);
+}
+.zotflow-ui-review .review-notice {
+    display: flex;
+    align-items: center;
+    gap: var(--size-4-3);
+    padding-block: var(--size-4-2);
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+.zotflow-ui-review .review-text {
+    flex: 1;
+}
+.zotflow-ui-review .review-link {
+    color: var(--text-accent);
+}
