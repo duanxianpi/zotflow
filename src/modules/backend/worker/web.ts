@@ -1,4 +1,8 @@
-import { errorStatus, webApiError } from "modules/backend/worker/http";
+import {
+    answerForLog,
+    errorStatus,
+    webApiError,
+} from "modules/backend/worker/http";
 
 import type { ApiChain, RequestOptions } from "zotero-api-client";
 import type { BackendCapabilities } from "modules/backend/worker/capabilities";
@@ -263,16 +267,25 @@ export class WebBackend implements Backend {
             } catch (error) {
                 const status = errorStatus(error);
                 const limited = status === 429 || status === 503;
-                if (!limited || attempt >= RATE_DELAYS_S.length) {
+                if (!limited) throw webApiError(error, CONTEXT, action);
+                // Why Zotero limits requests is only in its answer.
+                const details = { action, ...answerForLog(error) };
+                if (attempt >= RATE_DELAYS_S.length) {
+                    this.options.log(
+                        "warn",
+                        `Zotero still asks to slow down (${status}); giving up`,
+                        details,
+                    );
                     throw webApiError(error, CONTEXT, action);
                 }
                 const delay = serverDelay(error);
-                const wait = Number.isFinite(delay)
-                    ? delay
-                    : RATE_DELAYS_S[attempt]!;
+                const given = Number.isFinite(delay);
+                const wait = given ? delay : RATE_DELAYS_S[attempt]!;
                 this.options.log(
                     "warn",
-                    `Zotero asked to slow down (${status}); waiting ${wait}s`,
+                    `Zotero asked to slow down (${status}); waiting ${wait}s` +
+                        (given ? "" : " (it gave no delay)"),
+                    details,
                 );
                 await this.options.sleep(wait * 1000, signal);
             }

@@ -16,14 +16,19 @@ const KEY = "TESTKEY";
 const USER: LibraryRef = { type: "user", id: 1 };
 
 let server: FakeZoteroServer;
-let logs: { level: string; message: string }[];
+let logs: {
+    level: string;
+    message: string;
+    details?: Record<string, unknown>;
+}[];
 let sleeps: number[];
 
 function backend(apiKey = KEY): WebBackend {
     const api = new ZoteroWebApi(apiKey);
     return new WebBackend({
         client: () => api.client,
-        log: (level, message) => logs.push({ level, message }),
+        log: (level, message, details) =>
+            logs.push({ level, message, details }),
         sleep: (ms) => {
             sleeps.push(ms);
             return Promise.resolve();
@@ -184,10 +189,12 @@ describe("failures", () => {
         await backend().itemVersions(USER, 0);
 
         expect(sleeps).toEqual([7000]);
-        expect(logs).toContainEqual({
-            level: "warn",
-            message: "Zotero asked to slow down (429); waiting 7s",
-        });
+        expect(logs).toMatchObject([
+            {
+                level: "warn",
+                message: "Zotero asked to slow down (429); waiting 7s",
+            },
+        ]);
     });
 
     test("uses Zotero's own delays when the server gives none, then gives up", async () => {
@@ -197,6 +204,31 @@ describe("failures", () => {
             data: { status: 503 },
         });
         expect(sleeps).toEqual([30_000, 60_000, 300_000]);
+        expect(logs.map((l) => l.message)).toEqual([
+            "Zotero asked to slow down (503); waiting 30s (it gave no delay)",
+            "Zotero asked to slow down (503); waiting 60s (it gave no delay)",
+            "Zotero asked to slow down (503); waiting 300s (it gave no delay)",
+            "Zotero still asks to slow down (503); giving up",
+        ]);
+    });
+
+    test("logs what Zotero answered to a 429, never the API key", async () => {
+        server.failNext({
+            status: 429,
+            headers: { "X-Reason": `limit of ${KEY}`, "Set-Cookie": "id=1" },
+            body: `Too many requests for ${KEY}. ${"x".repeat(2000)}`,
+        });
+
+        await backend().itemVersions(USER, 0);
+
+        const { details } = logs[0]!;
+        expect(details).toMatchObject({
+            headers: { "x-reason": "limit of [API key]" },
+        });
+        expect(details!.body).toContain("Too many requests for [API key].");
+        expect(details!.body).toHaveLength(1000);
+        expect(JSON.stringify(logs)).not.toContain(KEY);
+        expect(JSON.stringify(logs)).not.toContain("id=1");
     });
 
     test("a rejected key is AUTH_INVALID and the error does not carry the key", async () => {

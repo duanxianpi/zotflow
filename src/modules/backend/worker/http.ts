@@ -12,6 +12,41 @@ export function errorStatus(error: unknown): number {
     return typeof status === "number" ? status : 0;
 }
 
+/** As much of an answer's body as a log entry keeps. */
+const MAX_LOGGED_BODY = 1000;
+
+/**
+ * What the server answered in a rejection from zotero-api-client, for the
+ * log: its headers and the start of its body. Nothing of the request, which
+ * carries the API key; should the answer repeat the key, it is blanked.
+ */
+export function answerForLog(error: unknown): {
+    headers: Record<string, string>;
+    body: string;
+} {
+    const { response, reason, options } = error as {
+        response?: { headers?: Headers };
+        reason?: unknown;
+        options?: { zoteroApiKey?: unknown };
+    };
+    const key = options?.zoteroApiKey;
+    const clean = (text: string) =>
+        typeof key === "string" && key !== ""
+            ? text.replaceAll(key, "[API key]")
+            : text;
+    const headers: Record<string, string> = {};
+    response?.headers?.forEach((value, name) => {
+        if (name !== "set-cookie") headers[name] = clean(value);
+    });
+    return {
+        headers,
+        body:
+            typeof reason === "string"
+                ? clean(reason).slice(0, MAX_LOGGED_BODY)
+                : "",
+    };
+}
+
 /**
  * A Zotero Web API failure as a ZotFlowError: 401 and 403 mean the key is
  * not accepted, 429 that Zotero asks us to slow down, no status that no
