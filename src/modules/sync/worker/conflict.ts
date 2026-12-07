@@ -39,7 +39,7 @@ import type {
     ResolveResult,
     ShownConflict,
 } from "modules/sync/protocol/conflicts";
-import type { SyncLog } from "modules/sync/worker/sync";
+import type { SyncLog } from "modules/sync/worker/library-run";
 
 /** Fields never shown in a conflict: identity, timestamps and ZotFlow-only flags. */
 const HIDDEN_FIELDS = new Set([

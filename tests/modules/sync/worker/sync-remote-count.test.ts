@@ -24,7 +24,9 @@ describe("countRemoteChanges", () => {
         lib.updateItem("AAAAAAAA", { title: "Changed" });
         lib.deleteItem("BBBBBBBB");
 
-        expect(await h.sync.countRemoteChanges("user", USER_ID)).toBe(3);
+        expect(
+            await h.sync.countRemoteChanges({ type: "user", id: USER_ID }),
+        ).toBe(3);
     });
 
     test("is zero after a sync", async () => {
@@ -32,7 +34,9 @@ describe("countRemoteChanges", () => {
         h.server.library(USER_ID).addItem({ key: "AAAAAAAA" });
         await h.sync.startSync();
 
-        expect(await h.sync.countRemoteChanges("user", USER_ID)).toBe(0);
+        expect(
+            await h.sync.countRemoteChanges({ type: "user", id: USER_ID }),
+        ).toBe(0);
     });
 
     test("stores nothing and leaves the cursor", async () => {
@@ -43,7 +47,7 @@ describe("countRemoteChanges", () => {
         const cursor = (await db.libraries.get(USER_ID))!.itemVersion;
 
         lib.addItem({ key: "BBBBBBBB" });
-        await h.sync.countRemoteChanges("user", USER_ID);
+        await h.sync.countRemoteChanges({ type: "user", id: USER_ID });
 
         expect(await db.items.count()).toBe(1);
         expect((await db.libraries.get(USER_ID))!.itemVersion).toBe(cursor);
@@ -54,7 +58,7 @@ describe("countRemoteChanges", () => {
         h.server.failNext({ status: 500 });
 
         await expect(
-            h.sync.countRemoteChanges("user", USER_ID),
+            h.sync.countRemoteChanges({ type: "user", id: USER_ID }),
         ).rejects.toThrow(/Could not check library/);
     });
 });

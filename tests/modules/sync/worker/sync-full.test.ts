@@ -4,6 +4,7 @@
  * one is decided in the transaction that marks it, on what it is by then.
  */
 import { afterEach, describe, expect, test } from "vitest";
+import { fullSync } from "modules/sync/worker/download";
 
 import { deleteLocalItems, mutateItem } from "modules/store/worker";
 import { beforeWrite, db } from "../fakes/db";
@@ -40,7 +41,7 @@ async function missing() {
 /** A full sync with `change` made after the candidates were found. */
 async function fullSyncWith(change: () => Promise<unknown>) {
     const ran = beforeWrite(change);
-    await h.sync.fullSync("user", USER_ID);
+    await fullSync(h.run());
     expect(ran()).toBe(true);
 }
 
@@ -48,7 +49,7 @@ async function fullSyncWith(change: () => Promise<unknown>) {
 describe.skipIf(BACKEND === "local")("an edited item to create again", () => {
     test("is marked for it when nothing changed", async () => {
         await missing();
-        await h.sync.fullSync("user", USER_ID);
+        await fullSync(h.run());
 
         expect(await row("NOTEAAAA")).toMatchObject({
             version: 0,

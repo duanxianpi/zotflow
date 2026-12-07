@@ -25,6 +25,7 @@ import type { Converter } from "modules/convert/worker";
 import type { AnyIDBZoteroItem } from "modules/store/core/schema";
 import type { ZoteroKeyAccess } from "common/zotero/api";
 import type { LibrarySyncMode } from "modules/sync/core/sync";
+import type { LibraryRun } from "modules/sync/worker/library-run";
 import type { FakeLog } from "./log";
 import type { FakeZoteroServer } from "./zotero-server";
 
@@ -53,6 +54,8 @@ export interface SyncHarnessOptions {
     omitKey?: boolean;
     /** Shows note HTML as Markdown in conflicts. */
     converter?: Converter;
+    /** Runs after each removal is noted in `removed`; may reject. */
+    onItemsRemoved?: () => Promise<void>;
     /** Local only: the write key ZotFlow holds (default: the server's). */
     localWriteKey?: () => string;
 }
@@ -65,6 +68,8 @@ export interface RemovedReport {
 
 export interface SyncHarness {
     sync: SyncEngine;
+    /** A run of the personal library, to call one phase of a sync with. */
+    run(): LibraryRun;
     server: FakeZoteroServer;
     /** The log every part writes to. */
     host: FakeLog;
@@ -158,7 +163,7 @@ export async function createSyncHarness(
     const removed: RemovedReport[] = [];
     const onItemsRemoved = (libraryID: number, rows: AnyIDBZoteroItem[]) => {
         removed.push({ libraryID, keys: rows.map((r) => r.key) });
-        return Promise.resolve();
+        return options.onItemsRemoved?.() ?? Promise.resolve();
     };
     const changed: number[] = [];
     const synced: number[] = [];
@@ -202,6 +207,7 @@ export async function createSyncHarness(
     let disposed = false;
     return {
         sync,
+        run: () => sync.run({ type: "user", id: USER_ID }),
         server,
         host,
         modes,

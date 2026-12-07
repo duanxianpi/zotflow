@@ -6,6 +6,7 @@
  * amount of fixture data will do on its own.
  */
 import { describe, test, expect, afterEach, vi } from "vitest";
+import { upload } from "modules/sync/worker/upload";
 import { db, seedItem } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
@@ -26,7 +27,7 @@ describe("upload called directly", () => {
             syncStatus: "created",
         });
 
-        expect(await h.sync.upload("user", USER_ID)).toBe("success");
+        expect(await upload(h.run())).toBe("success");
         expect(h.server.library(USER_ID).items.has("NEWITEM1")).toBe(true);
     });
 
@@ -41,9 +42,7 @@ describe("upload called directly", () => {
             syncStatus: "created",
         });
 
-        await expect(h.sync.upload("user", USER_ID)).rejects.toThrow(
-            /cannot upload changes/i,
-        );
+        await expect(upload(h.run())).rejects.toThrow(/cannot upload changes/i);
         expect(h.server.requests).toHaveLength(0);
     });
 
@@ -60,7 +59,7 @@ describe("upload called directly", () => {
             method: "POST",
         });
 
-        expect(await h.sync.upload("user", USER_ID)).toBe("library-conflict");
+        expect(await upload(h.run())).toBe("library-conflict");
         // Nothing was applied, so nothing is in flight.
         expect(await db.uploadJournal.count()).toBe(0);
     });
@@ -73,7 +72,7 @@ describe("upload called directly", () => {
             syncStatus: "synced",
         });
 
-        expect(await h.sync.upload("user", USER_ID)).toBe("nothing");
+        expect(await upload(h.run())).toBe("nothing");
         expect(h.server.requests).toHaveLength(0);
     });
 
@@ -85,7 +84,7 @@ describe("upload called directly", () => {
             syncStatus: "created",
         });
 
-        await h.sync.upload("user", USER_ID);
+        await upload(h.run());
 
         expect(h.server.requests).toHaveLength(0);
         expect((await db.items.get([777, "GROUPNEW"]))!.syncStatus).toBe(

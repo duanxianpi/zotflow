@@ -6,6 +6,7 @@
  * all (B3).
  */
 import { afterEach, describe, expect, test } from "vitest";
+import { fullSync } from "modules/sync/worker/download";
 
 import { deleteLocalItems, mutateItem } from "modules/store/worker";
 import { db, seedItem } from "../fakes/db";
@@ -473,11 +474,11 @@ describe("a library whose version went back (A6)", () => {
 
     test("nor does a full sync or a check for changes pass it over", async () => {
         await rewound();
-        await expect(h.sync.fullSync("user", USER_ID)).rejects.toMatchObject({
+        await expect(fullSync(h.run())).rejects.toMatchObject({
             code: "SERVER_BEHIND",
         });
         await expect(
-            h.sync.countRemoteChanges("user", USER_ID),
+            h.sync.countRemoteChanges({ type: "user", id: USER_ID }),
         ).rejects.toMatchObject({ code: "SERVER_BEHIND" });
         expect(await db.items.count()).toBe(2);
     });

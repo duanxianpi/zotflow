@@ -16,7 +16,7 @@ import type { AnyIDBZoteroItem } from "modules/store/core/schema";
 import type { ZotFlowDB } from "modules/store/worker";
 import type { ConflictsFacade, SyncFacade } from "modules/sync/protocol/rpc";
 import type { TaskManager } from "modules/tasks/worker";
-import type { SyncLog } from "modules/sync/worker/sync";
+import type { SyncLog } from "modules/sync/worker/library-run";
 import type { SyncModes } from "modules/sync/worker/settings";
 import type { AfterSync } from "modules/sync/worker/sync-task";
 
@@ -33,8 +33,8 @@ export { createSyncModesFacade, SyncModes } from "modules/sync/worker/settings";
 export type {
     SyncEngineDeps,
     SyncEngineOptions,
-    SyncLog,
 } from "modules/sync/worker/sync";
+export type { SyncLog } from "modules/sync/worker/library-run";
 export { noteBearingItems, SyncTask } from "modules/sync/worker/sync-task";
 export type { AfterSync } from "modules/sync/worker/sync-task";
 
@@ -154,7 +154,10 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
                         `Library ${libraryID} is not stored`,
                     );
                 }
-                return engine.countRemoteChanges(library.type, libraryID);
+                return engine.countRemoteChanges({
+                    type: library.type,
+                    id: libraryID,
+                });
             },
             async pendingWork() {
                 const total = { pushCount: 0, conflictCount: 0 };

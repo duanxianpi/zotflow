@@ -445,13 +445,12 @@ describe("item pull deletions", () => {
     });
 
     test("a removal hook that fails does not break the sync", async () => {
-        h = await createSyncHarness();
+        h = await createSyncHarness({
+            onItemsRemoved: () => Promise.reject(new Error("EPERM")),
+        });
         const lib = h.server.library(USER_ID);
         lib.addItem({ key: "ANNOTAT1" });
         await h.sync.startSync();
-        (
-            h.sync as unknown as { onItemsRemoved: () => Promise<void> }
-        ).onItemsRemoved = () => Promise.reject(new Error("EPERM"));
 
         lib.deleteItem("ANNOTAT1");
         const result = await h.sync.startSync();
