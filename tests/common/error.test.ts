@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     ZotFlowError,
     ZotFlowErrorCode,
+    cloneableDetails,
     deserializeZotFlowError,
     errorMessage,
     serializeZotFlowError,
@@ -108,5 +109,26 @@ describe("ZotFlowError codec", () => {
             big: "10",
             list: [1, "two", null],
         });
+    });
+});
+
+describe("cloneableDetails (D6)", () => {
+    it("leaves what can be cloned as it is", () => {
+        const details = { when: new Date(0), deep: { a: { b: { c: 1 } } } };
+        expect(cloneableDetails(details)).toEqual(details);
+        expect(cloneableDetails(undefined)).toBeUndefined();
+    });
+
+    it("turns the rest into text, and drops what throws", () => {
+        const details = {
+            n: 1,
+            fn: function named() {},
+            get broken() {
+                throw new Error("no");
+            },
+        };
+        const out = cloneableDetails(details);
+        expect(out).toEqual({ n: 1, fn: "[function named]" });
+        expect(() => structuredClone(out)).not.toThrow();
     });
 });

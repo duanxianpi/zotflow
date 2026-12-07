@@ -161,6 +161,31 @@ export function deserializeZotFlowError(
 const MAX_CLONE_DEPTH = 4;
 
 /**
+ * `details` of a log line as they can cross to the other thread: as they
+ * are if a structured clone takes them, else with what it refuses as text.
+ * Never throws.
+ */
+export function cloneableDetails(
+    details: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+    if (details === undefined) return undefined;
+    try {
+        return structuredClone(details);
+    } catch {
+        // Something in it cannot be cloned.
+    }
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(details)) {
+        try {
+            out[key] = toCloneable(details[key], 0);
+        } catch {
+            // A getter or proxy that throws; the rest still goes.
+        }
+    }
+    return out;
+}
+
+/**
  * `data` is free-form (`{ cause: error, path }`), and a structured clone
  * throws on functions, class instances with private state and cycles. Keep
  * what reads well in a log: primitives, arrays and plain objects to a few

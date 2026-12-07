@@ -15,7 +15,7 @@ import {
 } from "modules/sync/worker";
 import { createTasksFacade, TaskManager } from "modules/tasks/worker";
 import { createWebDav } from "modules/webdav/worker";
-import { ZotFlowError, ZotFlowErrorCode } from "common/error";
+import { cloneableDetails, ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { installErrorTransfer } from "app/protocol/error-transfer";
 import { abortableSleep } from "common/timers";
 
@@ -46,7 +46,7 @@ function logTo(scope: LayerScope, context: string) {
         details?: Record<string, unknown>,
     ): void => {
         void scope.host.log
-            .write(level, message, context, details)
+            .write(level, message, context, cloneableDetails(details))
             .catch(() => {});
     };
 }
