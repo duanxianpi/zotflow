@@ -9,10 +9,12 @@ const WITH_CREATORS = new Set(ITEM_TYPES_WITH_CREATORS);
 const TEXT_ANNOTATIONS = new Set(["highlight", "underline"]);
 
 /**
- * An item's data as the Web API sends it: desktop Zotero's Local API
- * leaves out empty fields (`""`, `[]`, `{}`), the Web API sends them. Filled
- * in on read, a field the user cleared comes back as `""`, not missing, so
- * the sync sees no change (decision of 2026-12-06).
+ * An item's data as the Web API sends it: desktop Zotero's Local API leaves
+ * out the item type's own text fields when empty (and `tags` and `relations`
+ * of an embedded note image), the Web API sends them. Filled in, a field the
+ * user cleared comes back as `""`, not missing, so the sync sees no change
+ * (decision of 2026-12-06). Zotero 10.0.10 sends the other fields below
+ * itself; filling them in costs nothing and does not depend on its version.
  *
  * What is filled: the item type's own fields; `tags` and `relations`;
  * `creators` for types that have creators; `collections` for top-level

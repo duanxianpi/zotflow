@@ -78,8 +78,8 @@ function filled(item: AnyZoteroItem): AnyZoteroItem {
  * interface: no `deleted` (a complete listing shows deletions), no account
  * key (reads need none; writes need a key the user grants in Zotero), versions
  * of its own (the database is named for the Zotero database, so they never
- * meet the Web's), and empty fields left out (filled in on every item it
- * answers with, fetched or written).
+ * meet the Web's), and empty text fields left out (filled in on every item
+ * it answers with, fetched or written).
  *
  * Every answer must come from the connection's Zotero database: one from
  * another (the user switched Zotero's data directory) fails with

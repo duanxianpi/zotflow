@@ -30,9 +30,13 @@
  * gets no answer; every answer carries `Zotero-Server-ID`; reads need no
  * key; a write needs the server ID (428 without, 412 for another) and the
  * key (401); no `/keys/current` or `/deleted` (404); `/users/0` is the
- * user; lists leave out trashed objects unless `includeTrashed=1`; empty
- * fields (`""`, `[]`, `{}`) are left out of item data.
+ * user; lists leave out trashed objects unless `includeTrashed=1`; an item
+ * type's own text fields are left out of item data when empty.
  */
+import {
+    ITEM_TYPE_FIELDS,
+    ITEM_TYPES_WITH_CREATORS,
+} from "common/zotero/item-type-fields";
 
 const API_HOST = "api.zotero.org";
 const LOCAL_HOST = "127.0.0.1:23119";
@@ -248,18 +252,24 @@ function typeError(fields: Record<string, unknown>): string | undefined {
     return undefined;
 }
 
-/** Item data as the Local API sends it: empty fields left out. */
-function withoutEmpty(data: Record<string, unknown>): Record<string, unknown> {
+/**
+ * Item data as the Local API sends it, in reads and write answers (measured
+ * on Zotero 10.0.10, 2026-12-06): the item type's own text fields left out
+ * when empty; lists and relations always there, but for embedded note
+ * images, which have no `tags` or `relations`.
+ */
+function localData(data: Record<string, unknown>): Record<string, unknown> {
+    const itemType = String(data.itemType);
     const out: Record<string, unknown> = {};
-    for (const [field, value] of Object.entries(data)) {
-        const empty =
-            value === "" ||
-            (Array.isArray(value) && value.length === 0) ||
-            (typeof value === "object" &&
-                value !== null &&
-                !Array.isArray(value) &&
-                Object.keys(value).length === 0);
-        if (!empty || field === "key") out[field] = value;
+    if (data.linkMode !== "embedded_image") {
+        out.tags = [];
+        out.relations = {};
+    }
+    if (ITEM_TYPES_WITH_CREATORS.includes(itemType)) out.creators = [];
+    if (!data.parentItem) out.collections = [];
+    Object.assign(out, data);
+    for (const field of ITEM_TYPE_FIELDS[itemType] ?? []) {
+        if (out[field] === "") delete out[field];
     }
     return out;
 }
@@ -593,7 +603,7 @@ export function createFakeZoteroServer(
                         if (include.includes("data")) {
                             out.data =
                                 local && isItems
-                                    ? withoutEmpty(entry.data)
+                                    ? localData(entry.data)
                                     : entry.data;
                         }
                         if (include.includes("csljson") && "csljson" in entry) {
@@ -772,7 +782,11 @@ export function createFakeZoteroServer(
                     };
                     lib.items.set(key, stored);
                     lib.deletedItems.delete(key);
-                    successful[slot] = { ...stored, meta: {} };
+                    successful[slot] = {
+                        ...stored,
+                        data: local ? localData(stored.data) : stored.data,
+                        meta: {},
+                    };
                     success[slot] = key;
                 });
 
@@ -817,7 +831,7 @@ export function createFakeZoteroServer(
                     version: entry.version,
                     library: entry.library,
                     meta: {},
-                    data: withoutEmpty(entry.data),
+                    data: localData(entry.data),
                     ...(include.includes("csljson") && "csljson" in entry
                         ? { csljson: entry.csljson }
                         : {}),
