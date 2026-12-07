@@ -214,8 +214,9 @@ function fieldChanged(field: string, a: unknown, b: unknown): boolean {
 /**
  * The fields of `obj` that differ from `base`, for a patch-mode upload
  * (Zotero's `toJSON({ mode: "patch", patchBase })`). A field `base` has and
- * `obj` lacks is cleared explicitly: `false` for the boolean-ish fields,
- * `""` otherwise.
+ * `obj` lacks is cleared explicitly: `false` for the boolean-ish fields, an
+ * empty list or map for those (the API refuses a string there), `""`
+ * otherwise.
  */
 export function patch(base: ObjectJSON, obj: ObjectJSON): ObjectJSON {
     const target: ObjectJSON = { ...obj };
@@ -236,6 +237,13 @@ export function patch(base: ObjectJSON, obj: ObjectJSON): ObjectJSON {
             case "parentItem":
             case "inPublications":
                 if (base[field]) target[field] = false;
+                break;
+            case "creators":
+            case "tags":
+                if (!isEmpty(base[field])) target[field] = [];
+                break;
+            case "relations":
+                if (!isEmpty(base[field])) target[field] = {};
                 break;
             default:
                 if (base[field] !== "") target[field] = "";

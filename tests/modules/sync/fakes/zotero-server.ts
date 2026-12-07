@@ -227,6 +227,27 @@ function inTrash(
     return false;
 }
 
+/**
+ * Why the Web API refuses a write whose list or map field has another type
+ * (dataserver's `Items.inc.php`), or nothing. Desktop Zotero lets some of
+ * these through; the fake refuses them in both flavors.
+ */
+function typeError(fields: Record<string, unknown>): string | undefined {
+    for (const field of ["creators", "tags", "collections"]) {
+        if (field in fields && !Array.isArray(fields[field]))
+            return `'${field}' property must be an array`;
+    }
+    const { relations } = fields;
+    if (
+        "relations" in fields &&
+        (typeof relations !== "object" ||
+            relations === null ||
+            (Array.isArray(relations) && relations.length > 0))
+    )
+        return "'relations' property must be an object";
+    return undefined;
+}
+
 /** Item data as the Local API sends it: empty fields left out. */
 function withoutEmpty(data: Record<string, unknown>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
@@ -699,6 +720,12 @@ export function createFakeZoteroServer(
                             };
                             return;
                         }
+                    }
+
+                    const mistyped = typeError(fields);
+                    if (mistyped) {
+                        failed[slot] = { code: 400, message: mistyped };
+                        return;
                     }
 
                     // A child needs its parent on the server, including one

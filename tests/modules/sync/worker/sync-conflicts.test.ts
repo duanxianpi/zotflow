@@ -443,6 +443,28 @@ describe("local and remote agree", () => {
         expect(await db.syncDeleteLog.count()).toBe(0);
     });
 
+    test("creators cleared remotely merge with a local edit of another field", async () => {
+        const lib = await harness();
+        lib.addItem({
+            key: "AAAAAAAA",
+            data: {
+                title: "t",
+                creators: [{ creatorType: "author", name: "X" }],
+            },
+        });
+        await h.sync.startSync();
+        await tag("AAAAAAAA", "mine");
+        lib.updateItem("AAAAAAAA", { creators: [] });
+
+        await h.sync.startSync();
+
+        expect(await conflict("AAAAAAAA")).toBeUndefined();
+        expect((await row("AAAAAAAA"))!.syncStatus).toBe("synced");
+        const server = lib.items.get("AAAAAAAA")!.data;
+        expect(server.creators).toEqual([]);
+        expect(server.tags).toEqual([{ tag: "mine" }]);
+    });
+
     test("the same change on both sides is no conflict", async () => {
         const lib = await harness();
         lib.addItem({ key: "AAAAAAAA", data: { title: "t" } });

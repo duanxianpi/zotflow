@@ -61,6 +61,16 @@ interface Request {
     ifUnmodifiedSinceVersion?: number;
 }
 
+/** An item Zotero answered with, its omitted fields filled in. */
+function filled(item: AnyZoteroItem): AnyZoteroItem {
+    return {
+        ...item,
+        data: fillOmittedFields(
+            item.data as unknown as Record<string, unknown>,
+        ),
+    } as unknown as AnyZoteroItem;
+}
+
 /**
  * Desktop Zotero's Local API (`127.0.0.1:23119/api`) as a backend.
  *
@@ -68,7 +78,8 @@ interface Request {
  * interface: no `deleted` (a complete listing shows deletions), no account
  * key (reads need none; writes need a key the user grants in Zotero), versions
  * of its own (the database is named for the Zotero database, so they never
- * meet the Web's), and empty fields left out (filled in on read).
+ * meet the Web's), and empty fields left out (filled in on every item it
+ * answers with, fetched or written).
  *
  * Every answer must come from the connection's Zotero database: one from
  * another (the user switched Zotero's data directory) fails with
@@ -177,15 +188,7 @@ export class LocalBackend implements Backend {
         );
         return {
             version: versionOf(response),
-            objects: objects.map(
-                (item) =>
-                    ({
-                        ...item,
-                        data: fillOmittedFields(
-                            item.data as unknown as Record<string, unknown>,
-                        ),
-                    }) as unknown as AnyZoteroItem,
-            ),
+            objects: objects.map(filled),
         };
     }
 
@@ -243,9 +246,18 @@ export class LocalBackend implements Backend {
             "Uploading items",
             signal,
         );
+        const body = (await response.json()) as WriteResponse;
         return {
             version: versionOf(response),
-            response: (await response.json()) as WriteResponse,
+            // A written item replaces the stored one, as a fetched one does.
+            response: {
+                ...body,
+                successful: Object.fromEntries(
+                    Object.entries(body.successful ?? {}).map(
+                        ([slot, item]) => [slot, filled(item)],
+                    ),
+                ),
+            },
         };
     }
 

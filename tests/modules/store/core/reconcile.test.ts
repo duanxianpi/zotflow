@@ -95,6 +95,25 @@ describe("patch(): ZotFlow uses", () => {
         });
     });
 
+    test("a missing list or map is cleared with an empty one, not a string", () => {
+        expect(
+            patch(
+                {
+                    creators: [{ creatorType: "author", name: "X" }],
+                    tags: [{ tag: "a" }],
+                    relations: { "dc:relation": ["uri"] },
+                },
+                {},
+            ),
+        ).toEqual({ creators: [], tags: [], relations: {} });
+    });
+
+    test("a missing list or map the base holds empty is not sent", () => {
+        expect(patch({ creators: [], tags: [], relations: {} }, {})).toEqual(
+            {},
+        );
+    });
+
     test("trashing sends deleted, restoring clears it", () => {
         expect(patch({ note: "n" }, { note: "n", deleted: true })).toEqual({
             deleted: true,

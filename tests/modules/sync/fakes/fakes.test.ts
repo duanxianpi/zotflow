@@ -324,6 +324,23 @@ describe("fake zotero server", () => {
         });
     });
 
+    test.each([
+        ["creators", "an array"],
+        ["tags", "an array"],
+        ["collections", "an array"],
+        ["relations", "an object"],
+    ])("a string for %s is a per-item 400", async (field, type) => {
+        const lib = server.library(1);
+        lib.addItem({ key: "AAAAAAAA" });
+        const { version } = lib.items.get("AAAAAAAA")!;
+        const res = await post([{ key: "AAAAAAAA", version, [field]: "" }]);
+        expect(res.body.failed["0"]).toEqual({
+            code: 400,
+            message: `'${field}' property must be ${type}`,
+        });
+        expect(lib.items.get("AAAAAAAA")!.version).toBe(version);
+    });
+
     test("a stale item version is a per-item 412; a missing item a 404", async () => {
         const lib = server.library(1);
         lib.addItem({ key: "AAAAAAAA" }); // v1

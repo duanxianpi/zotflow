@@ -246,6 +246,29 @@ describe("writing", () => {
         expect(post!.headers.get("If-Unmodified-Since-Version")).toBe("0");
     });
 
+    test("a written item comes back with its empty fields, as a fetched one does", async () => {
+        const b = backend();
+
+        const { response } = await b.writeItems(
+            USER,
+            [{ key: "AAAAAAAA", version: 0, itemType: "book", title: "t" }],
+            server.library(1).version,
+        );
+
+        const echo = response.successful!["0"]!.data;
+        expect(echo).toMatchObject({
+            title: "t",
+            extra: "",
+            creators: [],
+            tags: [],
+            relations: {},
+        });
+        const { objects } = await b.items(USER, ["AAAAAAAA"], {
+            csljson: false,
+        });
+        expect(echo).toEqual(objects[0]!.data);
+    });
+
     test("deletes several items with the library precondition", async () => {
         const lib = server.library(1);
         lib.addItem({ key: "AAAAAAAA" });
