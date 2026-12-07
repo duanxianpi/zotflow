@@ -178,8 +178,8 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
         },
         conflicts: {
             list: () => resolver.getItemConflicts(),
-            resolve: (libraryID, key, action, merged) =>
-                resolver.resolveItemConflict(libraryID, key, action, merged),
+            resolve: (shown, action, merged) =>
+                resolver.resolveItemConflict(shown, action, merged),
             resolveAll: (action) => resolver.resolveAllItemConflicts(action),
         },
         afterSync,

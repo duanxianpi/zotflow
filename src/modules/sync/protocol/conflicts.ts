@@ -13,6 +13,24 @@ export type ConflictAction = "keep-local" | "accept-remote";
 export type ConflictResolution =
     ConflictAction | "keep-local-copy" | "accept-remote-copy";
 
+/**
+ * The conflict the user decided on, as it was shown to them. If it is of
+ * another kind or in another group by now, the decision does not apply.
+ */
+export type ShownConflict = Pick<
+    ConflictItemInfo,
+    "libraryID" | "key" | "kind" | "group"
+>;
+
+/**
+ * What became of a resolution. `changed`: the conflict is no longer the one
+ * shown (another kind or group, or gone), so nothing was written; list the
+ * conflicts again and let the user decide anew.
+ */
+export interface ResolveResult {
+    status: "resolved" | "changed";
+}
+
 /** Where a merge takes a field from. */
 export type FieldMerge =
     /** Changed here only: the local value, uploaded. */

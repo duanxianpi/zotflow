@@ -8,7 +8,7 @@
  */
 import { describe, test, expect, afterEach } from "vitest";
 import { deleteLocalItems, mutateItem } from "modules/store/worker";
-import { db } from "../fakes/db";
+import { db, shownConflict } from "../fakes/db";
 import { createChildNote, deleteItems } from "../fakes/local-edits";
 import { BACKEND, createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
@@ -26,8 +26,11 @@ async function conflict(key: string) {
     return (await h.conflicts.getItemConflicts()).find((c) => c.key === key);
 }
 
-function resolve(key: string, action: ConflictAction) {
-    return h.conflicts.resolveItemConflict(USER_ID, key, action);
+async function resolve(key: string, action: ConflictAction) {
+    return h.conflicts.resolveItemConflict(
+        await shownConflict(USER_ID, key),
+        action,
+    );
 }
 
 function tag(key: string, value: string) {
@@ -415,8 +418,7 @@ describe("accepting a remote deletion", () => {
         h.removed.length = 0;
 
         await h.conflicts.resolveItemConflict(
-            USER_ID,
-            "IMAGE001",
+            await shownConflict(USER_ID, "IMAGE001"),
             "accept-remote",
         );
 

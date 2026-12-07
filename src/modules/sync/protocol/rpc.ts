@@ -2,6 +2,8 @@ import type {
     ConflictAction,
     ConflictItemInfo,
     ConflictResolution,
+    ResolveResult,
+    ShownConflict,
 } from "modules/sync/protocol/conflicts";
 import type { ItemDataJSON } from "modules/store/core/schema";
 import type { LibrarySyncMode } from "modules/sync/core/sync";
@@ -66,15 +68,18 @@ export interface ConflictsFacade {
     /** Every conflict, across libraries; a deletion group's members together. */
     list(): Promise<ConflictItemInfo[]>;
     /**
-     * Resolve one conflict, or a deletion group through one member.
-     * `merged` (Keep Local only): the data to keep, chosen per field.
+     * Resolve one conflict, or a deletion group through one member, if it is
+     * still the one `shown`. `merged` (Keep Local only): the data to keep,
+     * chosen per field.
      */
     resolve(
-        libraryID: number,
-        key: string,
+        shown: ShownConflict,
         action: ConflictResolution,
         merged?: ItemDataJSON,
-    ): Promise<void>;
-    /** Resolve every conflict one way where that way is open; returns how many. */
+    ): Promise<ResolveResult>;
+    /**
+     * Resolve every conflict one way where that way is open, but for those
+     * that change meanwhile; returns how many.
+     */
     resolveAll(action: ConflictAction): Promise<number>;
 }

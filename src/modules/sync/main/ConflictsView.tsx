@@ -2,6 +2,7 @@ import { Platform } from "obsidian";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 
 import { ConflictPanel, groupConflicts } from "modules/sync/main/ConflictPanel";
+import { resolveConflict } from "modules/sync/main/resolve-conflict";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
 import type {
@@ -10,13 +11,6 @@ import type {
 } from "modules/sync/protocol/conflicts";
 import type { ConflictEntry } from "modules/sync/main/ConflictPanel";
 import type { SyncActivity } from "modules/sync/main/sync-activity";
-
-const RESOLVED_LABEL: Record<ConflictResolution, string> = {
-    "keep-local": "kept local",
-    "accept-remote": "accepted remote",
-    "keep-local-copy": "kept local, all fields",
-    "accept-remote-copy": "accepted remote, all fields",
-};
 
 /** The Conflicts tab's badge: how many conflicts wait, kept current. */
 export function useConflictCount(sync: SyncActivity): number {
@@ -120,31 +114,10 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
 
     const handleResolve = useCallback(
         async (entry: ConflictItemInfo, action: ConflictResolution) => {
-            const { libraryID, key } = entry;
-            try {
-                await sync.conflicts.resolve(libraryID, key, action);
-                sync.log.log(
-                    "info",
-                    `Conflict resolved (${action}): ${key}`,
-                    "ConflictsView",
-                );
-                sync.notify.notify(
-                    "success",
-                    `Conflict resolved: ${RESOLVED_LABEL[action]}.`,
-                );
+            // Resolving a group member resolves the whole group; the reload
+            // moves on to the conflict that took its place.
+            if (await resolveConflict(sync, entry, action, refresh))
                 setHasResolvedConflicts(true);
-                // Resolving a group member resolves the whole group; the
-                // reload moves on to the conflict that took its place.
-                await refresh();
-            } catch (e) {
-                sync.log.log(
-                    "error",
-                    "Conflict resolution failed",
-                    "ConflictsView",
-                    e,
-                );
-                sync.notify.notify("error", "Failed to resolve conflict.");
-            }
         },
         [sync, refresh],
     );

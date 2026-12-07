@@ -292,7 +292,7 @@ class Run {
 
         this.trace.push(`resolve ${target.key} ${chosen}`);
         const before = new Set(conflicts.map((c) => c.key));
-        await service.resolveItemConflict(USER_ID, target.key, chosen);
+        await service.resolveItemConflict(target, chosen);
         const after = new Set(
             (await service.getItemConflicts()).map((c) => c.key),
         );

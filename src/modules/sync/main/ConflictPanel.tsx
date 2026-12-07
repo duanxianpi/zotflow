@@ -79,6 +79,11 @@ export function conflictId(
     return `${c.libraryID}:${c.key}`;
 }
 
+/** What a choice of resolution is for: it does not outlive a change of these. */
+export function choiceKey({ id, primary }: ConflictEntry): string {
+    return `${id}:${primary.kind}:${primary.group ?? ""}`;
+}
+
 function plural(n: number, one: string, many = `${one}s`): string {
     return `${n} ${n === 1 ? one : many}`;
 }
@@ -240,9 +245,10 @@ export const ConflictPanel: React.FC<{
     );
 
     const resolver = selected && (
-        // Keyed: a newly selected conflict starts with a fresh choice.
+        // Keyed: a newly selected conflict starts with a fresh choice, and so
+        // does one that became another kind of conflict.
         <ConflictResolver
-            key={selected.id}
+            key={choiceKey(selected)}
             entry={selected.primary}
             title={selected.title}
             members={selected.members}

@@ -32,6 +32,8 @@ import type {
     FieldMerge,
     ItemConflictType,
     ResolutionOutcome,
+    ResolveResult,
+    ShownConflict,
 } from "modules/sync/protocol/conflicts";
 import type { SyncLog } from "modules/sync/worker/sync";
 
@@ -161,23 +163,20 @@ export class ConflictResolver {
 
     /**
      * Resolves one conflict — or, for a member of a remote-deletion group,
-     * the whole group. `merged` (Keep Local only) is the data to keep when
-     * the user chose per field; by default the local side is kept as it is.
+     * the whole group — if it is still the one `shown`; else writes nothing
+     * and answers `changed`. `merged` (Keep Local only) is the data to keep
+     * when the user chose per field; by default the local side is kept as
+     * it is.
      */
     async resolveItemConflict(
-        libraryID: number,
-        key: string,
+        shown: ShownConflict,
         action: ConflictResolution,
         merged?: ItemDataJSON,
-    ): Promise<void> {
+    ): Promise<ResolveResult> {
+        const { libraryID, key } = shown;
         try {
-            const conflict = await this.store.syncConflicts.get([
-                libraryID,
-                key,
-            ]);
             if (
-                conflict &&
-                conflict.kind !== "changed" &&
+                shown.kind !== "changed" &&
                 (action === "keep-local-copy" ||
                     action === "accept-remote-copy")
             ) {
@@ -187,68 +186,49 @@ export class ConflictResolver {
                     `${action} applies to an item changed on both sides only`,
                 );
             }
-            if (!conflict) {
-                const row = await this.store.items.get([libraryID, key]);
-                if (!row) {
-                    throw new ZotFlowError(
-                        ZotFlowErrorCode.RESOURCE_MISSING,
-                        "ConflictResolver",
-                        `Item not found: ${libraryID}/${key}`,
-                    );
-                }
-                this.log(
-                    "warn",
-                    `Item ${key} is not in conflict (status=${row.syncStatus}), skipping.`,
-                );
-                return;
-            }
 
-            if (conflict.kind === "remote-deleted" && conflict.group) {
-                await this.resolveGroup(
-                    libraryID,
-                    conflict.group,
-                    action === "keep-local" ? "keep-local" : "accept-remote",
+            const removed = await transact(
+                this.store,
+                libraryID,
+                async (tx) => {
+                    const state = await tx.read(key);
+                    const { conflict } = state;
+                    if (
+                        conflict?.kind !== shown.kind ||
+                        conflict.group !== shown.group
+                    )
+                        return undefined;
+                    if (conflict.kind === "remote-deleted" && conflict.group) {
+                        return this.resolveGroup(
+                            tx,
+                            conflict.group,
+                            action === "keep-local"
+                                ? "keep-local"
+                                : "accept-remote",
+                        );
+                    }
+                    await tx.commit(
+                        key,
+                        state,
+                        this.resolved(state, action, merged),
+                    );
+                    return [];
+                },
+            );
+            if (removed === undefined) {
+                this.log(
+                    "info",
+                    `The conflict of ${key} changed before it was resolved; nothing written`,
                 );
-            } else {
-                await transact(this.store, libraryID, async (tx) => {
-                    await tx.update(key, (state) => {
-                        const local =
-                            action === "keep-local" ||
-                            action === "keep-local-copy";
-                        const blocked = local
-                            ? keepLocalBlocked(state)
-                            : acceptRemoteBlocked(state);
-                        if (blocked) {
-                            throw new ZotFlowError(
-                                ZotFlowErrorCode.UNKNOWN,
-                                "ConflictResolver",
-                                blocked,
-                            );
-                        }
-                        switch (action) {
-                            case "keep-local":
-                                return keepLocal(state, merged);
-                            case "keep-local-copy":
-                                // The local data whole: Zotero's changes that did not conflict are overwritten.
-                                return keepLocal(
-                                    state,
-                                    state.row &&
-                                        structuredClone(
-                                            state.row.raw
-                                                .data as unknown as ItemDataJSON,
-                                        ),
-                                );
-                            case "accept-remote":
-                                return acceptRemote(state);
-                            case "accept-remote-copy":
-                                return acceptRemoteCopy(state);
-                        }
-                    });
-                });
+                return { status: "changed" };
             }
+            // File I/O never runs inside a Dexie transaction.
+            if (removed.length > 0)
+                await this.onItemsRemoved(libraryID, removed);
 
             this.log("info", `Resolved item conflict ${key} → ${action}`);
             this.onChanged(libraryID);
+            return { status: "resolved" };
         } catch (e) {
             throw ZotFlowError.wrap(
                 e,
@@ -259,41 +239,73 @@ export class ConflictResolver {
         }
     }
 
+    /** The state a single item's conflict is resolved to; throws where `action` is not open. */
+    private resolved(
+        state: KeyState,
+        action: ConflictResolution,
+        merged?: ItemDataJSON,
+    ): KeyState {
+        const local = action === "keep-local" || action === "keep-local-copy";
+        const blocked = local
+            ? keepLocalBlocked(state)
+            : acceptRemoteBlocked(state);
+        if (blocked) {
+            throw new ZotFlowError(
+                ZotFlowErrorCode.UNKNOWN,
+                "ConflictResolver",
+                blocked,
+            );
+        }
+        switch (action) {
+            case "keep-local":
+                return keepLocal(state, merged);
+            case "keep-local-copy":
+                // The local data whole: Zotero's changes that did not conflict are overwritten.
+                return keepLocal(
+                    state,
+                    state.row &&
+                        structuredClone(
+                            state.row.raw.data as unknown as ItemDataJSON,
+                        ),
+                );
+            case "accept-remote":
+                return acceptRemote(state);
+            case "accept-remote-copy":
+                return acceptRemoteCopy(state);
+        }
+    }
+
     /**
      * Resolves a remote-deletion group: Keep Local recreates every member
      * (uploaded parents first); Accept Remote removes every member and what
      * is under it — except a row in a conflict of its own (one that left the
      * group when the server had a newer copy of it), which stays, with its
-     * subtree, for the user to resolve.
+     * subtree, for the user to resolve. Returns the rows removed.
      */
     private async resolveGroup(
-        libraryID: number,
+        tx: LibraryTx,
         id: string,
         action: ConflictAction,
-    ): Promise<void> {
-        const removed = await transact(this.store, libraryID, async (tx) => {
-            const record = await tx.group(id);
-            const members = new Set(record?.members ?? []);
-            for (const c of await tx.groupConflicts(id)) {
-                members.add(c.key);
-            }
+    ): Promise<AnyIDBZoteroItem[]> {
+        const record = await tx.group(id);
+        const members = new Set(record?.members ?? []);
+        for (const c of await tx.groupConflicts(id)) {
+            members.add(c.key);
+        }
 
-            const out: AnyIDBZoteroItem[] = [];
-            for (const key of members) {
-                const state = await tx.read(key);
-                if (state.conflict?.group !== id) continue;
-                if (action === "keep-local") {
-                    await tx.commit(key, state, groupKeepLocal(state));
-                    continue;
-                }
-                await this.removeRow(tx, key, state, out);
-                if (state.row) await this.removeUnder(tx, key, out);
+        const out: AnyIDBZoteroItem[] = [];
+        for (const key of members) {
+            const state = await tx.read(key);
+            if (state.conflict?.group !== id) continue;
+            if (action === "keep-local") {
+                await tx.commit(key, state, groupKeepLocal(state));
+                continue;
             }
-            if (record) await tx.putGroup({ ...record, members: [] });
-            return out;
-        });
-        // File I/O never runs inside a Dexie transaction.
-        if (removed.length > 0) await this.onItemsRemoved(libraryID, removed);
+            await this.removeRow(tx, key, state, out);
+            if (state.row) await this.removeUnder(tx, key, out);
+        }
+        if (record) await tx.putGroup({ ...record, members: [] });
+        return out;
     }
 
     /** Removes one row and its sync records; the row is added to `out`. */
@@ -341,17 +353,15 @@ export class ConflictResolver {
         const doneGroups = new Set<string>();
 
         for (const c of conflicts) {
-            if (c.group) {
-                const id = `${c.libraryID}/${c.group}`;
-                if (doneGroups.has(id)) continue;
-                doneGroups.add(id);
-            }
-            if (!(await this.store.syncConflicts.get([c.libraryID, c.key])))
-                continue;
+            const group = c.group && `${c.libraryID}/${c.group}`;
+            if (group && doneGroups.has(group)) continue;
+            if (group) doneGroups.add(group);
             if (action === "accept-remote" && c.acceptRemoteBlocked) continue;
             if (action === "keep-local" && c.keepLocalBlocked) continue;
-            await this.resolveItemConflict(c.libraryID, c.key, action);
-            resolved++;
+            const { status } = await this.resolveItemConflict(c, action);
+            if (status === "resolved") resolved++;
+            // This member left the group; the next one may still be in it.
+            else if (group) doneGroups.delete(group);
         }
 
         this.log(

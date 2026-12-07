@@ -1257,10 +1257,36 @@ export class SyncEngine {
             else removed.push(r.key);
         }
         if (recreate.length > 0) {
-            await transact(this.store, libraryID, async (tx) => {
-                for (const key of recreate)
-                    await tx.update(key, markForRecreation);
-            });
+            // The candidates may have changed since they were found: each is
+            // judged again on what it is now. One that no longer qualifies
+            // is a deletion like the others, not skipped: the cursor moves
+            // past it below, and no later sync would bring it up.
+            const deletedAfterAll = await transact(
+                this.store,
+                libraryID,
+                async (tx) => {
+                    const out: string[] = [];
+                    for (const key of recreate) {
+                        const state = await tx.read(key);
+                        const { row, conflict } = state;
+                        if (!row || conflict?.kind === "remote-deleted")
+                            continue;
+                        if (
+                            row.synced === 0 &&
+                            !conflict &&
+                            !missingKeys.has(row.parentItem)
+                        )
+                            await tx.commit(
+                                key,
+                                state,
+                                markForRecreation(state),
+                            );
+                        else out.push(key);
+                    }
+                    return out;
+                },
+            );
+            removed.push(...deletedAfterAll);
         }
         await this.processDeletions(libraryID, removed, changedItems);
 
@@ -1547,18 +1573,15 @@ export class SyncEngine {
                         refused.push(key);
                         break;
                     case "retry-later": {
-                        const entry = await this.store.syncQueue.get([
-                            libraryID,
-                            key,
-                        ]);
-                        await transact(this.store, libraryID, (tx) =>
-                            tx.enqueue({
+                        await transact(this.store, libraryID, async (tx) => {
+                            const entry = await tx.queueEntry(key);
+                            await tx.enqueue({
                                 key,
                                 reason: "server-error",
                                 tries: (entry?.tries ?? 0) + 1,
                                 lastCheck: this.now(),
-                            }),
-                        );
+                            });
+                        });
                         break;
                     }
                 }

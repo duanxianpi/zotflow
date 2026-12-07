@@ -12,11 +12,22 @@
 import { describe, test, expect, beforeEach, vi, afterEach } from "vitest";
 import { Converter } from "modules/convert/worker";
 import { ConflictResolver } from "modules/sync/worker";
-import { db, resetDb, seedItem, seedLibrary } from "../fakes/db";
+import {
+    db,
+    resetDb,
+    seedItem,
+    seedLibrary,
+    shownConflict,
+    beforeWrite,
+} from "../fakes/db";
 import { createFakeLog } from "../fakes/log";
 
 import type { FakeLog } from "../fakes/log";
 import type { IDBSyncConflict } from "modules/store/core/schema";
+import type {
+    ConflictResolution,
+    ShownConflict,
+} from "modules/sync/protocol/conflicts";
 
 const LIB = 1;
 const GROUP = 777;
@@ -365,7 +376,10 @@ describe("resolving a changed item", () => {
     test("keep-local keeps the local side and the remote changes that did not conflict", async () => {
         await conflictedItem();
 
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "keep-local");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "keep-local",
+        );
 
         const stored = (await db.items.get([LIB, "ARTICLE1"]))!;
         expect(stored.syncStatus).toBe("updated");
@@ -381,7 +395,10 @@ describe("resolving a changed item", () => {
         // it neither 412s on a stale version nor reverts the remote fields.
         await conflictedItem();
 
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "keep-local");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "keep-local",
+        );
 
         const stored = (await db.items.get([LIB, "ARTICLE1"]))!;
         expect(stored.version).toBe(7);
@@ -394,8 +411,7 @@ describe("resolving a changed item", () => {
         await conflictedItem();
 
         await conflict.resolveItemConflict(
-            LIB,
-            "ARTICLE1",
+            await shownConflict(LIB, "ARTICLE1"),
             "keep-local",
             article("ARTICLE1", 7, {
                 title: "Chosen",
@@ -411,7 +427,10 @@ describe("resolving a changed item", () => {
     test("accept-remote replaces the row and re-derives its fields", async () => {
         await conflictedItem();
 
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "accept-remote");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "accept-remote",
+        );
 
         const stored = (await db.items.get([LIB, "ARTICLE1"]))!;
         expect(stored.syncStatus).toBe("synced");
@@ -425,7 +444,10 @@ describe("resolving a remote deletion (a group)", () => {
     test("keep-local recreates every member", async () => {
         await deletedFamily();
 
-        await conflict.resolveItemConflict(LIB, "NOTEAAAA", "keep-local");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "NOTEAAAA"),
+            "keep-local",
+        );
 
         for (const key of ["PARENT01", "NOTEAAAA"]) {
             const row = (await db.items.get([LIB, key]))!;
@@ -444,7 +466,10 @@ describe("resolving a remote deletion (a group)", () => {
             syncStatus: "synced",
         });
 
-        await conflict.resolveItemConflict(LIB, "PARENT01", "accept-remote");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "PARENT01"),
+            "accept-remote",
+        );
 
         expect((await db.items.toArray()).map((r) => r.key)).toEqual([
             "OTHER001",
@@ -492,7 +517,10 @@ describe("resolving a local deletion", () => {
     });
 
     test("keep-local keeps the delete, now against the remote version", async () => {
-        await conflict.resolveItemConflict(LIB, "ANNOAAAA", "keep-local");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ANNOAAAA"),
+            "keep-local",
+        );
 
         expect((await db.syncDeleteLog.get([LIB, "ANNOAAAA"]))!.version).toBe(
             9,
@@ -501,7 +529,10 @@ describe("resolving a local deletion", () => {
     });
 
     test("accept-remote restores the item from the server copy", async () => {
-        await conflict.resolveItemConflict(LIB, "ANNOAAAA", "accept-remote");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ANNOAAAA"),
+            "accept-remote",
+        );
 
         const row = (await db.items.get([LIB, "ANNOAAAA"]))!;
         expect(row.syncStatus).toBe("synced");
@@ -524,7 +555,10 @@ describe("resolving a refusal", () => {
             error: "500: x",
         });
 
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "keep-local");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "keep-local",
+        );
 
         expect((await db.items.get([LIB, "ARTICLE1"]))!.syncStatus).toBe(
             "updated",
@@ -545,7 +579,10 @@ describe("resolving a refusal", () => {
             remoteVersion: 5,
         });
 
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "accept-remote");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "accept-remote",
+        );
 
         const row = (await db.items.get([LIB, "ARTICLE1"]))!;
         expect(row).toMatchObject({
@@ -568,7 +605,10 @@ describe("resolving a refusal", () => {
             error: "400: x",
         });
 
-        await conflict.resolveItemConflict(LIB, "NEWNOTE1", "accept-remote");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "NEWNOTE1"),
+            "accept-remote",
+        );
 
         expect(await db.items.count()).toBe(0);
     });
@@ -588,42 +628,91 @@ describe("resolving a refusal", () => {
         const [info] = await conflict.getItemConflicts();
         expect(info!.acceptRemoteBlocked).toMatch(/server's copy/);
         await expect(
-            conflict.resolveItemConflict(LIB, "ARTICLE1", "accept-remote"),
+            conflict.resolveItemConflict(
+                await shownConflict(LIB, "ARTICLE1"),
+                "accept-remote",
+            ),
         ).rejects.toThrow();
         expect(await db.syncConflicts.count()).toBe(1);
     });
 });
 
 describe("resolution guards", () => {
-    test("a row that is no longer in conflict is skipped, not clobbered", async () => {
-        await seedItem({
-            libraryID: LIB,
-            key: "ARTICLE1",
-            syncStatus: "synced",
-            title: "Already resolved",
+    /** Everything a resolution could write. */
+    const stored = () =>
+        Promise.all(
+            [
+                db.items,
+                db.syncConflicts,
+                db.syncGroups,
+                db.syncCache,
+                db.syncDeleteLog,
+            ].map((table) => table.toArray()),
+        );
+
+    async function expectUntouched(
+        shown: ShownConflict,
+        action: ConflictResolution = "keep-local",
+    ) {
+        const before = await stored();
+        expect(await conflict.resolveItemConflict(shown, action)).toEqual({
+            status: "changed",
+        });
+        expect(await stored()).toEqual(before);
+        expect(changed).toEqual([]);
+    }
+
+    test("a conflict of another kind by now is left alone", async () => {
+        await conflictedItem();
+        const shown = await shownConflict(LIB, "ARTICLE1");
+        await db.syncConflicts.update([LIB, "ARTICLE1"], {
+            kind: "remote-deleted",
+            group: "ARTICLE1",
         });
 
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "accept-remote");
-
-        const stored = (await db.items.get([LIB, "ARTICLE1"]))!;
-        expect(stored.syncStatus).toBe("synced");
-        expect(stored.title).toBe("Already resolved");
-        expect(
-            host
-                .logsAt("warn")
-                .some((l) => /is not in conflict/.test(l.message)),
-        ).toBe(true);
+        await expectUntouched(shown, "accept-remote");
+        await expectUntouched(shown, "keep-local-copy");
     });
 
-    test("an unknown row is an error, not a silent no-op", async () => {
-        await expect(
-            conflict.resolveItemConflict(LIB, "MISSING1", "keep-local"),
-        ).rejects.toThrow(/Item not found: 1\/MISSING1/);
+    test("a conflict in another group by now is left alone", async () => {
+        await deletedFamily();
+        const shown = await shownConflict(LIB, "NOTEAAAA");
+        await db.syncConflicts.update([LIB, "NOTEAAAA"], { group: "GRANDPA1" });
+
+        await expectUntouched(shown, "accept-remote");
+    });
+
+    test("a conflict that is gone is left alone, with its item or without", async () => {
+        await conflictedItem();
+        const shown = await shownConflict(LIB, "ARTICLE1");
+        await db.syncConflicts.clear();
+        await expectUntouched(shown, "accept-remote");
+
+        await db.items.clear();
+        await expectUntouched(shown, "accept-remote");
+    });
+
+    test("what counts is the conflict in the transaction, not one read before it", async () => {
+        await conflictedItem();
+        const shown = await shownConflict(LIB, "ARTICLE1");
+        const ran = beforeWrite(() =>
+            db.syncConflicts.update([LIB, "ARTICLE1"], { kind: "refused" }),
+        );
+
+        expect(await conflict.resolveItemConflict(shown, "keep-local")).toEqual(
+            { status: "changed" },
+        );
+        expect(ran()).toBe(true);
+        expect(await db.syncConflicts.count()).toBe(1);
+        expect(changed).toEqual([]);
     });
 
     test("resolution is logged with the action taken", async () => {
         await conflictedItem();
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "keep-local");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "keep-local",
+        );
         expect(
             host
                 .logsAt("info")
@@ -641,16 +730,50 @@ describe("resolution guards", () => {
             key: "CLEAN001",
             syncStatus: "synced",
         });
-        await conflict.resolveItemConflict(LIB, "CLEAN001", "accept-remote");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "CLEAN001"),
+            "accept-remote",
+        );
         expect(changed).toEqual([]);
 
         await conflictedItem();
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "accept-remote");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "accept-remote",
+        );
         expect(changed).toEqual([LIB]);
     });
 });
 
 describe("batch resolution", () => {
+    test("a conflict that changes meanwhile is skipped and not counted", async () => {
+        await conflictedItem();
+        await conflictedItem("ARTICLE2");
+        beforeWrite(() =>
+            db.syncConflicts.update([LIB, "ARTICLE1"], { kind: "refused" }),
+        );
+
+        expect(await conflict.resolveAllItemConflicts("keep-local")).toBe(1);
+        expect((await db.syncConflicts.toArray()).map((c) => c.key)).toEqual([
+            "ARTICLE1",
+        ]);
+    });
+
+    test("a group whose first member left it is resolved through the next", async () => {
+        await deletedFamily();
+        beforeWrite(() =>
+            db.syncConflicts.update([LIB, "PARENT01"], {
+                kind: "changed",
+                group: undefined,
+            }),
+        );
+
+        expect(await conflict.resolveAllItemConflicts("keep-local")).toBe(1);
+        expect((await db.syncConflicts.toArray()).map((c) => c.key)).toEqual([
+            "PARENT01",
+        ]);
+    });
+
     test("every conflict is resolved, a group once", async () => {
         await conflictedItem();
         await deletedFamily();
@@ -910,7 +1033,10 @@ describe("resolving changes that did not conflict", () => {
         (row.raw.data as unknown as Record<string, unknown>).pages = "5-6";
         await db.items.put(row);
 
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "accept-remote");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "accept-remote",
+        );
 
         const stored = (await db.items.get([LIB, "ARTICLE1"]))!;
         expect(stored.raw.data).toMatchObject({
@@ -975,7 +1101,10 @@ describe("resolving changes that did not conflict", () => {
 
         for (const action of ["keep-local", "accept-remote"] as const) {
             await seed();
-            await conflict.resolveItemConflict(LIB, "ARTICLE1", action);
+            await conflict.resolveItemConflict(
+                await shownConflict(LIB, "ARTICLE1"),
+                action,
+            );
             expect(await tags()).toEqual(["mine", "theirs"]);
         }
     });
@@ -985,7 +1114,10 @@ describe("whole-copy resolutions", () => {
     test("keep-local-copy keeps the local data whole, undoing Zotero's other changes", async () => {
         await conflictedItem();
 
-        await conflict.resolveItemConflict(LIB, "ARTICLE1", "keep-local-copy");
+        await conflict.resolveItemConflict(
+            await shownConflict(LIB, "ARTICLE1"),
+            "keep-local-copy",
+        );
 
         const stored = (await db.items.get([LIB, "ARTICLE1"]))!;
         expect(stored.raw.data).toMatchObject({ title: "Local title" });
@@ -1006,8 +1138,7 @@ describe("whole-copy resolutions", () => {
         await db.items.put(row);
 
         await conflict.resolveItemConflict(
-            LIB,
-            "ARTICLE1",
+            await shownConflict(LIB, "ARTICLE1"),
             "accept-remote-copy",
         );
 
@@ -1027,7 +1158,10 @@ describe("whole-copy resolutions", () => {
         await deletedFamily();
 
         await expect(
-            conflict.resolveItemConflict(LIB, "NOTEAAAA", "accept-remote-copy"),
+            conflict.resolveItemConflict(
+                await shownConflict(LIB, "NOTEAAAA"),
+                "accept-remote-copy",
+            ),
         ).rejects.toThrow(/changed on both sides only/);
         expect(await db.syncConflicts.count()).toBe(2);
     });

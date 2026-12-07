@@ -11,7 +11,7 @@
 import Dexie from "dexie";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { db } from "../fakes/db";
+import { db, shownConflict } from "../fakes/db";
 import { createLocalItems, newLocalItem } from "modules/store/worker";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
@@ -209,8 +209,7 @@ describe("the first sync after the upgrade", () => {
         test("Keep Local on a note uploads it as a standalone note", async () => {
             const lib = await orphan();
             await h.conflicts.resolveItemConflict(
-                USER_ID,
-                "ORPHAN01",
+                await shownConflict(USER_ID, "ORPHAN01"),
                 "keep-local",
             );
             await h.sync.startSync();
@@ -230,8 +229,7 @@ describe("the first sync after the upgrade", () => {
         test("Accept Remote discards it", async () => {
             const lib = await orphan();
             await h.conflicts.resolveItemConflict(
-                USER_ID,
-                "ORPHAN01",
+                await shownConflict(USER_ID, "ORPHAN01"),
                 "accept-remote",
             );
             await h.sync.startSync();
@@ -249,7 +247,10 @@ describe("the first sync after the upgrade", () => {
             );
             expect(info!.keepLocalBlocked).toMatch(/only a note/);
             await expect(
-                service.resolveItemConflict(USER_ID, "ORPHAN01", "keep-local"),
+                service.resolveItemConflict(
+                    await shownConflict(USER_ID, "ORPHAN01"),
+                    "keep-local",
+                ),
             ).rejects.toThrow(/only a note/);
             expect(await service.resolveAllItemConflicts("keep-local")).toBe(0);
             expect(

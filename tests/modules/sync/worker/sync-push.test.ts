@@ -7,7 +7,7 @@
  */
 import { describe, test, expect, afterEach } from "vitest";
 import { deleteLocalItems, mutateItem } from "modules/store/worker";
-import { db, seedItem } from "../fakes/db";
+import { db, seedItem, beforeWrite } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
@@ -935,5 +935,33 @@ describe("retry queue", () => {
         );
         // Otherwise its `tries` would carry over into the next, unrelated failure.
         expect(await db.syncQueue.get([USER_ID, "AAAAAAAA"])).toBeUndefined();
+    });
+
+    test("the count goes up from what the queue holds when it is written", async () => {
+        const lib = await syncedItem();
+        await mutateItem(
+            db,
+            USER_ID,
+            "AAAAAAAA",
+            (d: any) => (d.title = "Edited"),
+        );
+        lib.rejectWrite("AAAAAAAA", { code: 500, message: "Server error" });
+        // The write transactions: the journal, the results, the queue entry.
+        const ran = beforeWrite(
+            () =>
+                db.syncQueue.put({
+                    libraryID: USER_ID,
+                    key: "AAAAAAAA",
+                    reason: "server-error",
+                    tries: 4,
+                    lastCheck: 0,
+                }),
+            2,
+        );
+
+        await h.sync.startSync();
+
+        expect(ran()).toBe(true);
+        expect((await db.syncQueue.get([USER_ID, "AAAAAAAA"]))!.tries).toBe(5);
     });
 });

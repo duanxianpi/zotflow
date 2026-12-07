@@ -13,7 +13,7 @@
  */
 import { describe, test, expect, afterEach } from "vitest";
 import { deleteLocalItems, mutateItem } from "modules/store/worker";
-import { db, seedItem } from "../fakes/db";
+import { db, seedItem, shownConflict } from "../fakes/db";
 import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
 
 import type { SyncHarness } from "../fakes/sync-harness";
@@ -286,7 +286,10 @@ describe("local-only fields", () => {
         expect((await row())!.syncStatus).toBe("conflict");
         await db.items.update([USER_ID, KEY], local);
 
-        await h.conflicts.resolveItemConflict(USER_ID, KEY, "accept-remote");
+        await h.conflicts.resolveItemConflict(
+            await shownConflict(USER_ID, KEY),
+            "accept-remote",
+        );
 
         expect(await row()).toMatchObject({ title: "theirs", ...local });
     });

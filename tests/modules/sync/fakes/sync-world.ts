@@ -1035,11 +1035,7 @@ export class World {
                     label: `${action} ${c.key}`,
                     run: () =>
                         this.resolve(action, () =>
-                            this.conflictService.resolveItemConflict(
-                                LIB,
-                                c.key,
-                                action,
-                            ),
+                            this.conflictService.resolveItemConflict(c, action),
                         ),
                 });
             }
@@ -1275,8 +1271,7 @@ export class World {
                 }
                 const blocked = !!c.keepLocalBlocked;
                 await this.conflictService.resolveItemConflict(
-                    LIB,
-                    c.key,
+                    c,
                     blocked ? "accept-remote" : "keep-local",
                 );
                 if (!blocked) {
