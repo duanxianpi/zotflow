@@ -18,7 +18,7 @@ const RESOLVED_LABEL: Record<ConflictResolution, string> = {
  * decide again. Returns whether it was resolved.
  */
 export async function resolveConflict(
-    sync: Pick<SyncActivity, "conflicts" | "log" | "notify">,
+    sync: Pick<SyncActivity, "conflicts" | "log" | "notify" | "updated">,
     entry: ConflictItemInfo,
     action: ConflictResolution,
     reload: () => Promise<void>,
@@ -34,6 +34,9 @@ export async function resolveConflict(
                 "warning",
                 "This conflict has changed since it was shown. Nothing was resolved; check the list and choose again.",
             );
+            // The worker wrote nothing, so it announces nothing: the count on
+            // the tab would stay as it was.
+            sync.updated();
             await reload();
             return false;
         }

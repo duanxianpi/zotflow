@@ -77,7 +77,8 @@ export class SyncActivity implements Disposable {
 
     /**
      * Call `listener` when what the pages show may have changed: a sync
-     * finished, items changed, or the connection changed.
+     * finished, items changed, the connection changed, or a page found its
+     * data out of date (`updated`).
      */
     onUpdate(listener: () => void): Disposable {
         this.listeners.add(listener);
@@ -91,7 +92,8 @@ export class SyncActivity implements Disposable {
         this.listeners.clear();
     }
 
-    private updated(): void {
+    /** Have everything that shows sync data read it again. */
+    updated(): void {
         for (const listener of [...this.listeners]) {
             try {
                 listener();

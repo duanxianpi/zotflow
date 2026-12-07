@@ -23,6 +23,7 @@ function setup(resolve: () => Promise<{ status: string }>) {
         conflicts: { resolve: vi.fn(resolve) },
         log: { log: vi.fn() },
         notify: { notify: vi.fn() },
+        updated: vi.fn(),
     };
     const reload = vi.fn(() => Promise.resolve());
     const run = () =>
@@ -58,12 +59,14 @@ describe("resolveConflict", () => {
     });
 
     test("a changed conflict is no success: the user is told and the list reloaded", async () => {
-        const { reload, run, notices } = setup(() =>
+        const { sync, reload, run, notices } = setup(() =>
             Promise.resolve({ status: "changed" }),
         );
 
         expect(await run()).toBe(false);
         expect(notices()).toEqual(["warning"]);
+        // The tab's count too, not only the list.
+        expect(sync.updated).toHaveBeenCalledTimes(1);
         expect(reload).toHaveBeenCalledTimes(1);
     });
 
