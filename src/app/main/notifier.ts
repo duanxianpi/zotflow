@@ -34,7 +34,7 @@ export class ObsidianNotifier implements Notifier {
             setIcon(icon, style.icon);
         }
         const text = container.createSpan({
-            text: message,
+            text: link === undefined ? message : `${message} `,
             cls: "zotflow-notice-message",
         });
         if (link !== undefined) {
