@@ -80,7 +80,7 @@ interface _IDBZoteroItem<T extends ZoteroItemData> {
     searchCreators: string[];
     searchTags: string[];
 
-    // Sync State (see src/store/worker/commit.ts)
+    // Sync State (see modules/store/worker/commit.ts)
     /** 1 when `raw` is the server's data at `version`; 0 with unsynced local changes. */
     synced: 0 | 1;
     /** A ZotFlow-only row that never syncs (e.g. annotations extracted from a PDF). */
@@ -127,7 +127,7 @@ export type AnyIDBZoteroItem = {
 }[keyof ZoteroItemDataTypeMap];
 
 /* ------------------------------------------------------------------ */
-/*  Sync bookkeeping (v7). Written only by src/store/worker/commit.ts. */
+/*  Sync bookkeeping (v7). Written only by modules/store/worker/commit.ts. */
 /* ------------------------------------------------------------------ */
 
 /** Zotero API JSON of an item (`item.data`). */

@@ -1,7 +1,7 @@
 /**
  * Host functions that both runtimes have but plain ES2022 does not declare.
  * src/common and every protocol/ and core/ compile against
- * ES2022 alone (tsconfig.shared.json), so a global they may use is declared
+ * ES2022 alone (tsconfig.neutral.json), so a global they may use is declared
  * here, with the signature the DOM and WebWorker libs give it.
  */
 
