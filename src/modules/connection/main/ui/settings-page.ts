@@ -448,18 +448,14 @@ export class ConnectionSettingsPage implements SettingsPage {
     }
 }
 
-/** "2 changes to upload and 1 conflict to resolve". */
-export function describeWork(work: PendingWork): string {
-    const parts: string[] = [];
-    if (work.pushCount > 0) {
-        parts.push(
-            `${work.pushCount} ${work.pushCount === 1 ? "change" : "changes"} to upload`,
-        );
-    }
-    if (work.conflictCount > 0) {
-        parts.push(
-            `${work.conflictCount} ${work.conflictCount === 1 ? "conflict" : "conflicts"} to resolve`,
-        );
-    }
-    return parts.join(" and ");
+/** "2 changes to upload and 1 conflict to resolve"; something must wait. */
+export function describeWork({
+    pushCount,
+    conflictCount,
+}: PendingWork): string {
+    const changes = `${pushCount === 1 ? "1 change" : `${pushCount} changes`} to upload`;
+    const conflicts = `${conflictCount === 1 ? "1 conflict" : `${conflictCount} conflicts`} to resolve`;
+    if (conflictCount === 0) return changes;
+    if (pushCount === 0) return conflicts;
+    return `${changes} and ${conflicts}`;
 }

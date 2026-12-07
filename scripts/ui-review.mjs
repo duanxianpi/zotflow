@@ -12,16 +12,16 @@ import { scanUi } from "./ui-scan.mjs";
 
 export const UI_REVIEW_ID = "zotflow-ui-review";
 
-/** `virtual:notices`: the notices of src/ as it is now. */
-const noticesPlugin = {
-    name: "notices",
+/** `virtual:ui-scan`: the notices and confirmations of src/ as it is now. */
+const scanPlugin = {
+    name: "ui-scan",
     setup(build) {
-        build.onResolve({ filter: /^virtual:notices$/ }, ({ path }) => ({
+        build.onResolve({ filter: /^virtual:ui-scan$/ }, ({ path }) => ({
             path,
-            namespace: "notices",
+            namespace: "ui-scan",
         }));
-        build.onLoad({ filter: /.*/, namespace: "notices" }, () => ({
-            contents: JSON.stringify(scanUi(join(REPO_ROOT, "src")).notices),
+        build.onLoad({ filter: /.*/, namespace: "ui-scan" }, () => ({
+            contents: JSON.stringify(scanUi(join(REPO_ROOT, "src"))),
             loader: "json",
         }));
     },
@@ -38,7 +38,7 @@ export async function bundleUiReview() {
         platform: "browser",
         tsconfig: "tsconfig.base.json",
         external: ["obsidian"],
-        plugins: [noticesPlugin],
+        plugins: [scanPlugin],
     });
     return result.outputFiles[0].text;
 }

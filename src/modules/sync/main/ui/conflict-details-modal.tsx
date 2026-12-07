@@ -1,9 +1,9 @@
-import { Modal } from "obsidian";
 import * as React from "react";
-import { createRoot } from "react-dom/client";
+
+import { ReactModal } from "ui-kit/ReactModal";
 
 import type { App } from "obsidian";
-import type { Root } from "react-dom/client";
+import type { ReactNode } from "react";
 import type { ConflictItemInfo } from "modules/sync/protocol/conflicts";
 
 function formatTime(iso: string | undefined): string {
@@ -93,27 +93,15 @@ const ConflictDetails: React.FC<{ entry: ConflictItemInfo }> = ({ entry }) => {
 };
 
 /** "Why is this a conflict?": the explanation and facts behind one conflict. */
-export class ConflictDetailsModal extends Modal {
-    private root: Root | null = null;
-
+export class ConflictDetailsModal extends ReactModal {
     constructor(
         app: App,
-        private entry: ConflictItemInfo,
+        private readonly entry: ConflictItemInfo,
     ) {
-        super(app);
-        this.modalEl.addClass("zotflow-modal");
-        this.setTitle("Why is this a conflict?");
+        super(app, "Why is this a conflict?");
     }
 
-    override onOpen() {
-        this.contentEl.empty();
-        this.root = createRoot(this.contentEl);
-        this.root.render(<ConflictDetails entry={this.entry} />);
-    }
-
-    override onClose() {
-        this.root?.unmount();
-        this.root = null;
-        this.contentEl.empty();
+    protected content(): ReactNode {
+        return <ConflictDetails entry={this.entry} />;
     }
 }

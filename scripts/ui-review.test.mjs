@@ -13,7 +13,7 @@ import { LOCAL_DIR, REPO_ROOT } from "./obsidian-harness.mjs";
 import { bundleUiReview } from "./ui-review.mjs";
 import { isUnknown, scanUi } from "./ui-scan.mjs";
 
-const { notices, dialogs } = scanUi(join(REPO_ROOT, "src"));
+const { notices, confirmations, dialogs } = scanUi(join(REPO_ROOT, "src"));
 
 describe("the UI review of src/", () => {
     it("has every dialog: in DIALOGS, or in OPENED_ANY_TIME", () => {
@@ -37,8 +37,19 @@ describe("the UI review of src/", () => {
         );
     });
 
+    it("can read the texts of every confirmation", () => {
+        assert.ok(confirmations.length > 0);
+        // Give `confirmDialog` an object literal with its texts.
+        assert.deepEqual(
+            confirmations.filter((c) =>
+                [c.title, c.message, c.action].some(isUnknown),
+            ),
+            [],
+        );
+    });
+
     it("builds", async () => {
-        assert.match(await bundleUiReview(), /Switch connection\?/);
+        assert.match(await bundleUiReview(), /Why is this a conflict\?/);
     });
 });
 
@@ -130,6 +141,40 @@ describe("scanUi", () => {
             notices.map((notice) => isUnknown(notice.message)),
             [true],
         );
+    });
+
+    it("finds confirmations where they are asked for", () => {
+        mkdirSync(join(dir, "ui-kit"));
+        writeFileSync(
+            join(dir, "ui-kit/confirm.ts"),
+            `import { ConfirmationModal } from "obsidian";
+            export function confirmDialog(app: any, options: { title: string; message: string; action: string; destructive?: boolean }) {
+                new ConfirmationModal(app).open();
+            }`,
+        );
+        const { confirmations, dialogs } = scan(`
+            import { confirmDialog } from "ui-kit/confirm";
+            declare const app: any, name: string, rest: any;
+            confirmDialog(app, { title: "Delete?", message: name ? \`\${name} goes.\` : "It goes.", action: "Delete", destructive: true });
+            confirmDialog(app, rest);`);
+        assert.deepEqual(
+            confirmations.map(({ places: _, ...texts }) => texts),
+            [
+                {
+                    title: "Delete?",
+                    message: "{name} goes.",
+                    action: "Delete",
+                    destructive: true,
+                },
+                {
+                    title: "{title}",
+                    message: "{message}",
+                    action: "{action}",
+                    destructive: false,
+                },
+            ],
+        );
+        assert.deepEqual(dialogs, []);
     });
 
     it("finds dialogs of any kind, and no abstract class", () => {

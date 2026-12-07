@@ -1,4 +1,3 @@
-import { confirmLeave } from "modules/connection/main/ui/leave-dialog";
 import { ConflictDetailsModal } from "modules/sync/main/ui/conflict-details-modal";
 
 import type { App } from "obsidian";
@@ -8,7 +7,8 @@ import type {
     ConflictItemInfo,
 } from "modules/sync/protocol/conflicts";
 
-/** One dialog of the plugin and the cases worth looking at. */
+/**
+ * One dialog of the plugin (other than a confirmation, which the scan finds) and the cases worth looking at. */
 export interface DialogExamples {
     name: string;
     /** The file that makes it, from src/. */
@@ -25,18 +25,6 @@ export interface DialogExamples {
 export const OPENED_ANY_TIME = ["modules/activity/main/ui/modal.tsx"];
 
 export const DIALOGS: DialogExamples[] = [
-    {
-        name: "Switch connection?",
-        file: "modules/connection/main/ui/leave-dialog.ts",
-        cases: {
-            "1 change": (app) =>
-                void confirmLeave(app, { pushCount: 1, conflictCount: 0 }),
-            "2 conflicts": (app) =>
-                void confirmLeave(app, { pushCount: 0, conflictCount: 2 }),
-            "Changes and conflicts": (app) =>
-                void confirmLeave(app, { pushCount: 12, conflictCount: 1 }),
-        },
-    },
     {
         name: "Why is this a conflict?",
         file: "modules/sync/main/ui/conflict-details-modal.tsx",

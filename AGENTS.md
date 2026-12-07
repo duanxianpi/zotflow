@@ -89,16 +89,21 @@ In a transaction:
 
 ### Dialogs and notices
 
+- To ask before an action, call `confirmDialog` (`ui-kit/confirm`): the
+  action's button first, then Cancel; `destructive` for what deletes or
+  discards. Pass the texts in an object literal.
+- A modal with React content extends `ReactModal` (`ui-kit/ReactModal`).
+
 `npm run live:ui` opens a tab in the test Obsidian that lists every dialog
 and notice and shows each with a click.
 
-- A notice needs nothing: `scripts/ui-scan.mjs` reads its texts from the
-  source. Give the text as a string, a constant or a function that returns
-  one, so that the scan can follow it.
-- A new dialog gets its cases in `dev/ui-review/dialogs.ts`, or a line in
+- A notice or a confirmation needs nothing: `scripts/ui-scan.mjs` reads its
+  texts from the source. Give a text as a string, a constant or a function
+  that returns one, so that the scan can follow it.
+- Any other new dialog gets its cases in `dev/ui-review/dialogs.ts`, or a line in
   `OPENED_ANY_TIME` there if everyday use opens it.
 
-`npm test` fails when a dialog is missing or a notice cannot be read.
+`npm test` fails when a dialog is missing or a text cannot be read.
 
 ## Working rule
 

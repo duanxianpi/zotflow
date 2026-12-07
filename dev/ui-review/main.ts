@@ -1,7 +1,8 @@
 import { ItemView, Plugin, setIcon } from "obsidian";
-import notices from "virtual:notices";
+import { confirmations, notices } from "virtual:ui-scan";
 
 import { ObsidianNotifier } from "app/main/notifier";
+import { confirmDialog } from "ui-kit/confirm";
 
 import { DIALOGS } from "./dialogs";
 
@@ -19,6 +20,14 @@ const ICONS: Record<NoticeType, string> = {
 /** "sync" for a place in modules/sync/, "app" for the rest of src/. */
 function moduleOf(place: string): string {
     return /^modules\/([^/]+)\//.exec(place)?.[1] ?? "app";
+}
+
+/** `message` with its {placeholders} set apart. */
+function appendMessage(el: HTMLElement, message: string): void {
+    for (const part of message.split(/(\{[^{}]*\})/)) {
+        if (part.startsWith("{")) el.createEl("code", { text: part });
+        else el.appendText(part);
+    }
 }
 
 /**
@@ -45,6 +54,7 @@ class ReviewView extends ItemView {
         el.empty();
         el.addClass("zotflow-ui-review");
         this.dialogs(el);
+        this.confirmations(el);
         this.notices(el);
     }
 
@@ -59,6 +69,24 @@ class ReviewView extends ItemView {
                     .createEl("button", { text: name })
                     .addEventListener("click", () => open(this.app));
             }
+        }
+    }
+
+    private confirmations(el: HTMLElement): void {
+        el.createEl("h2", { text: `Confirmations (${confirmations.length})` });
+        for (const { places, ...options } of confirmations) {
+            const row = el.createDiv({ cls: "review-notice" });
+            const text = row.createDiv({ cls: "review-text" });
+            text.createEl("strong", { text: options.title });
+            appendMessage(text.createDiv(), options.message);
+            text.createDiv({
+                cls: "review-place",
+                text: `${options.action}${options.destructive ? " (destructive)" : ""}, ${places.join(", ")}`,
+            });
+            row.createEl("button", { text: "Show" }).addEventListener(
+                "click",
+                () => void confirmDialog(this.app, options),
+            );
         }
     }
 
@@ -81,13 +109,7 @@ class ReviewView extends ItemView {
                     ICONS[type],
                 );
                 const text = row.createDiv({ cls: "review-text" });
-                for (const part of message.split(/(\{[^{}]*\})/)) {
-                    if (part.startsWith("{")) {
-                        text.createEl("code", { text: part });
-                    } else {
-                        text.appendText(part);
-                    }
-                }
+                appendMessage(text, message);
                 if (link) {
                     text.createSpan({
                         cls: "review-link",

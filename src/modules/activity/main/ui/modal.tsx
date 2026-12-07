@@ -1,31 +1,23 @@
-import { Modal } from "obsidian";
 import React from "react";
-import { createRoot } from "react-dom/client";
 
 import { ActivityCenter } from "modules/activity/main/ui/ActivityCenter";
+import { ReactModal } from "ui-kit/ReactModal";
 
 import type { App } from "obsidian";
-import type { Root } from "react-dom/client";
+import type { ReactNode } from "react";
 import type { ActivityPages } from "modules/activity/main/pages";
 
 /** The Activity Center in an Obsidian modal. */
-export class ActivityCenterModal extends Modal {
-    private root: Root | null = null;
+export class ActivityCenterModal extends ReactModal {
     private requested: { pageId: string | undefined };
-    private isOpen = false;
 
     constructor(
         app: App,
         private readonly pages: ActivityPages,
         pageId?: string,
     ) {
-        super(app);
+        super(app, "ZotFlow Activity Center", "mod-zotflow-ac");
         this.requested = { pageId };
-        this.setTitle("ZotFlow Activity Center");
-    }
-
-    get opened(): boolean {
-        return this.isOpen;
     }
 
     /** Switch the open modal to `pageId`. */
@@ -35,26 +27,7 @@ export class ActivityCenterModal extends Modal {
         this.render();
     }
 
-    override onOpen(): void {
-        this.isOpen = true;
-        this.modalEl.addClass("zotflow-modal", "mod-zotflow-ac");
-        this.contentEl.empty();
-        this.root = createRoot(this.contentEl);
-        this.render();
-    }
-
-    override onClose(): void {
-        this.isOpen = false;
-        this.root?.unmount();
-        this.root = null;
-        this.contentEl.empty();
-    }
-
-    private render(): void {
-        this.root?.render(
-            <React.StrictMode>
-                <ActivityCenter pages={this.pages} requested={this.requested} />
-            </React.StrictMode>,
-        );
+    protected content(): ReactNode {
+        return <ActivityCenter pages={this.pages} requested={this.requested} />;
     }
 }

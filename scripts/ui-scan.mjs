@@ -1,12 +1,14 @@
 // What ZotFlow can put in front of the user without being asked: every
-// notice and every dialog, read from the source with the TypeScript
-// compiler. For the UI review (`npm run live:ui`) and its test: a notice
-// needs no example and no list to be found here.
+// notice, confirmation and other dialog, read from the source with the
+// TypeScript compiler. For the UI review (`npm run live:ui`) and its test: a
+// notice or a confirmation needs no example and no list to be found here.
 //
 // A notice is a call of `notify(type, message, link?)`, or an object
 // `{ type, message }` made where a notice is expected. Its message is
 // followed through conditions, constants, parameters and functions to every
 // text it can have; what only a run knows becomes a placeholder: {username}.
+// A confirmation is a call of `confirmDialog(app, { title, message, action })`
+// (src/ui-kit/confirm.ts), read the same way, but listed once per call.
 
 import { relative, resolve, sep } from "node:path";
 
@@ -25,6 +27,18 @@ const MAX_DEPTH = 8;
  * @property {string[]} places  Where it is shown: "modules/sync/main/notices.ts:27", from src/.
  */
 
+/**
+ * @typedef {object} ConfirmationText
+ * @property {string} title
+ * @property {string} message
+ * @property {string} action
+ * @property {boolean} destructive
+ * @property {string[]} places
+ */
+
+/** Makes the confirmations: each is found where it is asked for. */
+const CONFIRM_FILE = "ui-kit/confirm.ts";
+
 /** A placeholder only: nothing of the text is known. */
 export function isUnknown(message) {
     return message.replace(/\{[^{}]*\}/g, "").trim() === "";
@@ -34,7 +48,7 @@ export function isUnknown(message) {
  * Read every notice and dialog of the sources.
  *
  * @param {string} srcDir
- * @returns {{ notices: NoticeText[], dialogs: string[] }} `dialogs`: the files that define a modal or fill one of Obsidian's.
+ * @returns {{ notices: NoticeText[], confirmations: ConfirmationText[], dialogs: string[] }} `dialogs`: the files that define a modal or fill one of Obsidian's.
  */
 export function scanUi(srcDir) {
     srcDir = resolve(srcDir);
@@ -259,6 +273,13 @@ export function scanUi(srcDir) {
         const symbol = type.getProperty(name);
         return symbol && checker.getTypeOfSymbolAtLocation(symbol, at);
     };
+    /** The value `name` has in an object literal, if it is written out. */
+    const field = (object, name) =>
+        object &&
+        ts.isObjectLiteralExpression(object) &&
+        object.properties.find(
+            (p) => ts.isPropertyAssignment(p) && p.name.text === name,
+        )?.initializer;
     /** `{ text, href }` where the source has one, directly or as a constant. */
     const linkOf = (node) => {
         if (node === undefined) return undefined;
@@ -266,13 +287,8 @@ export function scanUi(srcDir) {
             ? node
             : symbolOf(node)?.valueDeclaration?.initializer;
         const value = (name) => {
-            const found =
-                literal &&
-                ts.isObjectLiteralExpression(literal) &&
-                literal.properties.find(
-                    (p) => ts.isPropertyAssignment(p) && p.name.text === name,
-                );
-            return found ? textsOf(found.initializer)[0] : `{${name}}`;
+            const found = field(literal, name);
+            return found ? textsOf(found)[0] : `{${name}}`;
         };
         return { text: value("text"), href: value("href") };
     };
@@ -284,22 +300,46 @@ export function scanUi(srcDir) {
         // `SuggestModal<string>` has its base types on the generic class.
         ((type.target ?? type).getBaseTypes() ?? []).some(isModal);
 
-    /** By type, message and link: the same notice shown in several places. */
+    /** What is shown, by its content: the same may be shown in several places. */
     const notices = new Map();
+    const confirmations = new Map();
     const dialogs = new Set();
-    const add = (node, typeNode, messageNode, linkNode) => {
+    const addTo = (found, node, content) => {
         const source = node.getSourceFile();
         const { line } = source.getLineAndCharacterOfPosition(node.getStart());
+        const key = JSON.stringify(content);
+        if (!found.has(key)) found.set(key, { ...content, places: [] });
+        found.get(key).places.push(`${pathOf(source)}:${line + 1}`);
+    };
+    const addNotice = (node, typeNode, messageNode, linkNode) => {
         const link = linkOf(linkNode);
         for (const type of typesOf(checker.getTypeAtLocation(typeNode)) ?? []) {
             for (const message of textsOf(messageNode)) {
-                const notice = { type, message, ...(link && { link }) };
-                const key = JSON.stringify(notice);
-                if (!notices.has(key))
-                    notices.set(key, { ...notice, places: [] });
-                notices.get(key).places.push(`${pathOf(source)}:${line + 1}`);
+                addTo(notices, node, { type, message, ...(link && { link }) });
             }
         }
+    };
+    /** One entry per call, with the longest of each text: one case is enough to look at. */
+    const addConfirmation = (node) => {
+        const options = node.arguments[1];
+        const text = (name) => {
+            const value = field(options, name);
+            return (value ? textsOf(value) : [`{${name}}`]).reduce((a, b) =>
+                b.length > a.length ? b : a,
+            );
+        };
+        addTo(confirmations, node, {
+            title: text("title"),
+            message: text("message"),
+            action: text("action"),
+            destructive:
+                field(options, "destructive")?.kind ===
+                ts.SyntaxKind.TrueKeyword,
+        });
+    };
+    const isConfirmation = (node) => {
+        const made = checker.getResolvedSignature(node)?.declaration;
+        return made && pathOf(made.getSourceFile()) === CONFIRM_FILE;
     };
     /** `x` when `node` is `x.<name>`. */
     const ownerOf = (node, name) =>
@@ -319,18 +359,22 @@ export function scanUi(srcDir) {
             // is found where it is made.
             const passedOn = ownerOf(type, "type");
             if (passedOn && passedOn === ownerOf(message, "message")) return;
-            add(node, type, message, link);
+            addNotice(node, type, message, link);
+        } else if (ts.isCallExpression(node) && isConfirmation(node)) {
+            addConfirmation(node);
         } else if (ts.isObjectLiteralExpression(node)) {
             const expected = checker.getContextualType(node);
             const type = expected && property(expected, "type", node);
             if (!type || !property(expected, "message", node)) return;
             if (typesOf(type) === null) return;
-            const value = (name) =>
-                node.properties.find(
-                    (p) => ts.isPropertyAssignment(p) && p.name.text === name,
-                )?.initializer;
-            if (value("type") && value("message")) {
-                add(node, value("type"), value("message"), value("link"));
+            const message = field(node, "message");
+            if (field(node, "type") && message) {
+                addNotice(
+                    node,
+                    field(node, "type"),
+                    message,
+                    field(node, "link"),
+                );
             }
         } else if (
             (ts.isClassLike(node) &&
@@ -346,5 +390,10 @@ export function scanUi(srcDir) {
         }
     });
 
-    return { notices: [...notices.values()], dialogs: [...dialogs].sort() };
+    dialogs.delete(CONFIRM_FILE);
+    return {
+        notices: [...notices.values()],
+        confirmations: [...confirmations.values()],
+        dialogs: [...dialogs].sort(),
+    };
 }
