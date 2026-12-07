@@ -1,8 +1,8 @@
 import { CONNECTION_SETTINGS } from "modules/connection/main/settings";
 import { hashApiKey } from "modules/connection/main/key-hash";
-import { confirmLeave } from "modules/connection/main/leave-dialog";
+import { confirmLeave } from "modules/connection/main/ui/leave-dialog";
 import { ConnectionManager } from "modules/connection/main/manager";
-import { ConnectionSettingsPage } from "modules/connection/main/settings-page";
+import { ConnectionSettingsPage } from "modules/connection/main/ui/settings-page";
 import { Disposer, toDisposable } from "common/lifecycle";
 
 import { Platform } from "obsidian";

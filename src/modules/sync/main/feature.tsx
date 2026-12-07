@@ -4,9 +4,9 @@ import { Disposer } from "common/lifecycle";
 import {
     ConflictsView,
     useConflictCount,
-} from "modules/sync/main/ConflictsView";
+} from "modules/sync/main/ui/ConflictsView";
 import { SyncActivity } from "modules/sync/main/sync-activity";
-import { SyncView } from "modules/sync/main/SyncView";
+import { SyncView } from "modules/sync/main/ui/SyncView";
 
 import type { Feature } from "app/main/context";
 

@@ -3,7 +3,7 @@
  * synced value and a side's value, by word or (list fields) by line.
  */
 import { describe, test, expect } from "vitest";
-import { diffText } from "modules/sync/main/word-diff";
+import { diffText } from "modules/sync/main/ui/word-diff";
 
 describe("diffText", () => {
     test("marks a replaced word and keeps the rest", () => {

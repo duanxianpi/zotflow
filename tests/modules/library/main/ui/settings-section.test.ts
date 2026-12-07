@@ -5,10 +5,10 @@ import { LIBRARY_SETTINGS } from "modules/library/main/settings";
 import {
     describeLibrary,
     LibrarySettingsSection,
-} from "modules/library/main/settings-section";
+} from "modules/library/main/ui/settings-section";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
-import { memorySettings } from "../../settings/main/memory-settings";
+import { memorySettings } from "../../../settings/main/memory-settings";
 
 import type { Setting, SettingDefinitionGroup } from "obsidian";
 import type { LibrarySyncMode } from "modules/library/core/modes";

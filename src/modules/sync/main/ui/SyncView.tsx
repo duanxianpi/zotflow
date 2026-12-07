@@ -6,8 +6,8 @@ import React, {
     useSyncExternalStore,
 } from "react";
 
-import { CountChip } from "modules/sync/main/ConflictPanel";
-import { useSyncData } from "modules/sync/main/sync-data";
+import { CountChip } from "modules/sync/main/ui/ConflictPanel";
+import { useSyncData } from "modules/sync/main/ui/sync-data";
 import { LoadedView } from "ui-kit/LoadedView";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
@@ -15,7 +15,7 @@ import type { LibrarySyncMode } from "modules/library/core/modes";
 import type { LibraryRow } from "modules/sync/protocol/libraries";
 import type { Syncing } from "modules/sync/main/running-syncs";
 import type { SyncActivity } from "modules/sync/main/sync-activity";
-import type { SyncDataOptions } from "modules/sync/main/sync-data";
+import type { SyncDataOptions } from "modules/sync/main/ui/sync-data";
 
 /** A library's pull count: known, being checked, or unreachable. */
 type PullCount = number | "loading" | "error";

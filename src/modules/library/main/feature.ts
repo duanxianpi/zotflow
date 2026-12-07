@@ -1,5 +1,5 @@
 import { LIBRARY_SETTINGS, syncModes } from "modules/library/main/settings";
-import { LibrarySettingsSection } from "modules/library/main/settings-section";
+import { LibrarySettingsSection } from "modules/library/main/ui/settings-section";
 import { Disposer } from "common/lifecycle";
 
 import type { Feature } from "app/main/context";

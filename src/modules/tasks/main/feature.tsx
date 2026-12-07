@@ -2,7 +2,7 @@ import React from "react";
 
 import { Disposer } from "common/lifecycle";
 import { TaskMonitor } from "modules/tasks/main/task-monitor";
-import { TasksView } from "modules/tasks/main/TasksView";
+import { TasksView } from "modules/tasks/main/ui/TasksView";
 
 import type { Feature } from "app/main/context";
 

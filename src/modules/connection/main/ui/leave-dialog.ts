@@ -1,6 +1,6 @@
 import { ConfirmationModal } from "obsidian";
 
-import { describeWork } from "modules/connection/main/settings-page";
+import { describeWork } from "modules/connection/main/ui/settings-page";
 
 import type { App } from "obsidian";
 import type { PendingWork } from "modules/sync/protocol/rpc";

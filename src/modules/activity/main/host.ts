@@ -1,4 +1,4 @@
-import { ActivityCenterModal } from "modules/activity/main/modal";
+import { ActivityCenterModal } from "modules/activity/main/ui/modal";
 import { ActivityPages } from "modules/activity/main/pages";
 
 import type { App } from "obsidian";

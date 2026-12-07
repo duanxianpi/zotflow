@@ -2,7 +2,7 @@ import { Platform } from "obsidian";
 import React, { useMemo, useState } from "react";
 
 import { itemTypeLabel } from "common/zotero/item-type-labels";
-import { diffText } from "modules/sync/main/word-diff";
+import { diffText } from "modules/sync/main/ui/word-diff";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
 import type {
@@ -12,7 +12,7 @@ import type {
     FieldDiff,
     ResolutionOutcome,
 } from "modules/sync/protocol/conflicts";
-import type { DiffSegment } from "modules/sync/main/word-diff";
+import type { DiffSegment } from "modules/sync/main/ui/word-diff";
 
 /* ================================================================ */
 /*  Helpers                                                         */

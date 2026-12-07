@@ -23,6 +23,10 @@ src/
 
 - `main/` runs on the main thread, `worker/` in the Web Worker. A module has
   only the folders it needs; code used in one place sits beside its caller.
+- A module's `main/ui/` holds its interface: pages, modals, settings pages,
+  and the hooks and display helpers only they use. The feature, stores and
+  other logic stay directly in `main/`. `src/ui-kit` is for components
+  several modules share.
 - `protocol/` defines what crosses the thread boundary: facades, events and
   data shapes made for the transfer. A domain type that happens to cross
   stays in `core/`, and `protocol/` imports it.

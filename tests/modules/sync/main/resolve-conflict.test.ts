@@ -4,7 +4,7 @@
  */
 import { describe, expect, test, vi } from "vitest";
 
-import { choiceKey, groupConflicts } from "modules/sync/main/ConflictPanel";
+import { choiceKey, groupConflicts } from "modules/sync/main/ui/ConflictPanel";
 import { resolveConflict } from "modules/sync/main/resolve-conflict";
 
 import type { SyncActivity } from "modules/sync/main/sync-activity";

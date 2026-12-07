@@ -2,7 +2,7 @@ import { Modal } from "obsidian";
 import React from "react";
 import { createRoot } from "react-dom/client";
 
-import { ActivityCenter } from "modules/activity/main/ActivityCenter";
+import { ActivityCenter } from "modules/activity/main/ui/ActivityCenter";
 
 import type { App } from "obsidian";
 import type { Root } from "react-dom/client";

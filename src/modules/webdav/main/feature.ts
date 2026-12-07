@@ -1,6 +1,6 @@
 import { webDavCredentials } from "modules/webdav/main/credentials";
 import { WEBDAV_SETTINGS } from "modules/webdav/main/settings";
-import { WebDavSettingsPage } from "modules/webdav/main/settings-page";
+import { WebDavSettingsPage } from "modules/webdav/main/ui/settings-page";
 import { Disposer } from "common/lifecycle";
 
 import type { WebDavCredentials } from "modules/webdav/core/credentials";

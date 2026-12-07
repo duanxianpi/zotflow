@@ -1,9 +1,12 @@
 import { Platform } from "obsidian";
 import React, { useCallback, useState, useSyncExternalStore } from "react";
 
-import { ConflictPanel, groupConflicts } from "modules/sync/main/ConflictPanel";
+import {
+    ConflictPanel,
+    groupConflicts,
+} from "modules/sync/main/ui/ConflictPanel";
 import { resolveConflict } from "modules/sync/main/resolve-conflict";
-import { useSyncData } from "modules/sync/main/sync-data";
+import { useSyncData } from "modules/sync/main/ui/sync-data";
 import { LoadedView } from "ui-kit/LoadedView";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
@@ -11,9 +14,9 @@ import type {
     ConflictItemInfo,
     ConflictResolution,
 } from "modules/sync/protocol/conflicts";
-import type { ConflictEntry } from "modules/sync/main/ConflictPanel";
+import type { ConflictEntry } from "modules/sync/main/ui/ConflictPanel";
 import type { SyncActivity } from "modules/sync/main/sync-activity";
-import type { SyncDataOptions } from "modules/sync/main/sync-data";
+import type { SyncDataOptions } from "modules/sync/main/ui/sync-data";
 
 const COUNT: SyncDataOptions<number> = {
     what: "the number of conflicts",

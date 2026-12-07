@@ -3,9 +3,9 @@ import { expect, test, vi } from "vitest";
 
 import { CONNECTION_SETTINGS } from "modules/connection/main";
 import { WEBDAV_SETTINGS } from "modules/webdav/main";
-import { WebDavSettingsPage } from "modules/webdav/main/settings-page";
+import { WebDavSettingsPage } from "modules/webdav/main/ui/settings-page";
 
-import { memorySettings } from "../../settings/main/memory-settings";
+import { memorySettings } from "../../../settings/main/memory-settings";
 
 test("shows on a Web connection only", async () => {
     const settings = await memorySettings([

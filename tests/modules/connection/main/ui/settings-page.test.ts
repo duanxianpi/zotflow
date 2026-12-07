@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import {
     describeStatus,
     describeWork,
-} from "modules/connection/main/settings-page";
+} from "modules/connection/main/ui/settings-page";
 
 import type { ConnectionInfo } from "modules/connection/protocol/rpc";
 

@@ -1,4 +1,4 @@
-import { ConflictDetailsModal } from "modules/sync/main/conflict-details-modal";
+import { ConflictDetailsModal } from "modules/sync/main/ui/conflict-details-modal";
 import { syncNotices } from "modules/sync/main/notices";
 import { RunningSyncs } from "modules/sync/main/running-syncs";
 import { onTaskFinished, TaskMonitor } from "modules/tasks/main";
