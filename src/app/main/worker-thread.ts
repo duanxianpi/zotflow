@@ -6,6 +6,11 @@ import type { Disposable } from "common/lifecycle";
 /** The running worker and the Comlink proxy to its entry. */
 export interface WorkerThread extends Disposable {
     readonly remote: Comlink.Remote<AppWorkerEntry>;
+    /**
+     * Rejects at the worker's first error nothing caught: a script that
+     * could not load or threw while loading answers no call.
+     */
+    readonly failed: Promise<never>;
 }
 
 /**
@@ -22,10 +27,23 @@ export function spawnWorker(code: string): WorkerThread {
         new Blob([code], { type: "application/javascript" }),
     );
     const worker = new Worker(url);
+    const failed = new Promise<never>((_resolve, reject) => {
+        worker.addEventListener("error", (event) =>
+            reject(
+                new Error(`The worker failed: ${event.message || "no reason"}`),
+            ),
+        );
+        worker.addEventListener("messageerror", () =>
+            reject(new Error("A message from the worker could not be read")),
+        );
+    });
+    // Only its start waits for this.
+    failed.catch(() => {});
     const remote = Comlink.wrap<AppWorkerEntry>(worker);
     let disposed = false;
     return {
         remote,
+        failed,
         dispose() {
             if (disposed) return;
             disposed = true;

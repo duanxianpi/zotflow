@@ -28,7 +28,10 @@ function fakeWorker() {
     };
 }
 
-function deps(features: Feature[]) {
+function deps(
+    features: Feature[],
+    workerFailed: Promise<never> = new Promise(() => {}),
+) {
     const fake = fakeWorker();
     const log = { log: vi.fn() };
     const notify = { notify: vi.fn() };
@@ -40,6 +43,7 @@ function deps(features: Feature[]) {
             startAppMain({
                 plugin,
                 worker: fake.worker,
+                workerFailed,
                 requestUrl: vi.fn(),
                 log,
                 notify,
@@ -73,6 +77,32 @@ describe("startAppMain", () => {
             "dispose a",
         ]);
         expect(fake.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects when the worker fails or never starts (B11)", async () => {
+        const register = vi.fn(() => toDisposable(() => {}));
+        const never = () => new Promise<never>(() => {});
+
+        const broken = deps(
+            [{ id: "a", register }],
+            Promise.reject(new Error("The worker failed: boom")),
+        );
+        vi.mocked(broken.fake.worker.start).mockImplementation(never);
+        await expect(broken.start()).rejects.toThrow("boom");
+
+        vi.useFakeTimers();
+        try {
+            const silent = deps([{ id: "a", register }]);
+            vi.mocked(silent.fake.worker.start).mockImplementation(never);
+            const started = silent.start();
+            const rejected =
+                expect(started).rejects.toThrow(/within 30 seconds/);
+            await vi.advanceTimersByTimeAsync(30_000);
+            await rejected;
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(register).not.toHaveBeenCalled();
     });
 
     it("logs and skips a feature that fails to register", async () => {

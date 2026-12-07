@@ -8,6 +8,7 @@ import { createNetHost } from "app/main/net-host";
 import { createWorkerClient } from "app/main/worker-client";
 import { Disposer } from "common/lifecycle";
 import { installErrorTransfer } from "app/protocol/error-transfer";
+import { waitAtMost } from "common/timers";
 
 import type { Plugin } from "obsidian";
 import type { ActivitySlots } from "modules/activity/main";
@@ -26,6 +27,9 @@ import type { Disposable } from "common/lifecycle";
 
 const CONTEXT = "AppMain";
 
+/** How long the worker may take to start: it loads its script and no data. */
+const START_TIMEOUT_MS = 30_000;
+
 /**
  * What `main.ts` hands the composition root: the plugin, the worker's
  * entry, Obsidian's `requestUrl`, the log and notice sinks, the opened
@@ -34,6 +38,8 @@ const CONTEXT = "AppMain";
 export interface AppMainDeps {
     plugin: Plugin;
     worker: Comlink.Remote<AppWorkerEntry>;
+    /** Rejects when the worker cannot run (`WorkerThread.failed`). */
+    workerFailed: Promise<never>;
     requestUrl: RequestUrl;
     log: Logger;
     notify: Notifier;
@@ -51,6 +57,8 @@ export interface AppMainDeps {
  * worker's runtime, build the context, register every feature in order.
  * Disposing the result disposes the features in reverse, closes the event
  * router and stops the worker's runtime.
+ *
+ * Rejects if the worker fails or does not start in time.
  *
  * A feature whose `register` throws is logged and skipped; the others
  * still register.
@@ -81,7 +89,13 @@ export async function startAppMain(deps: AppMainDeps): Promise<Disposable> {
         },
         net: createNetHost(deps.requestUrl),
     };
-    const { gen } = await deps.worker.start(Comlink.proxy(host));
+    const { gen } = await waitAtMost(
+        Promise.race([
+            deps.worker.start(Comlink.proxy(host)),
+            deps.workerFailed,
+        ]),
+        { ms: START_TIMEOUT_MS },
+    );
     generation.adopt(gen);
     disposer.add(() => {
         deps.worker.stop().catch((error: unknown) => {

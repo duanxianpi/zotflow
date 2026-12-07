@@ -58,6 +58,7 @@ export default class ZotFlowPlugin extends Plugin {
                 await startAppMain({
                     plugin: this,
                     worker: thread.remote,
+                    workerFailed: thread.failed,
                     requestUrl,
                     log,
                     notify,

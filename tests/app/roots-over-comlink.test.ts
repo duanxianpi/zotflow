@@ -130,6 +130,7 @@ async function startMain(
     const app = await startAppMain({
         plugin: { app: {} } as unknown as Plugin,
         worker,
+        workerFailed: new Promise<never>(() => {}),
         requestUrl,
         log,
         notify: { notify: vi.fn() },
