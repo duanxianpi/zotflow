@@ -10,7 +10,7 @@ import {
     mergedData,
 } from "modules/store/core/decide";
 import { sameContent } from "modules/store/core/reconcile";
-import { readKey, transact } from "modules/store/worker";
+import { readConflicts, transact } from "modules/store/worker";
 import { stripLeadingNoteMeta } from "modules/convert/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
@@ -22,7 +22,11 @@ import type {
     SyncConflictKind,
 } from "modules/store/core/schema";
 import type { KeyState } from "modules/store/core/model";
-import type { LibraryTx, ZotFlowDB } from "modules/store/worker";
+import type {
+    LibraryTx,
+    StoredConflict,
+    ZotFlowDB,
+} from "modules/store/worker";
 import type {
     ConflictAction,
     ConflictDetails,
@@ -116,22 +120,21 @@ export class ConflictResolver {
     /** All item conflicts, across libraries; members of a group are listed together. */
     async getItemConflicts(): Promise<ConflictItemInfo[]> {
         try {
-            const conflicts = await this.store.syncConflicts.toArray();
+            const stored = await readConflicts(this.store);
             const results: ConflictItemInfo[] = [];
             const groupSizes = new Map<string, number>();
-            for (const c of conflicts) {
+            for (const { conflict: c } of stored) {
                 if (c.group)
                     groupSizes.set(
                         `${c.libraryID}/${c.group}`,
                         (groupSizes.get(`${c.libraryID}/${c.group}`) ?? 0) + 1,
                     );
             }
-            for (const c of conflicts) {
-                const state = await readKey(this.store, c.libraryID, c.key);
+            for (const s of stored) {
+                const c = s.conflict;
                 results.push(
                     await this.buildInfo(
-                        c,
-                        state,
+                        s,
                         groupSizes.get(`${c.libraryID}/${c.group}`),
                     ),
                 );
@@ -376,10 +379,10 @@ export class ConflictResolver {
     /* ================================================================ */
 
     private async buildInfo(
-        c: IDBSyncConflict,
-        state: KeyState,
+        stored: StoredConflict,
         groupSize?: number,
     ): Promise<ConflictItemInfo> {
+        const { conflict: c, state } = stored;
         const row = state.row ?? state.deleteLog?.snapshot;
         const localData: ItemDataJSON | undefined =
             c.kind === "local-deleted"
@@ -427,8 +430,8 @@ export class ConflictResolver {
             kind: c.kind,
             conflictType: CONFLICT_TYPE[c.kind],
             syncError,
-            summary: await this.summary(c, state, fields, groupSize ?? 1),
-            details: await this.details(c, state, fields),
+            summary: this.summary(stored, fields, groupSize ?? 1),
+            details: this.details(stored, fields),
             fields,
             conflictFields:
                 c.kind === "changed"
@@ -447,11 +450,11 @@ export class ConflictResolver {
     }
 
     /** Why the conflict exists, in words, with the facts it rests on. */
-    private async details(
-        c: IDBSyncConflict,
-        state: KeyState,
+    private details(
+        stored: StoredConflict,
         fields: FieldDiff[],
-    ): Promise<ConflictDetails> {
+    ): ConflictDetails {
+        const { conflict: c, state } = stored;
         const row = state.row ?? state.deleteLog?.snapshot;
         const base = mergeBase(state) ? state.cache : undefined;
         // A row with no changes here has no local edit time to show.
@@ -479,7 +482,7 @@ export class ConflictResolver {
                 ? {
                       parent: {
                           key: parentKey,
-                          title: await this.titleOf(c.libraryID, parentKey),
+                          title: stored.parentTitle ?? parentKey,
                       },
                   }
                 : {}),
@@ -516,7 +519,7 @@ export class ConflictResolver {
                 break;
             case "remote-deleted":
                 if (c.group && c.group !== c.key) {
-                    const rootTitle = await this.titleOf(c.libraryID, c.group);
+                    const rootTitle = stored.groupTitle ?? c.group;
                     out.groupRoot = { key: c.group, title: rootTitle };
                     out.label = "Parent deleted in Zotero";
                     out.explanation =
@@ -548,12 +551,12 @@ export class ConflictResolver {
     }
 
     /** What happened to this item, in a sentence or two (the panel's summary). */
-    private async summary(
-        c: IDBSyncConflict,
-        state: KeyState,
+    private summary(
+        stored: StoredConflict,
         fields: FieldDiff[],
         groupSize: number,
-    ): Promise<string> {
+    ): string {
+        const { conflict: c, state } = stored;
         const others = groupSize - 1;
         const affected =
             others > 0
@@ -584,7 +587,7 @@ export class ConflictResolver {
             }
             case "remote-deleted":
                 if (c.group && c.group !== c.key) {
-                    return `“${await this.titleOf(c.libraryID, c.group)}” was deleted in Zotero; this item has changes here that were never uploaded.${affected}`;
+                    return `“${stored.groupTitle ?? c.group}” was deleted in Zotero; this item has changes here that were never uploaded.${affected}`;
                 }
                 if (state.row?.synced === 1) {
                     return `Deleted in Zotero; items under it have changes here that were never uploaded.${affected}`;
@@ -680,14 +683,6 @@ export class ConflictResolver {
                     "A changed conflict has a merge preview, not outcomes",
                 );
         }
-    }
-
-    /** A title for `key`, from its row or its pending delete. */
-    private async titleOf(libraryID: number, key: string): Promise<string> {
-        const row =
-            (await this.store.items.get([libraryID, key])) ??
-            (await this.store.syncDeleteLog.get([libraryID, key]))?.snapshot;
-        return row?.title || key;
     }
 
     /**

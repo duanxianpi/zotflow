@@ -20,6 +20,8 @@ export {
     transact,
 } from "modules/store/worker/commit";
 export type { LibraryTx } from "modules/store/worker/commit";
+export { readConflicts } from "modules/store/worker/conflicts";
+export type { StoredConflict } from "modules/store/worker/conflicts";
 export {
     applyLocalEdit,
     createLocalItems,

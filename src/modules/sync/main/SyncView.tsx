@@ -1,5 +1,12 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, {
+    useState,
+    useEffect,
+    useCallback,
+    useMemo,
+    useRef,
+} from "react";
 
+import { coalesced } from "modules/sync/main/coalesced";
 import { CountChip } from "modules/sync/main/ConflictPanel";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
@@ -256,7 +263,7 @@ export const SyncView: React.FC<{
     const [loading, setLoading] = useState(true);
 
     // Local state only: libraries, push and conflict counts.
-    const refresh = useCallback(async () => {
+    const load = useCallback(async () => {
         try {
             const libs = await sync.sync.libraries();
             setLibraries(libs);
@@ -268,10 +275,14 @@ export const SyncView: React.FC<{
             setLoading(false);
         }
     }, [sync]);
+    const refresh = useMemo(() => coalesced(load), [load]);
 
     // Ask Zotero what each library would download (one versions request each).
+    // A check started later replaces this one: its answers are dropped.
+    const lastCheck = useRef(0);
     const checkRemote = useCallback(
         async (libs: LibraryRow[]) => {
+            const check = ++lastCheck.current;
             const active = libs.filter((l) => l.mode !== "ignored");
             setPullCounts(new Map(active.map((l) => [l.id, "loading"])));
             await Promise.all(
@@ -288,6 +299,7 @@ export const SyncView: React.FC<{
                         );
                         count = "error";
                     }
+                    if (check !== lastCheck.current) return;
                     setPullCounts((prev) => new Map(prev).set(lib.id, count));
                 }),
             );
@@ -303,11 +315,14 @@ export const SyncView: React.FC<{
         void refreshAll();
     }, [refreshAll]);
 
-    // A finished sync, a resolution or a new connection: read again.
+    // Read again what may have changed. Zotero is asked only after a sync or
+    // on a new connection: nothing else changes what a sync would download.
     useEffect(() => {
-        const subscription = sync.onUpdate(() => void refreshAll());
+        const subscription = sync.onUpdate(
+            ({ remote }) => void (remote ? refreshAll() : refresh()),
+        );
         return () => subscription.dispose();
-    }, [sync, refreshAll]);
+    }, [sync, refresh, refreshAll]);
 
     // Sync all libraries
     const handleSyncAll = useCallback(async () => {

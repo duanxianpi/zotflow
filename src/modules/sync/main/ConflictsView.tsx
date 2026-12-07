@@ -1,7 +1,14 @@
 import { Platform } from "obsidian";
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, {
+    useState,
+    useEffect,
+    useCallback,
+    useMemo,
+    useRef,
+} from "react";
 
 import { ConflictPanel, groupConflicts } from "modules/sync/main/ConflictPanel";
+import { coalesced } from "modules/sync/main/coalesced";
 import { resolveConflict } from "modules/sync/main/resolve-conflict";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
@@ -17,15 +24,15 @@ export function useConflictCount(sync: SyncActivity): number {
     const [count, setCount] = useState(0);
     useEffect(() => {
         let live = true;
-        const load = async () => {
+        const load = coalesced(async () => {
             try {
-                const list = await sync.conflicts.list();
-                if (live) setCount(groupConflicts(list).length);
+                const { conflictCount } = await sync.sync.pendingWork();
+                if (live) setCount(conflictCount);
             } catch (e) {
                 if (live) setCount(0);
                 sync.log.log("debug", "Failed to count conflicts", "Sync", e);
             }
-        };
+        });
         void load();
         const subscription = sync.onUpdate(() => void load());
         return () => {
@@ -75,7 +82,7 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
     );
     shown.current.selected = selectedConflict;
 
-    const refresh = useCallback(async () => {
+    const load = useCallback(async () => {
         try {
             const [conf, libs] = await Promise.all([
                 sync.conflicts.list(),
@@ -101,6 +108,7 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
             setLoading(false);
         }
     }, [sync]);
+    const refresh = useMemo(() => coalesced(load), [load]);
 
     useEffect(() => {
         void refresh();

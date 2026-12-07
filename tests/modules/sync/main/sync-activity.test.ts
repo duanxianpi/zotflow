@@ -92,7 +92,12 @@ describe("SyncActivity", () => {
             gen: null,
         });
 
-        expect(listener).toHaveBeenCalledTimes(3);
+        // Only the changed items say nothing about what Zotero has.
+        expect(listener.mock.calls).toEqual([
+            [{ remote: true }],
+            [{ remote: false }],
+            [{ remote: true }],
+        ]);
     });
 
     test("disposing it stops the notices and the updates", () => {

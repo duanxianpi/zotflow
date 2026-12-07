@@ -21,6 +21,14 @@ export interface SyncActivityDeps {
     notify: Notifier;
 }
 
+/** What an update may have changed, besides what is stored here. */
+export interface SyncUpdate {
+    /** What a sync would download too: a sync finished, or the connection changed. */
+    remote: boolean;
+}
+
+type UpdateListener = (update: SyncUpdate) => void;
+
 /**
  * Sync as the main thread uses it: starting a sync, the notices of a
  * finished one, and what the Sync and Conflicts pages read and watch.
@@ -28,7 +36,7 @@ export interface SyncActivityDeps {
 export class SyncActivity implements Disposable {
     readonly log: Logger;
     readonly notify: Notifier;
-    private readonly listeners = new Set<() => void>();
+    private readonly listeners = new Set<UpdateListener>();
     private readonly disposer: Disposer;
 
     constructor(private readonly deps: SyncActivityDeps) {
@@ -42,12 +50,14 @@ export class SyncActivity implements Disposable {
                 for (const notice of syncNotices(task)) {
                     deps.notify.notify(notice.type, notice.message);
                 }
-                this.updated();
+                this.updated({ remote: true });
             }),
         );
         this.disposer.add(deps.events.on("sync.changed", () => this.updated()));
         this.disposer.add(
-            deps.events.on("app.connectionChanged", () => this.updated()),
+            deps.events.on("app.connectionChanged", () =>
+                this.updated({ remote: true }),
+            ),
         );
     }
 
@@ -77,10 +87,10 @@ export class SyncActivity implements Disposable {
 
     /**
      * Call `listener` when what the pages show may have changed: a sync
-     * finished, items changed, the connection changed, or a page found its
+     * finished, something stored changed, the connection changed, or a page found its
      * data out of date (`updated`).
      */
-    onUpdate(listener: () => void): Disposable {
+    onUpdate(listener: UpdateListener): Disposable {
         this.listeners.add(listener);
         return toDisposable(() => {
             this.listeners.delete(listener);
@@ -93,10 +103,10 @@ export class SyncActivity implements Disposable {
     }
 
     /** Have everything that shows sync data read it again. */
-    updated(): void {
+    updated(update: SyncUpdate = { remote: false }): void {
         for (const listener of [...this.listeners]) {
             try {
-                listener();
+                listener(update);
             } catch (error) {
                 this.deps.log.log(
                     "error",
