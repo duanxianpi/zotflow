@@ -1017,19 +1017,20 @@ export class SyncEngine {
         return stored;
     }
 
-    /** Queued download keys whose retry is due. */
-    private async dueQueueKeys(libraryID: number): Promise<string[]> {
-        const now = this.now();
+    /** The queued downloads: items whose parent was missing. */
+    private async queuedOrphans(libraryID: number) {
         const entries = await this.store.syncQueue
             .where("[libraryID+key]")
             .between(...libraryRange(libraryID))
             .toArray();
-        return entries
-            .filter(
-                (e) =>
-                    e.reason === "missing-parent" &&
-                    this.isDue(e.tries, e.lastCheck, now),
-            )
+        return entries.filter((e) => e.reason === "missing-parent");
+    }
+
+    /** Queued download keys whose retry is due. */
+    private async dueQueueKeys(libraryID: number): Promise<string[]> {
+        const now = this.now();
+        return (await this.queuedOrphans(libraryID))
+            .filter((e) => this.isDue(e.tries, e.lastCheck, now))
             .map((e) => e.key);
     }
 
@@ -1392,6 +1393,20 @@ export class SyncEngine {
                 for (const l of settled) {
                     const state = await tx.read(l.key);
                     if (!state.row) await tx.commit(l.key, state, {});
+                }
+            });
+        }
+
+        // Children that waited for their parent and are gone themselves.
+        const orphans = (await this.queuedOrphans(libraryID)).filter(
+            (e) => !(e.key in versions),
+        );
+        if (orphans.length > 0) {
+            await this.write(libraryID, async (tx) => {
+                for (const { key } of orphans) {
+                    const entry = await tx.queueEntry(key);
+                    if (entry?.reason === "missing-parent")
+                        await tx.dequeue(key);
                 }
             });
         }

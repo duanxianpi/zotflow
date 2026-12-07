@@ -634,6 +634,26 @@ describe("upload/download rounds", () => {
         });
     });
 
+    test("a queued child deleted in Zotero leaves the queue (D1)", async () => {
+        h = await createSyncHarness();
+        const lib = h.server.library(USER_ID);
+        lib.addItem({
+            key: "CHILD001",
+            data: {
+                itemType: "note",
+                note: "<p>n</p>",
+                parentItem: "MISSING1",
+            },
+        });
+        await h.sync.startSync();
+        expect(await db.syncQueue.count()).toBe(1);
+
+        lib.deleteItem("CHILD001");
+        await h.sync.startSync();
+
+        expect(await db.syncQueue.count()).toBe(0);
+    });
+
     test("readonly libraries never push", async () => {
         h = await createSyncHarness({ mode: "readonly" });
         await seedItem({
