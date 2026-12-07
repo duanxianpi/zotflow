@@ -11,6 +11,7 @@ import { ConflictPanel, groupConflicts } from "modules/sync/main/ConflictPanel";
 import { coalesced } from "modules/sync/main/coalesced";
 import { resolveConflict } from "modules/sync/main/resolve-conflict";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
+import { errorMessage } from "common/error";
 
 import type {
     ConflictItemInfo,
@@ -74,6 +75,8 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
         null,
     );
     const [loading, setLoading] = useState(true);
+    /** Why the conflicts could not be read; what was read before stays. */
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [hasResolvedConflicts, setHasResolvedConflicts] = useState(false);
     const [syncing, setSyncing] = useState(false);
     // What is shown now, for the next reload's selection.
@@ -97,7 +100,9 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
             };
             setConflicts(conf);
             setSelectedConflict(shown.current.selected);
+            setLoadError(null);
         } catch (e) {
+            setLoadError(errorMessage(e));
             sync.log.log(
                 "error",
                 "Failed to load conflicts",
@@ -156,14 +161,23 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
 
     return (
         <div className="zotflow-sync-view zotflow-conflicts-view">
-            <ConflictPanel
-                entries={groupConflicts(conflicts)}
-                libraryNames={libraryNames}
-                selectedKey={selectedConflict}
-                onSelect={setSelectedConflict}
-                onResolve={handleResolve}
-                onExplain={(entry) => sync.explain(entry)}
-            />
+            {loadError !== null && (
+                <div className="zotflow-sync-reminder">
+                    <ObsidianIcon icon="alert-triangle" />
+                    <span>Could not load the conflicts: {loadError}</span>
+                    <button onClick={() => void refresh()}>Try again</button>
+                </div>
+            )}
+            {(loadError === null || conflicts.length > 0) && (
+                <ConflictPanel
+                    entries={groupConflicts(conflicts)}
+                    libraryNames={libraryNames}
+                    selectedKey={selectedConflict}
+                    onSelect={setSelectedConflict}
+                    onResolve={handleResolve}
+                    onExplain={(entry) => sync.explain(entry)}
+                />
+            )}
             {hasResolvedConflicts && conflicts.length === 0 && (
                 <div className="zotflow-sync-reminder">
                     <ObsidianIcon icon="info" />
