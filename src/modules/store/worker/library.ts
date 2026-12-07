@@ -18,14 +18,18 @@ export async function putCollections(
     );
 }
 
-/** Delete collections the server deleted, each with its subcollections. */
+/**
+ * Delete collections the server deleted, each with its subcollections.
+ * Returns how many were stored and are gone.
+ */
 export async function deleteCollections(
     db: ZotFlowDB,
     libraryID: number,
     keys: readonly string[],
-): Promise<void> {
-    if (keys.length === 0) return;
-    await db.transaction("rw", db.collections, async () => {
+): Promise<number> {
+    if (keys.length === 0) return 0;
+    return db.transaction("rw", db.collections, async () => {
+        let removed = 0;
         for (const key of keys) {
             if (!(await db.collections.get([libraryID, key]))) continue;
             const family = [
@@ -35,7 +39,9 @@ export async function deleteCollections(
             await db.collections.bulkDelete(
                 family.map((k): [number, string] => [libraryID, k]),
             );
+            removed += family.length;
         }
+        return removed;
     });
 }
 

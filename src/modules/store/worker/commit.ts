@@ -203,12 +203,22 @@ export class LibraryTx {
     private readonly tables: SyncTables;
     /** The state last read of each key and not committed over since. */
     private readonly current = new Map<string, KeyState>();
+    private visible = false;
 
     constructor(
         private readonly trans: Transaction,
         readonly libraryID: number,
     ) {
         this.tables = boundTables(trans);
+    }
+
+    /**
+     * Whether a commit wrote what views show: an item, a pending delete or a
+     * conflict, not bookkeeping alone. True of the store only once the
+     * transaction resolved.
+     */
+    get changed(): boolean {
+        return this.visible;
     }
 
     /* ----------------------------- Objects ---------------------------- */
@@ -249,6 +259,12 @@ export class LibraryTx {
         }
         this.current.delete(key);
         await writeKey(this.tables, this.libraryID, key, prev, next);
+        if (
+            prev.row !== next.row ||
+            prev.deleteLog !== next.deleteLog ||
+            prev.conflict !== next.conflict
+        )
+            this.visible = true;
     }
 
     /** Reads the current state of `key`, applies `decide`, commits the result. */

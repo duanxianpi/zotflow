@@ -260,6 +260,90 @@ describe("progress and the result", () => {
     });
 });
 
+describe("what a sync announces", () => {
+    /** A synced library with one item and one collection; nothing announced yet. */
+    async function synced() {
+        h = await createSyncHarness({ groups: [{ id: GROUP_ID }] });
+        const lib = h.server.library(USER_ID);
+        lib.addItem({ key: "AAAAAAAA" });
+        lib.addCollection({ key: "COLLECT1", data: { name: "Old" } });
+        await h.sync.startSync();
+        // Only the library that had something, and once.
+        expect(h.synced).toEqual([USER_ID]);
+        h.synced.length = 0;
+        return lib;
+    }
+
+    test("nothing when nothing changed", async () => {
+        await synced();
+        await h.sync.startSync();
+        expect(h.synced).toEqual([]);
+    });
+
+    test("a deletion in Zotero, the only change", async () => {
+        const lib = await synced();
+        lib.deleteItem("AAAAAAAA");
+        await h.sync.startSync();
+        expect(await db.items.count()).toBe(0);
+        expect(h.synced).toEqual([USER_ID]);
+    });
+
+    test("a renamed collection, the only change", async () => {
+        const lib = await synced();
+        lib.updateCollection("COLLECT1", { name: "New" });
+        await h.sync.startSync();
+        expect(h.synced).toEqual([USER_ID]);
+    });
+
+    test("a deleted collection, the only change", async () => {
+        const lib = await synced();
+        lib.deleteCollection("COLLECT1");
+        await h.sync.startSync();
+        expect(await db.collections.count()).toBe(0);
+        expect(h.synced).toEqual([USER_ID]);
+    });
+
+    test("an upload: the item's status changed", async () => {
+        await synced();
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+            version: 0,
+        });
+        await h.sync.startSync();
+        expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe(
+            "synced",
+        );
+        expect(h.synced).toEqual([USER_ID]);
+    });
+
+    test("what a library stored before it failed", async () => {
+        const lib = await synced();
+        lib.updateCollection("COLLECT1", { name: "New" });
+        h.server.failNext({ status: 403, pathIncludes: "/items" });
+        const result = await h.sync.startSync();
+        expect(result.failCount).toBe(1);
+        expect(h.synced).toEqual([USER_ID]);
+    });
+
+    test("what a sync stored before it was cancelled", async () => {
+        const lib = await synced();
+        for (let i = 0; i < 150; i++)
+            lib.addItem({ key: `B${String(i).padStart(7, "0")}` });
+        const controller = new AbortController();
+
+        await expect(
+            h.sync.startSync(controller.signal, (_done, _total, message) => {
+                if (message.includes("(100/150")) controller.abort();
+            }),
+        ).rejects.toThrow();
+
+        expect(await db.items.count()).toBe(101);
+        expect(h.synced).toEqual([USER_ID]);
+    });
+});
+
 describe("upload/download rounds", () => {
     test("a 412 on upload downloads, then retries", async () => {
         h = await createSyncHarness();

@@ -43,7 +43,9 @@ describe("collections", () => {
             collection("OTHER001"),
         ]);
 
-        await deleteCollections(db, LIB, ["PARENT01", "MISSING1"]);
+        expect(await deleteCollections(db, LIB, ["PARENT01", "MISSING1"])).toBe(
+            3,
+        );
 
         expect((await db.collections.toArray()).map((c) => c.key)).toEqual([
             "OTHER001",

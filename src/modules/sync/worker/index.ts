@@ -85,19 +85,21 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
     const libraries = new LibraryModes(modes, () =>
         store.keys.get(deps.accountKey()),
     );
+    const onChanged = (libraryID: number) => deps.changed([libraryID]);
     const engine = new SyncEngine({
         store,
         backend,
         libraries,
         log,
         onItemsRemoved,
+        onChanged,
     });
     const resolver = new ConflictResolver({
         store,
         log,
         converter: deps.converter,
         onItemsRemoved,
-        onChanged: (libraryID) => deps.changed([libraryID]),
+        onChanged,
     });
 
     const refreshAccount = async (signal?: AbortSignal) => {
@@ -109,12 +111,6 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
             await refreshAccount(signal);
         }
     };
-    afterSync.add(({ result }) => {
-        const libraryIDs = [
-            ...new Set(result.changedItems.map((i) => i.libraryID)),
-        ];
-        if (libraryIDs.length > 0) deps.changed(libraryIDs);
-    });
 
     return {
         sync: {

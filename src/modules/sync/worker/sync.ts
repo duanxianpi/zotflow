@@ -87,6 +87,12 @@ export interface SyncEngineDeps {
         libraryID: number,
         rows: AnyIDBZoteroItem[],
     ) => Promise<void>;
+    /**
+     * A sync of the library is over and stored something views show. Called
+     * however the sync ended: what it stored before a failure or a cancel
+     * stays, and no later sync reports it.
+     */
+    onChanged?: (libraryID: number) => void;
 }
 
 /** Options a test may override. */
@@ -177,6 +183,7 @@ export class SyncEngine {
     private readonly onItemsRemoved: NonNullable<
         SyncEngineDeps["onItemsRemoved"]
     >;
+    private readonly onChanged: NonNullable<SyncEngineDeps["onChanged"]>;
     private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
     private readonly now: () => number;
     /**
@@ -185,6 +192,8 @@ export class SyncEngine {
      * at a time, or one could settle the other's in-flight writes as lost.
      */
     private libraryLocks = new Map<number, Promise<void>>();
+    /** Libraries with changes stored and not yet announced (`onChanged`). */
+    private readonly touched = new Set<number>();
     /** Progress of the running download (objects fetched of those listed), while `startSync` runs. */
     private reportDownload?: (done: number, total: number) => void;
 
@@ -194,6 +203,7 @@ export class SyncEngine {
         this.libraries = deps.libraries;
         this.log = deps.log;
         this.onItemsRemoved = deps.onItemsRemoved ?? (() => Promise.resolve());
+        this.onChanged = deps.onChanged ?? (() => undefined);
         this.sleep = options.sleep ?? abortableSleep;
         this.now = options.now ?? (() => Date.now());
     }
@@ -286,14 +296,20 @@ export class SyncEngine {
                     const outcome = await this.withLibraryLock(
                         libKey,
                         signal,
-                        () =>
-                            this.syncLibrary(
-                                lib.type,
-                                libKey,
-                                mode,
-                                changedItems,
-                                signal,
-                            ),
+                        async () => {
+                            try {
+                                return await this.syncLibrary(
+                                    lib.type,
+                                    libKey,
+                                    mode,
+                                    changedItems,
+                                    signal,
+                                );
+                            } finally {
+                                if (this.touched.delete(libKey))
+                                    this.onChanged(libKey);
+                            }
+                        },
                     );
                     if (outcome === "uploads-blocked") {
                         uploadsBlocked.push(libKey);
@@ -336,6 +352,21 @@ export class SyncEngine {
             this.reportDownload = undefined;
             this.log("info", "Sync finished.");
         }
+    }
+
+    /** `transact`, noting whether the library has changes to announce. */
+    private async write<T>(
+        libraryID: number,
+        run: (tx: LibraryTx) => Promise<T>,
+    ): Promise<T> {
+        let changed = false;
+        const result = await transact(this.store, libraryID, async (tx) => {
+            const value = await run(tx);
+            changed = tx.changed;
+            return value;
+        });
+        if (changed) this.touched.add(libraryID);
+        return result;
     }
 
     /** Runs `fn` once no other sync holds `libraryID`. */
@@ -514,6 +545,7 @@ export class SyncEngine {
                         normalizeCollection(c, libraryID),
                     ),
                 );
+                if (newCollections.length > 0) this.touched.add(libraryID);
             }
 
             if (localVersion > 0) {
@@ -533,7 +565,12 @@ export class SyncEngine {
                                   signal,
                               )
                           ).collections;
-                await deleteCollections(this.store, libraryID, deletedKeys);
+                const removed = await deleteCollections(
+                    this.store,
+                    libraryID,
+                    deletedKeys,
+                );
+                if (removed > 0) this.touched.add(libraryID);
             }
 
             await setCollectionVersion(
@@ -860,7 +897,7 @@ export class SyncEngine {
         changedItems: ItemIdentifier[],
         waiting: Map<string, AnyZoteroItem[]> | null,
     ): Promise<string[]> {
-        const outcomes = await transact(this.store, libraryID, async (tx) => {
+        const outcomes = await this.write(libraryID, async (tx) => {
             const out: string[] = [];
             for (const remote of objects) {
                 const state = await tx.read(remote.key);
@@ -947,7 +984,7 @@ export class SyncEngine {
         const removedRows: AnyIDBZoteroItem[] = [];
 
         // Keys with no row: only bookkeeping is left.
-        await transact(this.store, libraryID, async (tx) => {
+        await this.write(libraryID, async (tx) => {
             for (const key of keys) {
                 const state = await tx.read(key);
                 if (state.row) continue;
@@ -998,91 +1035,77 @@ export class SyncEngine {
             const survivor = root.parentItem
                 ? await this.topLevelAncestor(libraryID, root.parentItem)
                 : undefined;
-            const removed = await transact(
-                this.store,
-                libraryID,
-                async (tx) => {
-                    const rootState = await tx.read(root.key);
-                    if (!rootState.row || isLocalRecreation(rootState))
-                        return [];
+            const removed = await this.write(libraryID, async (tx) => {
+                const rootState = await tx.read(root.key);
+                if (!rootState.row || isLocalRecreation(rootState)) return [];
 
-                    const subtree = [
-                        rootState.row,
-                        ...(await tx.descendants(root.key)),
-                    ];
-                    const states = new Map<string, KeyState>();
-                    for (const r of subtree)
-                        states.set(r.key, await tx.read(r.key));
-                    const rowOf = new Map(subtree.map((r) => [r.key, r]));
+                const subtree = [
+                    rootState.row,
+                    ...(await tx.descendants(root.key)),
+                ];
+                const states = new Map<string, KeyState>();
+                for (const r of subtree)
+                    states.set(r.key, await tx.read(r.key));
+                const rowOf = new Map(subtree.map((r) => [r.key, r]));
 
-                    const members = new Set<string>();
-                    for (const r of subtree) {
-                        if (!hasPendingChanges(states.get(r.key)!)) continue;
-                        // The changed row and every ancestor up to the root,
-                        // kept so it can be restored with them.
-                        for (
-                            let k: string | undefined = r.key;
-                            k && rowOf.has(k) && !members.has(k);
-                            k = rowOf.get(k)?.parentItem
-                        ) {
-                            members.add(k);
-                            if (k === root.key) break;
-                        }
+                const members = new Set<string>();
+                for (const r of subtree) {
+                    if (!hasPendingChanges(states.get(r.key)!)) continue;
+                    // The changed row and every ancestor up to the root,
+                    // kept so it can be restored with them.
+                    for (
+                        let k: string | undefined = r.key;
+                        k && rowOf.has(k) && !members.has(k);
+                        k = rowOf.get(k)?.parentItem
+                    ) {
+                        members.add(k);
+                        if (k === root.key) break;
                     }
+                }
 
-                    const gone: AnyIDBZoteroItem[] = [];
-                    const now = this.nowISO();
-                    for (const r of subtree) {
-                        const state = states.get(r.key)!;
-                        if (members.has(r.key)) {
-                            const old = state.conflict?.group;
-                            if (old && old !== root.key)
-                                await tx.leaveGroup(old, r.key);
-                            await tx.commit(
-                                r.key,
-                                state,
-                                joinGroup(
-                                    state,
-                                    libraryID,
-                                    r.key,
-                                    root.key,
-                                    now,
-                                ),
-                            );
-                        } else if (r.localOnly && members.has(r.parentItem)) {
-                            // A local-only row under a kept member stays with it.
-                        } else {
-                            if (state.conflict?.group)
-                                await tx.leaveGroup(
-                                    state.conflict.group,
-                                    r.key,
-                                );
-                            await tx.commit(r.key, state, {});
-                            await tx.dequeue(r.key);
-                            gone.push(r);
-                        }
-                    }
-
-                    if (members.size > 0) {
-                        const existing = await tx.group(root.key);
-                        await tx.putGroup({
-                            id: root.key,
-                            root: root.key,
-                            members: [
-                                ...new Set([
-                                    ...(existing?.members ?? []),
-                                    ...members,
-                                ]),
-                            ],
-                        });
-                        this.log(
-                            "warn",
-                            `${root.key} was deleted in Zotero but holds local changes; kept as a conflict.`,
+                const gone: AnyIDBZoteroItem[] = [];
+                const now = this.nowISO();
+                for (const r of subtree) {
+                    const state = states.get(r.key)!;
+                    if (members.has(r.key)) {
+                        const old = state.conflict?.group;
+                        if (old && old !== root.key)
+                            await tx.leaveGroup(old, r.key);
+                        await tx.commit(
+                            r.key,
+                            state,
+                            joinGroup(state, libraryID, r.key, root.key, now),
                         );
+                    } else if (r.localOnly && members.has(r.parentItem)) {
+                        // A local-only row under a kept member stays with it.
+                    } else {
+                        if (state.conflict?.group)
+                            await tx.leaveGroup(state.conflict.group, r.key);
+                        await tx.commit(r.key, state, {});
+                        await tx.dequeue(r.key);
+                        gone.push(r);
                     }
-                    return gone;
-                },
-            );
+                }
+
+                if (members.size > 0) {
+                    const existing = await tx.group(root.key);
+                    await tx.putGroup({
+                        id: root.key,
+                        root: root.key,
+                        members: [
+                            ...new Set([
+                                ...(existing?.members ?? []),
+                                ...members,
+                            ]),
+                        ],
+                    });
+                    this.log(
+                        "warn",
+                        `${root.key} was deleted in Zotero but holds local changes; kept as a conflict.`,
+                    );
+                }
+                return gone;
+            });
 
             removedRows.push(...removed);
             if (removed.length > 0) {
@@ -1136,7 +1159,7 @@ export class SyncEngine {
         queued: ReadonlySet<string>,
         { fullSync = false } = {},
     ): Promise<void> {
-        await transact(this.store, libraryID, async (tx) => {
+        await this.write(libraryID, async (tx) => {
             for (const { key } of await tx.journals()) {
                 if (queued.has(key)) continue;
                 const state = await tx.read(key);
@@ -1261,31 +1284,22 @@ export class SyncEngine {
             // judged again on what it is now. One that no longer qualifies
             // is a deletion like the others, not skipped: the cursor moves
             // past it below, and no later sync would bring it up.
-            const deletedAfterAll = await transact(
-                this.store,
-                libraryID,
-                async (tx) => {
-                    const out: string[] = [];
-                    for (const key of recreate) {
-                        const state = await tx.read(key);
-                        const { row, conflict } = state;
-                        if (!row || conflict?.kind === "remote-deleted")
-                            continue;
-                        if (
-                            row.synced === 0 &&
-                            !conflict &&
-                            !missingKeys.has(row.parentItem)
-                        )
-                            await tx.commit(
-                                key,
-                                state,
-                                markForRecreation(state),
-                            );
-                        else out.push(key);
-                    }
-                    return out;
-                },
-            );
+            const deletedAfterAll = await this.write(libraryID, async (tx) => {
+                const out: string[] = [];
+                for (const key of recreate) {
+                    const state = await tx.read(key);
+                    const { row, conflict } = state;
+                    if (!row || conflict?.kind === "remote-deleted") continue;
+                    if (
+                        row.synced === 0 &&
+                        !conflict &&
+                        !missingKeys.has(row.parentItem)
+                    )
+                        await tx.commit(key, state, markForRecreation(state));
+                    else out.push(key);
+                }
+                return out;
+            });
             removed.push(...deletedAfterAll);
         }
         await this.processDeletions(libraryID, removed, changedItems);
@@ -1306,7 +1320,7 @@ export class SyncEngine {
             (l) => deletedRemotely.has(l.key) || !(l.key in versions),
         );
         if (settled.length > 0) {
-            await transact(this.store, libraryID, async (tx) => {
+            await this.write(libraryID, async (tx) => {
                 for (const l of settled) {
                     const state = await tx.read(l.key);
                     if (!state.row) await tx.commit(l.key, state, {});
@@ -1443,7 +1457,7 @@ export class SyncEngine {
 
             // Built from the rows as they are now, not as they were listed.
             const now = this.nowISO();
-            const sent = await transact(this.store, libraryID, async (tx) => {
+            const sent = await this.write(libraryID, async (tx) => {
                 const out: {
                     key: string;
                     payload: WriteObject;
@@ -1514,7 +1528,7 @@ export class SyncEngine {
             const body = written.response;
             const followUps: { key: string; followUp: FollowUp }[] = [];
             const doneAt = this.nowISO();
-            await transact(this.store, libraryID, async (tx) => {
+            await this.write(libraryID, async (tx) => {
                 for (let i = 0; i < sent.length; i++) {
                     const { key, revision, data } = sent[i]!;
                     const slot = String(i);
@@ -1573,7 +1587,7 @@ export class SyncEngine {
                         refused.push(key);
                         break;
                     case "retry-later": {
-                        await transact(this.store, libraryID, async (tx) => {
+                        await this.write(libraryID, async (tx) => {
                             const entry = await tx.queueEntry(key);
                             await tx.enqueue({
                                 key,
@@ -1596,7 +1610,7 @@ export class SyncEngine {
         }
 
         if (fullSyncNeeded) {
-            await transact(this.store, libraryID, (tx) => tx.requireFullSync());
+            await this.write(libraryID, (tx) => tx.requireFullSync());
             return "object-conflict";
         }
         if (restart) return "restart";
@@ -1626,7 +1640,7 @@ export class SyncEngine {
                 throw e;
             }
             version = deleted.version ?? version;
-            await transact(this.store, libraryID, async (tx) => {
+            await this.write(libraryID, async (tx) => {
                 for (const key of batch) {
                     const state = await tx.read(key);
                     if (state.row || state.conflict) continue;
@@ -1642,7 +1656,7 @@ export class SyncEngine {
 
     /** Clears the journal of writes known not to have been applied. */
     private async dropJournals(libraryID: number, keys: string[]) {
-        await transact(this.store, libraryID, async (tx) => {
+        await this.write(libraryID, async (tx) => {
             for (const key of keys) {
                 const state = await tx.read(key);
                 if (state.journal)
@@ -1677,7 +1691,7 @@ export class SyncEngine {
         libraryID: number,
         key: string,
     ): Promise<boolean> {
-        return transact(this.store, libraryID, async (tx) => {
+        return this.write(libraryID, async (tx) => {
             const row = await tx.item(key);
             if (!row?.parentItem) return false;
             const state = await tx.read(row.parentItem);
@@ -1753,7 +1767,7 @@ export class SyncEngine {
                 continue;
             }
             if (remotes.length === 0) continue;
-            await transact(this.store, libraryID, async (tx) => {
+            await this.write(libraryID, async (tx) => {
                 for (const remote of remotes) {
                     const state = await tx.read(remote.key);
                     if (state.conflict?.kind !== "refused") continue;

@@ -77,6 +77,8 @@ export interface SyncHarness {
     removed: RemovedReport[];
     /** Libraries the resolver reported changed. */
     changed: number[];
+    /** Libraries the engine reported changed, one entry per library sync. */
+    synced: number[];
     /** Tear down the fetch patch. Safe to call twice. */
     dispose(): void;
 }
@@ -150,6 +152,7 @@ export async function createSyncHarness(
         return Promise.resolve();
     };
     const changed: number[] = [];
+    const synced: number[] = [];
 
     // Backoff waits are real seconds; tests take them instantly.
     const sleep = () => Promise.resolve();
@@ -169,7 +172,14 @@ export async function createSyncHarness(
               });
     const library = new LibraryModes(modes, () => store.keys.get(API_KEY));
     const sync = new SyncEngine(
-        { store, backend, libraries: library, log: host.log, onItemsRemoved },
+        {
+            store,
+            backend,
+            libraries: library,
+            log: host.log,
+            onItemsRemoved,
+            onChanged: (libraryID) => synced.push(libraryID),
+        },
         { sleep },
     );
     const conflicts = new ConflictResolver({
@@ -191,6 +201,7 @@ export async function createSyncHarness(
         conflicts,
         removed,
         changed,
+        synced,
         dispose() {
             if (disposed) return;
             disposed = true;
