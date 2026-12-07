@@ -1,8 +1,8 @@
 import { effectiveMode } from "modules/library/core/modes";
 import { LIBRARY_SETTINGS, storedMode } from "modules/library/main/settings";
 import { ZOTERO_PAGE } from "modules/settings/core/page-ids";
-import { coalesced } from "common/coalesced";
 import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
+import { Loader } from "common/loader";
 
 import type {
     Setting,
@@ -11,6 +11,7 @@ import type {
 } from "obsidian";
 import type { AsyncFacade } from "app/protocol/connection";
 import type { Logger, Notifier } from "app/main/context";
+import type { Loaded } from "common/loader";
 import type { Settings, SettingsSection } from "modules/settings/main";
 import type { LibrarySyncMode } from "modules/library/core/modes";
 import type { LibraryInfo } from "modules/library/protocol/libraries";
@@ -71,9 +72,11 @@ function refreshFailure(error: unknown): string {
 }
 
 /** What the section shows of the libraries, to tell whether it changed. */
-function shown(libraries: LibraryInfo[] | null): string {
-    return JSON.stringify(
-        libraries?.map((l) => [
+function shown({ data, error, disconnected }: Loaded<LibraryInfo[]>): string {
+    return JSON.stringify([
+        error ?? null,
+        disconnected,
+        data?.map((l) => [
             l.id,
             l.type,
             l.name,
@@ -81,7 +84,7 @@ function shown(libraries: LibraryInfo[] | null): string {
             l.allowedModes,
             l.defaultMode,
         ]) ?? null,
-    );
+    ]);
 }
 
 /**
@@ -94,29 +97,56 @@ export class LibrarySettingsSection implements SettingsSection {
     readonly id = "library";
     readonly page = ZOTERO_PAGE;
     readonly order = 10;
-    /** Null while no connection answers. */
-    private libraries: LibraryInfo[] | null = null;
+    private readonly loader: Loader<LibraryInfo[]>;
+    /** What the tab was last drawn for (`shown`). */
+    private drawn: string;
     private busy = false;
-    /** Read the stored libraries again (no request to Zotero). */
-    readonly load: () => Promise<void>;
 
     constructor(private readonly deps: LibrarySettingsSectionDeps) {
-        this.load = coalesced(() => this.read());
+        this.loader = new Loader(
+            () => deps.libraries.list(),
+            (error) =>
+                deps.log.log(
+                    "error",
+                    "Reading the libraries failed",
+                    CONTEXT,
+                    error,
+                ),
+        );
+        this.drawn = shown(this.loader.get());
+    }
+
+    /**
+     * Read the stored libraries again (no request to Zotero). `connection`:
+     * another one serves, and what was read before is not its data.
+     */
+    async load({ connection = false } = {}): Promise<void> {
+        if (connection) this.loader.reset();
+        await this.loader.load();
+        // Drawing the tab again would take the focus from a field in use.
+        const now = shown(this.loader.get());
+        if (now === this.drawn) return;
+        this.drawn = now;
+        this.deps.redraw();
     }
 
     build(): SettingDefinitionItem[] {
-        const libraries = this.libraries;
+        const loaded = this.loader.get();
+        const { data, error, disconnected } = loaded;
+        this.drawn = shown(loaded);
         return [
             {
                 type: "list",
                 heading: "Libraries",
-                emptyState: "Connect to Zotero first.",
+                emptyState: disconnected
+                    ? "Connect to Zotero first."
+                    : "Loading…",
                 items:
-                    libraries === null
+                    data === undefined && error === undefined
                         ? []
                         : [
-                              this.refreshRow(),
-                              ...libraries.map((library) =>
+                              this.refreshRow(error),
+                              ...(data ?? []).map((library) =>
                                   this.libraryRow(library),
                               ),
                           ],
@@ -124,9 +154,13 @@ export class LibrarySettingsSection implements SettingsSection {
         ];
     }
 
-    private refreshRow(): SettingGroupItem {
+    private refreshRow(error: string | undefined): SettingGroupItem {
         return {
             name: "Refresh libraries",
+            desc:
+                error === undefined
+                    ? undefined
+                    : `Could not load the libraries: ${error}`,
             render: (setting) => this.renderRefresh(setting),
         };
     }
@@ -211,27 +245,5 @@ export class LibrarySettingsSection implements SettingsSection {
             this.busy = false;
             redraw();
         }
-    }
-
-    private async read(): Promise<void> {
-        const before = shown(this.libraries);
-        try {
-            this.libraries = await this.deps.libraries.list();
-        } catch (error) {
-            this.libraries = null;
-            const expected =
-                ZotFlowError.isZotFlowError(error) &&
-                (error.code === ZotFlowErrorCode.NOT_CONNECTED ||
-                    error.code === ZotFlowErrorCode.STALE_CONNECTION);
-            if (!expected)
-                this.deps.log.log(
-                    "error",
-                    "Reading the libraries failed",
-                    CONTEXT,
-                    error,
-                );
-        }
-        // Drawing the tab again would take the focus from a field in use.
-        if (shown(this.libraries) !== before) this.deps.redraw();
     }
 }

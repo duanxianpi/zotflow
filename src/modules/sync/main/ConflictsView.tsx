@@ -1,17 +1,11 @@
 import { Platform } from "obsidian";
-import React, {
-    useState,
-    useEffect,
-    useCallback,
-    useMemo,
-    useRef,
-} from "react";
+import React, { useCallback, useState, useSyncExternalStore } from "react";
 
 import { ConflictPanel, groupConflicts } from "modules/sync/main/ConflictPanel";
-import { coalesced } from "common/coalesced";
 import { resolveConflict } from "modules/sync/main/resolve-conflict";
+import { useSyncData } from "modules/sync/main/sync-data";
+import { LoadedView } from "ui-kit/LoadedView";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
-import { errorMessage } from "common/error";
 
 import type {
     ConflictItemInfo,
@@ -19,30 +13,38 @@ import type {
 } from "modules/sync/protocol/conflicts";
 import type { ConflictEntry } from "modules/sync/main/ConflictPanel";
 import type { SyncActivity } from "modules/sync/main/sync-activity";
+import type { SyncDataOptions } from "modules/sync/main/sync-data";
+
+const COUNT: SyncDataOptions<number> = {
+    what: "the number of conflicts",
+    read: async (sync) => (await sync.sync.pendingWork()).conflictCount,
+};
 
 /** The Conflicts tab's badge: how many conflicts wait, kept current. */
 export function useConflictCount(sync: SyncActivity): number {
-    const [count, setCount] = useState(0);
-    useEffect(() => {
-        let live = true;
-        const load = coalesced(async () => {
-            try {
-                const { conflictCount } = await sync.sync.pendingWork();
-                if (live) setCount(conflictCount);
-            } catch (e) {
-                if (live) setCount(0);
-                sync.log.log("debug", "Failed to count conflicts", "Sync", e);
-            }
-        });
-        void load();
-        const subscription = sync.onUpdate(() => void load());
-        return () => {
-            live = false;
-            subscription.dispose();
-        };
-    }, [sync]);
-    return count;
+    return useSyncData(sync, COUNT).loaded.data ?? 0;
 }
+
+interface Conflicts {
+    entries: ConflictEntry[];
+    libraryNames: Map<number, string>;
+}
+
+const CONFLICTS: SyncDataOptions<Conflicts> = {
+    what: "the conflicts",
+    async read(sync) {
+        const [conflicts, libraries] = await Promise.all([
+            sync.conflicts.list(),
+            sync.sync.libraries(),
+        ]);
+        return {
+            entries: groupConflicts(conflicts),
+            libraryNames: new Map(libraries.map((l) => [l.id, l.name])),
+        };
+    },
+};
+
+const NO_ENTRIES: ConflictEntry[] = [];
 
 /**
  * Which conflict to show after a reload: the same one if it is still there;
@@ -67,63 +69,24 @@ function nextSelection(
 
 /** The Conflicts page: every conflict, resolved one by one. */
 export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
-    const [conflicts, setConflicts] = useState<ConflictItemInfo[]>([]);
-    const [libraryNames, setLibraryNames] = useState<Map<number, string>>(
-        new Map(),
+    const { loaded, refresh } = useSyncData(sync, CONFLICTS);
+    const syncing = useSyncExternalStore(
+        sync.running.subscribe,
+        sync.running.get,
     );
-    const [selectedConflict, setSelectedConflict] = useState<string | null>(
-        null,
-    );
-    const [loading, setLoading] = useState(true);
-    /** Why the conflicts could not be read; what was read before stays. */
-    const [loadError, setLoadError] = useState<string | null>(null);
     const [hasResolvedConflicts, setHasResolvedConflicts] = useState(false);
-    const [syncing, setSyncing] = useState(false);
-    // What is shown now, for the next reload's selection.
-    const shown = useRef<{ entries: ConflictEntry[]; selected: string | null }>(
-        { entries: [], selected: null },
-    );
-    shown.current.selected = selectedConflict;
-
-    const load = useCallback(async () => {
-        try {
-            const [conf, libs] = await Promise.all([
-                sync.conflicts.list(),
-                sync.sync.libraries(),
-            ]);
-            setLibraryNames(new Map(libs.map((l) => [l.id, l.name])));
-            const entries = groupConflicts(conf);
-            const { entries: previous, selected } = shown.current;
-            shown.current = {
-                entries,
-                selected: nextSelection(previous, selected, entries),
-            };
-            setConflicts(conf);
-            setSelectedConflict(shown.current.selected);
-            setLoadError(null);
-        } catch (e) {
-            setLoadError(errorMessage(e));
-            sync.log.log(
-                "error",
-                "Failed to load conflicts",
-                "ConflictsView",
-                e,
-            );
-        } finally {
-            setLoading(false);
-        }
-    }, [sync]);
-    const refresh = useMemo(() => coalesced(load), [load]);
-
-    useEffect(() => {
-        void refresh();
-    }, [refresh]);
-
-    // A sync can raise or settle conflicts; a resolution settles them.
-    useEffect(() => {
-        const subscription = sync.onUpdate(() => void refresh());
-        return () => subscription.dispose();
-    }, [sync, refresh]);
+    const [shown, setShown] = useState<{
+        entries: ConflictEntry[];
+        selected: string | null;
+    }>({ entries: NO_ENTRIES, selected: null });
+    // The list was read again: select in it before anything is drawn.
+    const entries = loaded.data?.entries ?? NO_ENTRIES;
+    if (entries !== shown.entries) {
+        setShown({
+            entries,
+            selected: nextSelection(shown.entries, shown.selected, entries),
+        });
+    }
 
     const handleResolve = useCallback(
         async (entry: ConflictItemInfo, action: ConflictResolution) => {
@@ -135,65 +98,47 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
         [sync, refresh],
     );
 
-    const handleSync = useCallback(async () => {
-        setSyncing(true);
-        try {
-            await sync.start();
-            sync.notify.notify("success", "Sync started.");
-        } catch (e) {
-            sync.log.log("error", "Sync all failed", "ConflictsView", e);
-            sync.notify.notify("error", "Sync failed.");
-        } finally {
-            setSyncing(false);
-        }
-    }, [sync]);
-
-    if (loading) {
-        return (
-            <div className="zotflow-sync-view">
-                <div className="zotflow-sync-empty">
-                    <ObsidianIcon icon="loader" className="zotflow-spin" />
-                    <span>Loading...</span>
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div className="zotflow-sync-view zotflow-conflicts-view">
-            {loadError !== null && (
-                <div className="zotflow-sync-reminder">
-                    <ObsidianIcon icon="alert-triangle" />
-                    <span>Could not load the conflicts: {loadError}</span>
-                    <button onClick={() => void refresh()}>Try again</button>
-                </div>
-            )}
-            {(loadError === null || conflicts.length > 0) && (
-                <ConflictPanel
-                    entries={groupConflicts(conflicts)}
-                    libraryNames={libraryNames}
-                    selectedKey={selectedConflict}
-                    onSelect={setSelectedConflict}
-                    onResolve={handleResolve}
-                    onExplain={(entry) => sync.explain(entry)}
-                />
-            )}
-            {hasResolvedConflicts && conflicts.length === 0 && (
-                <div className="zotflow-sync-reminder">
-                    <ObsidianIcon icon="info" />
-                    <span>
-                        All conflicts resolved. Sync to send the result to
-                        Zotero.
-                    </span>
-                    <button
-                        className="mod-cta"
-                        disabled={syncing}
-                        onClick={() => void handleSync()}
-                    >
-                        Sync now
-                    </button>
-                </div>
-            )}
+            <LoadedView
+                loaded={loaded}
+                what={CONFLICTS.what}
+                retry={() => void refresh()}
+            >
+                {({ libraryNames }) =>
+                    // After a failed read, "no conflicts" may be out of date.
+                    (loaded.error === undefined || entries.length > 0) && (
+                        <ConflictPanel
+                            entries={entries}
+                            libraryNames={libraryNames}
+                            selectedKey={shown.selected}
+                            onSelect={(selected) =>
+                                setShown((prev) => ({ ...prev, selected }))
+                            }
+                            onResolve={handleResolve}
+                            onExplain={(entry) => sync.explain(entry)}
+                        />
+                    )
+                }
+            </LoadedView>
+            {hasResolvedConflicts &&
+                loaded.data !== undefined &&
+                entries.length === 0 && (
+                    <div className="zotflow-sync-reminder">
+                        <ObsidianIcon icon="info" />
+                        <span>
+                            All conflicts resolved. Sync to send the result to
+                            Zotero.
+                        </span>
+                        <button
+                            className="mod-cta"
+                            disabled={syncing.all}
+                            onClick={() => void sync.start()}
+                        >
+                            {syncing.all ? "Syncing..." : "Sync now"}
+                        </button>
+                    </div>
+                )}
         </div>
     );
 };

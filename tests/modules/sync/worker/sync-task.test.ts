@@ -84,6 +84,8 @@ describe("sync task reporting", () => {
             fakeEngine(() => Promise.resolve(result())),
             { libraryId: LIB },
         );
+        // The Sync page shows what syncs from the first report on.
+        expect(task.getInfo().input).toMatchObject({ libraryId: LIB });
 
         await task.execute(new AbortController().signal);
 

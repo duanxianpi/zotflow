@@ -34,18 +34,23 @@ export class SyncTask extends BaseTask {
             libraryId !== undefined
                 ? `Syncing Library ${libraryId}`
                 : "Syncing Libraries";
+        // Set from the first report on: the Sync page reads what syncs here.
+        this.taskInput =
+            libraryId !== undefined
+                ? { library: String(libraryId), libraryId }
+                : { scope: "all" };
     }
 
     protected async run(signal: AbortSignal): Promise<void> {
         if (this.libraryId !== undefined) {
             const lib = await this.store.libraries.get(this.libraryId);
-            this.taskInput = {
-                library: lib?.name ?? String(this.libraryId),
-                libraryId: this.libraryId,
-            };
-            if (lib) this.displayText = `Syncing: ${lib.name}`;
-        } else {
-            this.taskInput = { scope: "all" };
+            if (lib) {
+                this.taskInput = {
+                    library: lib.name,
+                    libraryId: this.libraryId,
+                };
+                this.displayText = `Syncing: ${lib.name}`;
+            }
         }
 
         this.reportProgress(0, 1, "Starting sync...");

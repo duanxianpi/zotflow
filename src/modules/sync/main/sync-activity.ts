@@ -1,6 +1,8 @@
 import { ConflictDetailsModal } from "modules/sync/main/conflict-details-modal";
 import { syncNotices } from "modules/sync/main/notices";
-import { onTaskFinished } from "modules/tasks/main";
+import { RunningSyncs } from "modules/sync/main/running-syncs";
+import { onTaskFinished, TaskMonitor } from "modules/tasks/main";
+import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { Disposer, toDisposable } from "common/lifecycle";
 
 import type { App } from "obsidian";
@@ -10,11 +12,13 @@ import type { AsyncFacade } from "app/protocol/connection";
 import type { ConflictsFacade, SyncFacade } from "modules/sync/protocol/rpc";
 import type { ConflictItemInfo } from "modules/sync/protocol/conflicts";
 import type { TaskEvents } from "modules/tasks/main";
+import type { TasksFacade } from "modules/tasks/protocol/rpc";
 
 export interface SyncActivityDeps {
     app: App;
     sync: AsyncFacade<SyncFacade>;
     conflicts: AsyncFacade<ConflictsFacade>;
+    tasks: Pick<AsyncFacade<TasksFacade>, "list">;
     events: TaskEvents;
     pendingEdits: PendingEdits;
     log: Logger;
@@ -25,6 +29,8 @@ export interface SyncActivityDeps {
 export interface SyncUpdate {
     /** What a sync would download too: a sync finished, a sync mode or the connection changed. */
     remote: boolean;
+    /** Another connection serves: what was read before is not its data. */
+    connection?: boolean;
 }
 
 type UpdateListener = (update: SyncUpdate) => void;
@@ -36,6 +42,8 @@ type UpdateListener = (update: SyncUpdate) => void;
 export class SyncActivity implements Disposable {
     readonly log: Logger;
     readonly notify: Notifier;
+    /** What syncs now. */
+    readonly running: RunningSyncs;
     private readonly listeners = new Set<UpdateListener>();
     private readonly disposer: Disposer;
 
@@ -45,6 +53,14 @@ export class SyncActivity implements Disposable {
         this.disposer = new Disposer((error) =>
             deps.log.log("error", "Disposing failed", "Sync", error),
         );
+        const monitor = this.disposer.add(
+            new TaskMonitor({
+                events: deps.events,
+                list: () => deps.tasks.list(),
+                log: deps.log,
+            }),
+        );
+        this.running = this.disposer.add(new RunningSyncs(monitor));
         this.disposer.add(
             onTaskFinished(deps.events, "sync", (task) => {
                 for (const notice of syncNotices(task)) {
@@ -62,7 +78,7 @@ export class SyncActivity implements Disposable {
         );
         this.disposer.add(
             deps.events.on("app.connectionChanged", () =>
-                this.updated({ remote: true }),
+                this.updated({ remote: true, connection: true }),
             ),
         );
     }
@@ -78,12 +94,27 @@ export class SyncActivity implements Disposable {
     /**
      * Start a sync of every library, or of one, once the edits open editors
      * still hold back are written: a sync must not upload an older state
-     * than the one on screen. Every sync the user starts goes through here.
-     * Returns the task's id.
+     * than the one on screen. Tells the user whether it started. Every sync
+     * the user starts goes through here.
      */
-    async start(libraryID?: number): Promise<string> {
-        await this.deps.pendingEdits.flushAll();
-        return this.deps.sync.sync(libraryID);
+    async start(libraryID?: number): Promise<void> {
+        const { pendingEdits, sync, log, notify } = this.deps;
+        try {
+            await this.running.during(libraryID, async () => {
+                await pendingEdits.flushAll();
+                await sync.sync(libraryID);
+            });
+            notify.notify("success", "Sync started.");
+        } catch (error) {
+            log.log("error", "Starting a sync failed", "Sync", error);
+            notify.notify(
+                "error",
+                ZotFlowError.isZotFlowError(error) &&
+                    error.code === ZotFlowErrorCode.NOT_CONNECTED
+                    ? "Connect to Zotero first."
+                    : `The sync could not start: ${errorMessage(error)}`,
+            );
+        }
     }
 
     /** Show why `entry` is a conflict. */

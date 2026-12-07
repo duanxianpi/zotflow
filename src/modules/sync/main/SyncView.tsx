@@ -1,20 +1,31 @@
 import React, {
-    useState,
-    useEffect,
     useCallback,
     useMemo,
     useRef,
+    useState,
+    useSyncExternalStore,
 } from "react";
 
-import { coalesced } from "common/coalesced";
 import { CountChip } from "modules/sync/main/ConflictPanel";
+import { useSyncData } from "modules/sync/main/sync-data";
+import { LoadedView } from "ui-kit/LoadedView";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
+import type { LibrarySyncMode } from "modules/library/core/modes";
 import type { LibraryRow } from "modules/sync/protocol/libraries";
+import type { Syncing } from "modules/sync/main/running-syncs";
 import type { SyncActivity } from "modules/sync/main/sync-activity";
+import type { SyncDataOptions } from "modules/sync/main/sync-data";
 
 /** A library's pull count: known, being checked, or unreachable. */
 type PullCount = number | "loading" | "error";
+
+/** How a sync mode shows, and what ZotFlow does in the library in that mode. */
+const MODES: Record<LibrarySyncMode, { label: string; access: string }> = {
+    bidirectional: { label: "Bidirectional", access: "Read/Write" },
+    readonly: { label: "Read-Only", access: "Read Only" },
+    ignored: { label: "Ignored", access: "No Access" },
+};
 
 /* ================================================================ */
 /*  Helpers                                                         */
@@ -42,16 +53,14 @@ const LibraryTable: React.FC<{
     libraries: LibraryRow[];
     pullCounts: Map<number, PullCount>;
     onOpenConflicts?: () => void;
-    syncingAll: boolean;
-    syncingLibId: number | null;
+    syncing: Syncing;
     onSyncLibrary: (id: number) => void;
     onSyncAll: () => void;
 }> = ({
     libraries,
     pullCounts,
     onOpenConflicts,
-    syncingAll,
-    syncingLibId,
+    syncing,
     onSyncLibrary,
     onSyncAll,
 }) => {
@@ -60,8 +69,8 @@ const LibraryTable: React.FC<{
             <div className="zotflow-sync-empty">
                 <ObsidianIcon icon="info" />
                 <span>
-                    No libraries yet. Connect to Zotero in ZotFlow's settings,
-                    then sync.
+                    No libraries yet. Use "Refresh libraries" in ZotFlow's
+                    settings to get them.
                 </span>
             </div>
         );
@@ -71,10 +80,10 @@ const LibraryTable: React.FC<{
         <>
             <div className="zotflow-sync-actions">
                 <button
-                    disabled={syncingAll || syncingLibId !== null}
+                    disabled={syncing.all || syncing.libraries.size > 0}
                     onClick={onSyncAll}
                 >
-                    <span>{syncingAll ? "Syncing..." : "Sync All"}</span>
+                    <span>{syncing.all ? "Syncing..." : "Sync All"}</span>
                 </button>
             </div>
             <div className="zotflow-sync-lib-table-wrapper">
@@ -98,8 +107,8 @@ const LibraryTable: React.FC<{
                     </thead>
                     <tbody>
                         {libraries.map((lib) => {
-                            const isSyncing =
-                                syncingAll || syncingLibId === lib.id;
+                            const isSyncing = syncing.libraries.has(lib.id);
+                            const { label, access } = MODES[lib.mode];
                             const isIgnored = lib.mode === "ignored";
                             return (
                                 <tr
@@ -131,14 +140,8 @@ const LibraryTable: React.FC<{
                                         {/* Narrow screens: the hidden columns, as one line. */}
                                         <span className="zotflow-sync-lib-sub">
                                             {[
-                                                lib.canWrite
-                                                    ? "Read/Write"
-                                                    : "Read Only",
-                                                lib.mode === "bidirectional"
-                                                    ? "Bidirectional"
-                                                    : lib.mode === "readonly"
-                                                      ? "Read-Only"
-                                                      : "Ignored",
+                                                access,
+                                                label,
                                                 lib.syncedAt
                                                     ? formatSyncTime(
                                                           lib.syncedAt,
@@ -150,23 +153,17 @@ const LibraryTable: React.FC<{
                                     <td className="zotflow-sync-col-detail">
                                         <span
                                             className={
-                                                lib.canWrite
+                                                lib.mode === "bidirectional"
                                                     ? "zotflow-sync-badge zotflow-sync-badge--rw"
                                                     : "zotflow-sync-badge zotflow-sync-badge--ro"
                                             }
                                         >
-                                            {lib.canWrite
-                                                ? "Read/Write"
-                                                : "Read Only"}
+                                            {access}
                                         </span>
                                     </td>
                                     <td className="zotflow-sync-col-detail">
                                         <span className="zotflow-sync-mode-label">
-                                            {lib.mode === "bidirectional"
-                                                ? "Bidirectional"
-                                                : lib.mode === "readonly"
-                                                  ? "Read-Only"
-                                                  : "Ignored"}
+                                            {label}
                                         </span>
                                     </td>
                                     <td>
@@ -214,7 +211,11 @@ const LibraryTable: React.FC<{
                                     </td>
                                     <td>
                                         <button
-                                            disabled={isSyncing || isIgnored}
+                                            disabled={
+                                                syncing.all ||
+                                                isSyncing ||
+                                                isIgnored
+                                            }
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 onSyncLibrary(lib.id);
@@ -225,7 +226,7 @@ const LibraryTable: React.FC<{
                                                     : `Sync ${lib.name}`
                                             }
                                         >
-                                            Sync
+                                            {isSyncing ? "Syncing..." : "Sync"}
                                         </button>
                                     </td>
                                 </tr>
@@ -255,28 +256,13 @@ export const SyncView: React.FC<{
     /** Switches the Activity Center to its Conflicts tab. */
     onOpenConflicts?: () => void;
 }> = ({ sync, onOpenConflicts }) => {
-    const [libraries, setLibraries] = useState<LibraryRow[]>([]);
     const [pullCounts, setPullCounts] = useState<Map<number, PullCount>>(
         new Map(),
     );
-    const [syncingAll, setSyncingAll] = useState(false);
-    const [syncingLibId, setSyncingLibId] = useState<number | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    // Local state only: libraries, push and conflict counts.
-    const load = useCallback(async () => {
-        try {
-            const libs = await sync.sync.libraries();
-            setLibraries(libs);
-            return libs;
-        } catch (e) {
-            sync.log.log("error", "Failed to load sync data", "SyncView", e);
-            return [];
-        } finally {
-            setLoading(false);
-        }
-    }, [sync]);
-    const refresh = useMemo(() => coalesced(load), [load]);
+    const syncing = useSyncExternalStore(
+        sync.running.subscribe,
+        sync.running.get,
+    );
 
     // Ask Zotero what each library would download (one versions request each).
     // A check started later replaces this one: its answers are dropped.
@@ -308,91 +294,47 @@ export const SyncView: React.FC<{
         [sync],
     );
 
-    const refreshAll = useCallback(async () => {
-        await checkRemote(await refresh());
-    }, [refresh, checkRemote]);
-
-    useEffect(() => {
-        void refreshAll();
-    }, [refreshAll]);
-
-    // Read again what may have changed. Zotero is asked only after a
-    // sync, a change of mode or on a new connection: nothing else changes what a sync would download.
-    useEffect(() => {
-        const subscription = sync.onUpdate(
-            ({ remote }) => void (remote ? refreshAll() : refresh()),
-        );
-        return () => subscription.dispose();
-    }, [sync, refresh, refreshAll]);
-
-    // Sync all libraries
-    const handleSyncAll = useCallback(async () => {
-        setSyncingAll(true);
-        try {
-            await sync.start();
-            sync.notify.notify("success", "Sync started.");
-        } catch (e) {
-            sync.log.log("error", "Sync all failed", "SyncView", e);
-            sync.notify.notify("error", "Sync failed.");
-        } finally {
-            setSyncingAll(false);
-            // Refresh libraries to get updated sync times
-            void refresh();
-        }
-    }, [sync, refresh]);
-
-    // Sync a single library
-    const handleSyncLibrary = useCallback(
-        async (libId: number) => {
-            setSyncingLibId(libId);
-            try {
-                await sync.start(libId);
-                sync.notify.notify("success", "Sync started.");
-            } catch (e) {
-                sync.log.log(
-                    "error",
-                    `Sync library ${libId} failed`,
-                    "SyncView",
-                    e,
-                );
-                sync.notify.notify("error", "Sync failed.");
-            } finally {
-                setSyncingLibId(null);
-                void refresh();
-            }
-        },
-        [sync, refresh],
+    // Local state only: libraries, push and conflict counts. Zotero is asked
+    // only after a sync, a change of mode or on a new connection: nothing
+    // else changes what a sync would download.
+    const options = useMemo(
+        (): SyncDataOptions<LibraryRow[]> => ({
+            what: "the libraries",
+            read: (from) => from.sync.libraries(),
+            onRemote: (libraries) => void checkRemote(libraries),
+        }),
+        [checkRemote],
     );
+    const { loaded, refresh } = useSyncData(sync, options);
 
-    if (loading) {
-        return (
-            <div className="zotflow-sync-view">
-                <div className="zotflow-sync-empty">
-                    <ObsidianIcon icon="loader" className="zotflow-spin" />
-                    <span>Loading...</span>
-                </div>
-            </div>
-        );
-    }
-
-    const conflictTotal = libraries.reduce((n, l) => n + l.conflictCount, 0);
+    const conflictTotal = (loaded.data ?? []).reduce(
+        (n, l) => n + l.conflictCount,
+        0,
+    );
 
     return (
         <div className="zotflow-sync-view">
-            <div className="zotflow-sync-controls">
-                <span className="zotflow-sync-section-header">
-                    Sync Libraries
-                </span>
-                <LibraryTable
-                    libraries={libraries}
-                    pullCounts={pullCounts}
-                    onOpenConflicts={onOpenConflicts}
-                    syncingAll={syncingAll}
-                    syncingLibId={syncingLibId}
-                    onSyncLibrary={(id) => void handleSyncLibrary(id)}
-                    onSyncAll={() => void handleSyncAll()}
-                />
-            </div>
+            <LoadedView
+                loaded={loaded}
+                what={options.what}
+                retry={() => void refresh({ remote: true })}
+            >
+                {(libraries) => (
+                    <div className="zotflow-sync-controls">
+                        <span className="zotflow-sync-section-header">
+                            Sync Libraries
+                        </span>
+                        <LibraryTable
+                            libraries={libraries}
+                            pullCounts={pullCounts}
+                            onOpenConflicts={onOpenConflicts}
+                            syncing={syncing}
+                            onSyncLibrary={(id) => void sync.start(id)}
+                            onSyncAll={() => void sync.start()}
+                        />
+                    </div>
+                )}
+            </LoadedView>
             {conflictTotal > 0 && (
                 <div className="zotflow-sync-conflict-callout">
                     <ObsidianIcon icon="git-merge" />

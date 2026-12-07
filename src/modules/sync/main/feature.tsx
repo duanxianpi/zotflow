@@ -25,6 +25,7 @@ export const syncFeature: Feature = {
                 app: ctx.app,
                 sync: ctx.worker.sync,
                 conflicts: ctx.worker.conflicts,
+                tasks: ctx.worker.tasks,
                 events: ctx.events,
                 pendingEdits: ctx.pendingEdits,
                 log: ctx.log,
@@ -34,18 +35,7 @@ export const syncFeature: Feature = {
         ctx.plugin.addCommand({
             id: "sync-all-libraries",
             name: "Sync all libraries",
-            callback: async () => {
-                try {
-                    const taskId = await sync.start();
-                    ctx.notify.notify(
-                        "info",
-                        `Sync started (task ${taskId.slice(0, 8)})`,
-                    );
-                } catch (error) {
-                    ctx.notify.notify("error", "Failed to start sync");
-                    ctx.log.log("error", "Failed to start sync", "Sync", error);
-                }
-            },
+            callback: () => void sync.start(),
         });
 
         disposer.add(

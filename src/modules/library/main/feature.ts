@@ -40,7 +40,12 @@ export const libraryFeature: Feature = {
         disposer.add(ctx.settingsPages.registerSection(section));
         const load = () => void section.load();
         disposer.add(ctx.events.on("library.changed", load));
-        disposer.add(ctx.events.on("app.connectionChanged", load));
+        disposer.add(
+            ctx.events.on(
+                "app.connectionChanged",
+                () => void section.load({ connection: true }),
+            ),
+        );
         load();
         return disposer;
     },

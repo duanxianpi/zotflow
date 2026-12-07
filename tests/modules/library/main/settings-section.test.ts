@@ -193,6 +193,39 @@ describe("LibrarySettingsSection", () => {
         expect(t.log.log).not.toHaveBeenCalled();
     });
 
+    test("libraries that cannot be read are not taken for none", async () => {
+        const t = await setup([library(7, "Shared", true)]);
+        t.libraries.list.mockRejectedValueOnce(new Error("disk full"));
+        await t.section.load();
+
+        const refreshRow = () => t.list().items![0] as { desc?: string };
+        expect(refreshRow().desc).toBe(
+            "Could not load the libraries: disk full",
+        );
+        expect(t.log.log).toHaveBeenCalledOnce();
+
+        await t.section.load();
+        expect(refreshRow().desc).toBeUndefined();
+        expect(t.libraryRows()).toHaveLength(1);
+    });
+
+    test("a new connection starts without the old one's libraries", async () => {
+        const t = await setup([library(7, "Shared", true)]);
+        await t.section.load();
+        t.list();
+
+        const loading = t.section.load({ connection: true });
+        expect(t.list().items).toEqual([]);
+        expect((t.list() as { emptyState?: string }).emptyState).toBe(
+            "Loading…",
+        );
+        await loading;
+
+        // The same libraries again, but the tab was drawn without them.
+        expect(t.redraw).toHaveBeenCalledTimes(2);
+        expect(t.libraryRows()).toHaveLength(1);
+    });
+
     test("without libraries, the refresh row is still there", async () => {
         const t = await setup([]);
         await t.section.load();

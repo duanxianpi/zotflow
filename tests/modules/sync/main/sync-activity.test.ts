@@ -7,6 +7,7 @@ import { describe, test, expect, vi } from "vitest";
 import { EventRouter } from "app/main/event-router";
 import { GenerationTracker } from "app/main/generation";
 import { PendingEdits } from "app/main/pending-edits";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { SyncActivity } from "modules/sync/main/sync-activity";
 
 import type { App } from "obsidian";
@@ -36,6 +37,7 @@ function setup() {
         app: {} as App,
         sync,
         conflicts: {} as AsyncFacade<ConflictsFacade>,
+        tasks: { list: () => Promise.resolve([]) },
         events,
         pendingEdits,
         log,
@@ -43,7 +45,7 @@ function setup() {
     });
     const dispatchTask = (payload: ITaskInfo) =>
         events.dispatch({ name: "tasks.updated", payload, gen: null });
-    return { activity, events, notify, order, dispatchTask };
+    return { activity, sync, events, notify, order, dispatchTask };
 }
 
 const finished = {
@@ -55,10 +57,48 @@ const finished = {
 
 describe("SyncActivity", () => {
     test("a sync starts once the held-back edits are written", async () => {
-        const { activity, order } = setup();
+        const { activity, notify, order } = setup();
 
-        expect(await activity.start(7)).toBe("TASK0001-rest");
+        await activity.start(7);
+
         expect(order).toEqual(["flush", "sync:7"]);
+        expect(notify.notify).toHaveBeenCalledWith("success", "Sync started.");
+    });
+
+    test("a sync that cannot start says why, and no longer counts as running", async () => {
+        const { activity, sync, notify } = setup();
+        const start = vi.mocked(sync.sync);
+
+        start.mockRejectedValueOnce(new Error("worker gone"));
+        await activity.start();
+        expect(notify.notify).toHaveBeenLastCalledWith(
+            "error",
+            "The sync could not start: worker gone",
+        );
+
+        start.mockRejectedValueOnce(
+            new ZotFlowError(ZotFlowErrorCode.NOT_CONNECTED, "Test", "none"),
+        );
+        await activity.start();
+        expect(notify.notify).toHaveBeenLastCalledWith(
+            "error",
+            "Connect to Zotero first.",
+        );
+        expect(activity.running.get().all).toBe(false);
+    });
+
+    test("a sync runs until its task ends, not only until it started", async () => {
+        const { activity, dispatchTask } = setup();
+
+        const starting = activity.start(7);
+        expect([...activity.running.get().libraries]).toEqual([7]);
+        const task = { ...finished, input: { library: "A", libraryId: 7 } };
+        dispatchTask({ ...task, status: "running" });
+        await starting;
+        expect([...activity.running.get().libraries]).toEqual([7]);
+
+        dispatchTask(task);
+        expect([...activity.running.get().libraries]).toEqual([]);
     });
 
     test("a finished sync shows its notices once", () => {
@@ -96,7 +136,7 @@ describe("SyncActivity", () => {
         expect(listener.mock.calls).toEqual([
             [{ remote: true }],
             [{ remote: false }],
-            [{ remote: true }],
+            [{ remote: true, connection: true }],
         ]);
     });
 
