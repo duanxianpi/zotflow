@@ -25,6 +25,8 @@ export enum ZotFlowErrorCode {
     NOT_CONNECTED = "NOT_CONNECTED",
     /** Desktop Zotero answered from another database than the connection's (`Zotero-Server-ID`). */
     SERVER_MISMATCH = "SERVER_MISMATCH",
+    /** A library's version on the server is lower than the one last synced. */
+    SERVER_BEHIND = "SERVER_BEHIND",
 }
 
 /**

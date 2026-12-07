@@ -11,7 +11,7 @@ export type {
     VersionListing,
     WriteResponse,
 } from "modules/backend/worker/backend";
-export { backendStatus } from "modules/backend/worker/backend";
+export { backendStatus, writeRefused } from "modules/backend/worker/backend";
 export {
     alternateUserID,
     authorizeLocal,

@@ -63,6 +63,7 @@ describe("entry guards", () => {
             changedItems: [],
             syncedLibraryIDs: [],
             uploadsBlocked: [],
+            uploadsRefused: [],
         });
         expect(h.server.requests).toHaveLength(0);
     });

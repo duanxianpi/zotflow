@@ -146,20 +146,22 @@ const HistoryItem: React.FC<{
               ? "x-circle"
               : "ban";
 
+    // Done, but a part failed or left something for the user.
+    const partial =
+        (task.result?.failCount ?? 0) > 0 ||
+        (task.result?.warnings ?? []).length > 0;
+
     const statusClass =
         task.status === "completed"
-            ? task.result && task.result.failCount > 0
+            ? partial
                 ? "zotflow-status-warning"
                 : "zotflow-status-success"
             : task.status === "failed"
               ? "zotflow-status-error"
               : "zotflow-status-muted";
 
-    // Use warning icon for partial failures
     const displayIcon =
-        task.status === "completed" && task.result && task.result.failCount > 0
-            ? "alert-triangle"
-            : statusIcon;
+        task.status === "completed" && partial ? "alert-triangle" : statusIcon;
 
     const message = task.displayText;
     const resultJson = formatDetailsJson(task.result?.details);

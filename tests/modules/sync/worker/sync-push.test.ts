@@ -742,7 +742,7 @@ describe("write response handling", () => {
         expect(await db.uploadJournal.count()).toBe(0);
     });
 
-    test("an error answer fails the library; nothing was applied, so nothing is journaled", async () => {
+    test("a 5xx fails the library and keeps the question in the journal", async () => {
         h = await createSyncHarness();
         await seedItem({
             libraryID: USER_ID,
@@ -761,6 +761,11 @@ describe("write response handling", () => {
         expect((await db.items.get([USER_ID, "NEWITEM1"]))!.syncStatus).toBe(
             "created",
         );
+        // A gateway may answer 5xx after Zotero stored the write.
+        expect(await db.uploadJournal.get([USER_ID, "NEWITEM1"])).toBeDefined();
+
+        await h.sync.startSync();
+        expect(h.server.library(USER_ID).items.has("NEWITEM1")).toBe(true);
         expect(await db.uploadJournal.count()).toBe(0);
     });
 });

@@ -144,6 +144,15 @@ export async function createSyncHarness(
         userID: USER_ID,
         joinedGroups: groups.map((g) => g.id),
     });
+    // A server is never behind what was synced from it.
+    server
+        .library(USER_ID)
+        .advanceTo(
+            Math.max(
+                versions.itemVersion ?? 0,
+                versions.collectionVersion ?? 0,
+            ),
+        );
     server.install();
 
     const removed: RemovedReport[] = [];

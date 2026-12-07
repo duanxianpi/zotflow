@@ -1,4 +1,4 @@
-import { ZotFlowError } from "common/error";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type {
     BackendCapabilities,
@@ -23,15 +23,15 @@ export interface VersionListing {
     versions: Record<string, number>;
 }
 
-/** Objects fetched by key, answered at library version `version` (`null`: not stated). */
+/** Objects fetched by key, answered at library version `version`. */
 export interface Fetched<T> {
-    version: number | null;
+    version: number;
     objects: T[];
 }
 
-/** Keys deleted on the server since a version, as of `version` (`null`: not stated). */
+/** Keys deleted on the server since a version, as of `version`. */
 export interface Deletions {
-    version: number | null;
+    version: number;
     items: string[];
     collections: string[];
 }
@@ -56,11 +56,12 @@ export interface AccountFacts {
  * One Zotero server, as the sync engine needs it: the same facts whether
  * they come from the Web API or from desktop Zotero (Design canvas,
  * Connection). Every call that reads a library answers with the library
- * version it saw (a write, the version it left; `null` when the server did
- * not say). A failed request rejects with a ZotFlowError whose `data`
- * carries the HTTP `status` when the server answered; 412 means the library
- * changed since `ifUnmodifiedSinceVersion`. Waiting out rate limits is the
- * backend's own business.
+ * version it saw (a write, the version it left); an answer that does not
+ * state it is not trusted and rejects. A failed request rejects with a
+ * ZotFlowError whose `data` carries the HTTP `status` when the server
+ * answered; 412 means the library changed since `ifUnmodifiedSinceVersion`.
+ * Whether a failed write may have been applied is `writeRefused`'s answer.
+ * Waiting out rate limits is the backend's own business.
  */
 export interface Backend {
     readonly kind: BackendKind;
@@ -117,7 +118,7 @@ export interface Backend {
         objects: unknown[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number | null; response: WriteResponse }>;
+    ): Promise<{ version: number; response: WriteResponse }>;
 
     /** Deletes items, if the library is still at `ifUnmodifiedSinceVersion`. At most 50. */
     deleteItems(
@@ -125,7 +126,7 @@ export interface Backend {
         keys: string[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number | null }>;
+    ): Promise<{ version: number }>;
 }
 
 /** The HTTP status a backend's failure carries; 0 when no answer came. */
@@ -133,4 +134,26 @@ export function backendStatus(error: unknown): number {
     if (!(error instanceof ZotFlowError)) return 0;
     const status = (error.data as { status?: unknown } | undefined)?.status;
     return typeof status === "number" ? status : 0;
+}
+
+/**
+ * Whether a failed write certainly changed nothing: the server refused the
+ * request (4xx). Anything else leaves it open: no answer, a 5xx (a gateway
+ * may fail after Zotero stored the write), an answer that could not be
+ * read, or a refusal of a request sent again (`resent`), which may be
+ * refused for what its first sending did.
+ */
+export function writeRefused(error: unknown): boolean {
+    const status = backendStatus(error);
+    if (status < 400 || status >= 500) return false;
+    return (error as ZotFlowError).data?.resent !== true;
+}
+
+/** A successful answer that does not state the library version. */
+export function missingVersion(context: string, action: string): ZotFlowError {
+    return new ZotFlowError(
+        ZotFlowErrorCode.PARSE_ERROR,
+        context,
+        `${action}: the answer does not state the library version, so it may not come from Zotero`,
+    );
 }

@@ -65,12 +65,17 @@ export class SyncTask extends BaseTask {
                 subject: String(f.libraryID),
                 message: f.message,
             })),
+            warnings: result.uploadsRefused.map((f) => ({
+                subject: f.name,
+                message: f.message,
+            })),
             details: {
                 libraries: result.successCount + result.failCount,
                 synced: result.successCount,
                 failed: result.failCount,
                 changedItems: result.changedItems.length,
                 uploadsBlocked: result.uploadsBlocked.length,
+                uploadsRefused: result.uploadsRefused.length,
             },
         };
 

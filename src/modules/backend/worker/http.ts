@@ -49,7 +49,7 @@ export function answerForLog(error: unknown): {
 
 /**
  * A Zotero Web API failure as a ZotFlowError: 401 and 403 mean the key is
- * not accepted, 429 that Zotero asks us to slow down, no status that no
+ * not accepted (403 on a `write`: the library may not be changed), 429 that Zotero asks us to slow down, no status that no
  * answer came. Only the message is kept: the client's error carries the
  * request's options, API key included, so it never becomes a `cause`.
  */
@@ -57,8 +57,17 @@ export function webApiError(
     error: unknown,
     context: string,
     message: string,
+    { write = false } = {},
 ): ZotFlowError {
     const status = errorStatus(error);
+    if (status === 403 && write) {
+        return new ZotFlowError(
+            ZotFlowErrorCode.AUTH_INVALID,
+            context,
+            `${message}: Zotero does not allow changes to this library (403)`,
+            { status },
+        );
+    }
     if (status === 401 || status === 403) {
         return new ZotFlowError(
             ZotFlowErrorCode.AUTH_INVALID,

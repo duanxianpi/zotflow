@@ -67,7 +67,7 @@ export interface RecordedRequest {
     body: unknown;
 }
 
-/** Forced failure, consumed by the next matching request. */
+/** Forced failure, consumed by the next matching request (or kept: `always`). */
 export interface FailureSpec {
     /** HTTP status to answer with. Ignored when `networkError` is set. */
     status?: number;
@@ -84,6 +84,15 @@ export interface FailureSpec {
      * is a different branch from any HTTP status.
      */
     networkError?: boolean;
+    /**
+     * Handle the request first, then answer with the failure: a gateway
+     * that fails after Zotero stored the write.
+     */
+    applied?: boolean;
+    /** Fail every matching request, until `clearFailures`. */
+    always?: boolean;
+    /** Only fail requests this says yes to. */
+    when?: (request: RecordedRequest) => boolean;
     /** Response body. Defaults to a short text message. */
     body?: unknown;
     /** Extra response headers, e.g. `{ "Last-Modified-Version": "9" }`. */
@@ -98,6 +107,8 @@ export interface FakeLibraryHandle {
     readonly items: Map<string, FakeZoteroItem>;
     readonly collections: Map<string, FakeZoteroCollection>;
 
+    /** Put the library at least at `version`, as earlier writes would have. */
+    advanceTo(version: number): void;
     /** Add an item as if written by another client. Bumps the library version. */
     addItem(item: {
         key: string;
@@ -167,6 +178,8 @@ export interface FakeZoteroServer {
     requestsFor(needle: string): RecordedRequest[];
     /** Queue a forced failure for the next matching request. */
     failNext(spec: FailureSpec): void;
+    /** Forget every forced failure. */
+    clearFailures(): void;
     /** Clear recorded requests (leaves library state alone). */
     clearRequests(): void;
     /** A deep copy of every library's state, for `loadState`. */
@@ -347,6 +360,9 @@ export function createFakeZoteroServer(
             items: lib.items,
             collections: lib.collections,
 
+            advanceTo(version) {
+                lib.version = Math.max(lib.version, version);
+            },
             addItem({ key, data = {}, csljson }) {
                 const version = ++lib.version;
                 const item: FakeZoteroItem = {
@@ -751,6 +767,25 @@ export function createFakeZoteroServer(
                         return;
                     }
 
+                    // So does an item its collections. The Web says it with
+                    // a 409 (dataserver's Errors.inc.php), desktop Zotero
+                    // with a 400 (item.js); both read in the source.
+                    const missing = (
+                        (fields.collections ?? []) as string[]
+                    ).find((c) => !lib.collections.has(c));
+                    if (missing !== undefined) {
+                        failed[slot] = local
+                            ? {
+                                  code: 400,
+                                  message: `Collection ${missing} not found for item ${lib.id}/${submitted}`,
+                              }
+                            : {
+                                  code: 409,
+                                  message: `Collection ${missing} not found`,
+                              };
+                        return;
+                    }
+
                     // The server owns the key: it may store the item under a
                     // different one than the client proposed.
                     const key = lib.keyRemaps.get(submitted) ?? submitted;
@@ -914,10 +949,13 @@ export function createFakeZoteroServer(
         const failureIndex = failures.findIndex(
             (f) =>
                 (!f.pathIncludes || record.path.includes(f.pathIncludes)) &&
-                (!f.method || f.method.toUpperCase() === record.method),
+                (!f.method || f.method.toUpperCase() === record.method) &&
+                (!f.when || f.when(record)),
         );
         if (failureIndex !== -1) {
-            const failure = failures.splice(failureIndex, 1)[0]!;
+            const failure = failures[failureIndex]!;
+            if (!failure.always) failures.splice(failureIndex, 1);
+            if (failure.applied) route(record);
             if (failure.networkError) {
                 throw new TypeError(`fetch failed: ${record.path}`);
             }
@@ -973,6 +1011,9 @@ export function createFakeZoteroServer(
             requests.filter((r) => r.path.includes(needle)),
         failNext: (spec) => {
             failures.push(spec);
+        },
+        clearFailures: () => {
+            failures.length = 0;
         },
         clearRequests: () => {
             requests.length = 0;

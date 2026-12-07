@@ -450,7 +450,12 @@ export type WriteResult =
 
 /** What the sync loop must do after a write's result. */
 export type FollowUp =
-    "none" | "full-sync" | "missing-parent" | "refused" | "retry-later";
+    | "none"
+    | "full-sync"
+    | "missing-parent"
+    | "missing-collection"
+    | "refused"
+    | "retry-later";
 
 /** Applies one object's write result (§4.6). `sent` is the state as it was sent. */
 export function afterWrite(
@@ -467,11 +472,12 @@ export function afterWrite(
         const { code, message } = result;
         if (code === 404 || code === 412)
             return { next, followUp: "full-sync" };
-        if (
-            (code === 400 || code === 409) &&
-            /parent|collection/i.test(message)
-        ) {
-            return { next, followUp: "missing-parent" };
+        if (code === 400 || code === 409) {
+            // "Collection ABCD2345 not found" (Web: 409, Local: 400).
+            if (/^collection \S+ (not found|doesn't exist)/i.test(message))
+                return { next, followUp: "missing-collection" };
+            if (/parent/i.test(message))
+                return { next, followUp: "missing-parent" };
         }
         if (code >= 400 && code < 500 && row) {
             next.conflict = {
@@ -545,6 +551,20 @@ export function markForRecreation(state: KeyState): KeyState {
         cache: undefined,
         row: { ...state.row, version: 0, synced: 0 },
     };
+}
+
+/** The row taken out of `gone`, collections the server no longer has. */
+export function withoutCollections(
+    state: KeyState,
+    gone: ReadonlySet<string>,
+): KeyState {
+    if (!state.row) return state;
+    const row = structuredClone(state.row);
+    const left = row.collections.filter((key) => !gone.has(key));
+    row.collections = left;
+    dataOf(row).collections = [...left];
+    row.localRevision = (row.localRevision ?? 0) + 1;
+    return { ...state, row };
 }
 
 /* ------------------------------------------------------------------ */

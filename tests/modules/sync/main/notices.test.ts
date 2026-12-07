@@ -78,6 +78,45 @@ describe("syncNotices", () => {
         ]);
     });
 
+    test("a library that takes no changes is no plain success", () => {
+        const waiting = {
+            type: "warning",
+            message:
+                "Shared cannot be changed now, so your changes there wait. New changes from Zotero were downloaded. (403)",
+        };
+        const warnings = [{ subject: "Shared", message: "403" }];
+        expect(
+            syncNotices(
+                sync("completed", { successCount: 2, failCount: 0, warnings }),
+            ),
+        ).toEqual([waiting]);
+        expect(
+            syncNotices(
+                sync("completed", {
+                    successCount: 1,
+                    failCount: 1,
+                    failures: [{ subject: "42", message: "Forbidden" }],
+                    warnings,
+                }),
+            ),
+        ).toEqual([
+            waiting,
+            { type: "error", message: "Library 42 Sync Failed: Forbidden" },
+            { type: "info", message: "Sync finished with 1 errors." },
+        ]);
+    });
+
+    test("a sync of no library is no success", () => {
+        expect(
+            syncNotices(sync("completed", { successCount: 0, failCount: 0 })),
+        ).toEqual([
+            {
+                type: "info",
+                message: "Nothing was synced: no library is set to sync.",
+            },
+        ]);
+    });
+
     test("a sync that failed as a whole", () => {
         expect(
             syncNotices(sync("failed", undefined, "Invalid API key")),

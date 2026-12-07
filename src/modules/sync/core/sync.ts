@@ -7,7 +7,7 @@ export interface ItemIdentifier {
     itemKey: string;
 }
 
-/** One library's failure in a sync that went on with the others. */
+/** What went wrong in one library of a sync that went on with the others. */
 export interface LibraryFailure {
     libraryID: number;
     name: string;
@@ -29,4 +29,6 @@ export interface SyncResult {
      * (desktop Zotero has not allowed ZotFlow to upload).
      */
     uploadsBlocked: number[];
+    /** Libraries the server takes no changes to now; theirs wait. */
+    uploadsRefused: LibraryFailure[];
 }

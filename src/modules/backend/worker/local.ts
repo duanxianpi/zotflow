@@ -1,3 +1,4 @@
+import { missingVersion } from "modules/backend/worker/backend";
 import { fillOmittedFields } from "modules/backend/worker/local-items";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
@@ -187,7 +188,7 @@ export class LocalBackend implements Backend {
             )),
         );
         return {
-            version: versionOf(response),
+            version: versionOf(response, "Fetching items"),
             objects: objects.map(filled),
         };
     }
@@ -218,7 +219,7 @@ export class LocalBackend implements Backend {
             )),
         );
         return {
-            version: versionOf(response),
+            version: versionOf(response, "Fetching collections"),
             objects: objects.map((collection) => ({
                 ...collection,
                 data: {
@@ -235,7 +236,7 @@ export class LocalBackend implements Backend {
         objects: unknown[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number | null; response: WriteResponse }> {
+    ): Promise<{ version: number; response: WriteResponse }> {
         const response = await this.send(
             {
                 method: "POST",
@@ -248,7 +249,7 @@ export class LocalBackend implements Backend {
         );
         const body = (await response.json()) as WriteResponse;
         return {
-            version: versionOf(response),
+            version: versionOf(response, "Uploading items"),
             // A written item replaces the stored one, as a fetched one does.
             response: {
                 ...body,
@@ -266,7 +267,7 @@ export class LocalBackend implements Backend {
         keys: string[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number | null }> {
+    ): Promise<{ version: number }> {
         const response = await this.send(
             {
                 method: "DELETE",
@@ -277,7 +278,7 @@ export class LocalBackend implements Backend {
             "Deleting items",
             signal,
         );
-        return { version: versionOf(response) };
+        return { version: versionOf(response, "Deleting items") };
     }
 
     /**
@@ -328,6 +329,10 @@ export class LocalBackend implements Backend {
         since: number,
         signal?: AbortSignal,
     ): Promise<VersionListing> {
+        const action =
+            kind === "items"
+                ? "Listing item versions"
+                : "Listing collection versions";
         const response = await this.send(
             {
                 method: "GET",
@@ -338,13 +343,12 @@ export class LocalBackend implements Backend {
                     since: since > 0 ? since : undefined,
                 },
             },
-            kind === "items"
-                ? "Listing item versions"
-                : "Listing collection versions",
+            action,
             signal,
         );
+        const version = versionOf(response, action);
         const versions = (await response.json()) as Record<string, number>;
-        return { version: versionOf(response) ?? 0, versions };
+        return { version, versions };
     }
 
     /**
@@ -399,7 +403,18 @@ export class LocalBackend implements Backend {
                 { status: response.status },
             );
         }
-        if (response.ok) return response;
+        if (response.ok) {
+            // Zotero names its database on every answer; without it this is
+            // another program's.
+            if (serverID === null) {
+                throw new ZotFlowError(
+                    ZotFlowErrorCode.PARSE_ERROR,
+                    CONTEXT,
+                    `${action}: the answer does not name a Zotero database, so it may not come from Zotero`,
+                );
+            }
+            return response;
+        }
 
         const status = response.status;
         const text = await response.text().catch(() => "");
@@ -469,12 +484,13 @@ function statusOf(error: unknown): number | undefined {
     return typeof status === "number" ? status : undefined;
 }
 
-function versionOf(response: Response): number | null {
-    const value = Number(response.headers.get("Last-Modified-Version"));
-    return Number.isFinite(value) &&
-        response.headers.has("Last-Modified-Version")
-        ? value
-        : null;
+/** The library version an answer states; without one it is not trusted. */
+function versionOf(response: Response, action: string): number {
+    const stated = response.headers.get("Last-Modified-Version");
+    const version = Number(stated);
+    if (stated === null || stated === "" || !Number.isFinite(version))
+        throw missingVersion(CONTEXT, action);
+    return version;
 }
 
 /**

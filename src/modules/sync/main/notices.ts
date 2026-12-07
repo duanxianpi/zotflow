@@ -11,8 +11,9 @@ export interface SyncNotice {
  * The notices a finished sync task shows: 1.x's, word for word. The 1.x
  * worker sent them itself; here the main thread builds them from the
  * task's final state. A cancelled sync is reported as 1.x reported an
- * abort. New in 1.8: a warning when changes wait for desktop Zotero to
- * allow uploads.
+ * abort. New in 1.8: warnings when changes wait, for desktop Zotero to
+ * allow uploads or because a library takes none, and no success when no
+ * library synced.
  */
 export function syncNotices(task: ITaskInfo): SyncNotice[] {
     switch (task.status) {
@@ -29,6 +30,23 @@ export function syncNotices(task: ITaskInfo): SyncNotice[] {
                           },
                       ]
                     : [];
+            const refused = (task.result?.warnings ?? []).map(
+                (w): SyncNotice => ({
+                    type: "warning",
+                    message: `${w.subject} cannot be changed now, so your changes there wait. New changes from Zotero were downloaded. (${w.message})`,
+                }),
+            );
+            waiting.push(...refused);
+            if (failCount === 0 && task.result?.successCount === 0) {
+                return [
+                    {
+                        type: "info",
+                        message:
+                            "Nothing was synced: no library is set to sync.",
+                    },
+                ];
+            }
+            if (failCount === 0 && refused.length > 0) return waiting;
             if (failCount === 0) {
                 return [
                     {

@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { WebBackend } from "modules/backend/worker";
+import { WebBackend, writeRefused } from "modules/backend/worker";
 import { ZoteroWebApi } from "modules/backend/worker/web-api";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { createFakeZoteroServer } from "../../sync/fakes/zotero-server";
@@ -49,6 +49,57 @@ beforeEach(() => {
 });
 
 afterEach(() => server.restore());
+
+/** The ZotFlowError a rejection carries. */
+async function failure(promise: Promise<unknown>): Promise<ZotFlowError> {
+    const error = await promise.then(
+        () => undefined,
+        (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ZotFlowError);
+    return error as ZotFlowError;
+}
+
+describe("whether a failed write may have landed", () => {
+    const write = () =>
+        backend().writeItems(USER, [{ key: "AAAAAAAA", version: 0 }], 0);
+
+    test.each([
+        [400, true],
+        [403, true],
+        [412, true],
+        [500, false],
+        [502, false],
+        [504, false],
+    ])("%i: refused %s", async (status, refused) => {
+        server.failNext({ method: "POST", status });
+        expect(writeRefused(await failure(write()))).toBe(refused);
+    });
+
+    test("no answer, or one sent again after a 503, leaves it open", async () => {
+        server.failNext({ method: "POST", networkError: true });
+        expect(writeRefused(await failure(write()))).toBe(false);
+
+        server.failNext({ method: "POST", status: 503 });
+        server.failNext({ method: "POST", status: 412 });
+        const error = await failure(write());
+        expect(error.data).toMatchObject({ status: 412, resent: true });
+        expect(writeRefused(error)).toBe(false);
+    });
+
+    test("a 429 was not handled: the refusal after it counts", async () => {
+        server.failNext({ method: "POST", status: 429 });
+        server.failNext({ method: "POST", status: 412 });
+        expect(writeRefused(await failure(write()))).toBe(true);
+    });
+
+    test("a 403 on a write is about the library, not the key", async () => {
+        server.failNext({ method: "POST", status: 403 });
+        expect((await failure(write())).message).toContain(
+            "does not allow changes to this library",
+        );
+    });
+});
 
 describe("reading", () => {
     test("lists item versions with the library version, since a cursor", async () => {

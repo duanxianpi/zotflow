@@ -3,6 +3,7 @@ import {
     errorStatus,
     webApiError,
 } from "modules/backend/worker/http";
+import { missingVersion } from "modules/backend/worker/backend";
 
 import type { ApiChain, RequestOptions } from "zotero-api-client";
 import type { BackendCapabilities } from "modules/backend/worker/capabilities";
@@ -46,6 +47,14 @@ interface ClientResponse {
     raw: unknown;
     getData(): unknown;
     getVersion(): number | null;
+}
+
+/** The library version an answer states; without one it is not trusted. */
+function statedVersion(response: ClientResponse, action: string): number {
+    const version = response.getVersion();
+    if (version === null || !Number.isFinite(version))
+        throw missingVersion(CONTEXT, action);
+    return version;
 }
 
 /** The server's requested delay on a rate-limit answer, in seconds. */
@@ -140,7 +149,7 @@ export class WebBackend implements Backend {
             signal,
         );
         return {
-            version: response.getVersion(),
+            version: statedVersion(response, "Fetching items"),
             objects: response.raw as AnyZoteroItem[],
         };
     }
@@ -163,7 +172,7 @@ export class WebBackend implements Backend {
             signal,
         );
         return {
-            version: response.getVersion(),
+            version: statedVersion(response, "Fetching collections"),
             objects: response.raw as ZoteroCollection[],
         };
     }
@@ -183,7 +192,7 @@ export class WebBackend implements Backend {
             collections?: string[];
         };
         return {
-            version: response.getVersion(),
+            version: statedVersion(response, "Listing deletions"),
             items: data.items ?? [],
             collections: data.collections ?? [],
         };
@@ -194,7 +203,7 @@ export class WebBackend implements Backend {
         objects: unknown[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number | null; response: WriteResponse }> {
+    ): Promise<{ version: number; response: WriteResponse }> {
         const response = await this.request(
             (c) =>
                 c
@@ -203,9 +212,10 @@ export class WebBackend implements Backend {
                     .post(objects, { ifUnmodifiedSinceVersion }),
             "Uploading items",
             signal,
+            { write: true },
         );
         return {
-            version: response.getVersion(),
+            version: statedVersion(response, "Uploading items"),
             response: response.raw as WriteResponse,
         };
     }
@@ -215,7 +225,7 @@ export class WebBackend implements Backend {
         keys: string[],
         ifUnmodifiedSinceVersion: number,
         signal?: AbortSignal,
-    ): Promise<{ version: number | null }> {
+    ): Promise<{ version: number }> {
         const response = await this.request(
             (c) =>
                 c
@@ -224,8 +234,9 @@ export class WebBackend implements Backend {
                     .delete(keys, { ifUnmodifiedSinceVersion }),
             "Deleting items",
             signal,
+            { write: true },
         );
-        return { version: response.getVersion() };
+        return { version: statedVersion(response, "Deleting items") };
     }
 
     private async listing(
@@ -244,30 +255,40 @@ export class WebBackend implements Backend {
             action,
             signal,
         );
+        const version = statedVersion(response, action);
         const versions = (await (response.raw as Response).json()) as Record<
             string,
             number
         >;
-        return { version: response.getVersion() ?? 0, versions };
+        return { version, versions };
     }
 
     /**
      * Runs a request, waiting out 429s and 503s with the server's delay or
      * Zotero's own, then failing as a ZotFlowError that keeps the status
-     * (and never the client's error, which carries the API key).
+     * (and never the client's error, which carries the API key). A failure
+     * after a 503 says the request was sent again (`resent`): the first one
+     * may have been applied behind it.
      */
     private async request(
         send: (client: ApiChain) => Promise<unknown>,
         action: string,
         signal?: AbortSignal,
+        { write = false } = {},
     ): Promise<ClientResponse> {
+        let resent = false;
+        const failure = (error: unknown) => {
+            const out = webApiError(error, CONTEXT, action, { write });
+            if (resent) out.data = { ...out.data, resent };
+            return out;
+        };
         for (let attempt = 0; ; attempt++) {
             try {
                 return (await send(this.options.client())) as ClientResponse;
             } catch (error) {
                 const status = errorStatus(error);
                 const limited = status === 429 || status === 503;
-                if (!limited) throw webApiError(error, CONTEXT, action);
+                if (!limited) throw failure(error);
                 // Why Zotero limits requests is only in its answer.
                 const details = { action, ...answerForLog(error) };
                 if (attempt >= RATE_DELAYS_S.length) {
@@ -276,7 +297,7 @@ export class WebBackend implements Backend {
                         `Zotero still asks to slow down (${status}); giving up`,
                         details,
                     );
-                    throw webApiError(error, CONTEXT, action);
+                    throw failure(error);
                 }
                 const delay = serverDelay(error);
                 const given = Number.isFinite(delay);
@@ -288,6 +309,7 @@ export class WebBackend implements Backend {
                     details,
                 );
                 await this.options.sleep(wait * 1000, signal);
+                if (status === 503) resent = true;
             }
         }
     }
