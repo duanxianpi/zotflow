@@ -111,4 +111,23 @@ describe("SyncActivity", () => {
         expect(notify.notify).not.toHaveBeenCalled();
         expect(listener).not.toHaveBeenCalled();
     });
+
+    test("a changed sync mode asks Zotero again, a refreshed account does not", () => {
+        const { activity, events } = setup();
+        const listener = vi.fn();
+        activity.onUpdate(listener);
+
+        for (const cause of ["account", "modes"] as const) {
+            events.dispatch({
+                name: "library.changed",
+                payload: { cause },
+                gen: null,
+            });
+        }
+
+        expect(listener.mock.calls).toEqual([
+            [{ remote: false }],
+            [{ remote: true }],
+        ]);
+    });
 });

@@ -1,5 +1,5 @@
 import { CONNECTION_SETTINGS } from "modules/connection/main";
-import { SYNC_SETTINGS } from "modules/sync/main";
+import { LIBRARY_SETTINGS } from "modules/library/main";
 import { WEBDAV_SETTINGS } from "modules/webdav/main";
 
 import type { SettingsSlice } from "modules/settings/core/slice-types";
@@ -12,6 +12,6 @@ import type { SettingsSlice } from "modules/settings/core/slice-types";
  */
 export const SETTINGS_SLICES: readonly SettingsSlice<object>[] = [
     CONNECTION_SETTINGS,
+    LIBRARY_SETTINGS,
     WEBDAV_SETTINGS,
-    SYNC_SETTINGS,
 ];

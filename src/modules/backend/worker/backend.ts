@@ -52,6 +52,15 @@ export interface AccountFacts {
     groups: ZoteroGroup[];
 }
 
+export interface AccountOptions {
+    /**
+     * False when someone is waiting for the answer: where Zotero asks to
+     * slow down, fail at once with API_LIMIT, whose `data.retryAt` (ms) says
+     * when it takes requests again.
+     */
+    wait?: boolean;
+}
+
 /**
  * One Zotero server, as the sync engine needs it: the same facts whether
  * they come from the Web API or from desktop Zotero (Design canvas,
@@ -61,14 +70,18 @@ export interface AccountFacts {
  * ZotFlowError whose `data` carries the HTTP `status` when the server
  * answered; 412 means the library changed since `ifUnmodifiedSinceVersion`.
  * Whether a failed write may have been applied is `writeRefused`'s answer.
- * Waiting out rate limits is the backend's own business.
+ * Waiting out rate limits is the backend's own business, unless the caller
+ * asks it not to (`AccountOptions`).
  */
 export interface Backend {
     readonly kind: BackendKind;
     readonly capabilities: BackendCapabilities;
 
     /** The account's identity, access and groups. */
-    account(signal?: AbortSignal): Promise<AccountFacts>;
+    account(
+        signal?: AbortSignal,
+        options?: AccountOptions,
+    ): Promise<AccountFacts>;
 
     /** Every item (trashed included) changed after `since`; 0 lists all. */
     itemVersions(

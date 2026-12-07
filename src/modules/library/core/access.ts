@@ -1,13 +1,17 @@
 import type { ZoteroKey } from "common/zotero/api";
 
-/** What an API key grants on one library. */
+/** What the account may do in one library, as its API key grants it. */
 export interface LibraryAccess {
     library: boolean;
     write: boolean;
     notes: boolean;
 }
 
-const NO_ACCESS: LibraryAccess = { library: false, write: false, notes: false };
+export const NO_ACCESS: LibraryAccess = {
+    library: false,
+    write: false,
+    notes: false,
+};
 
 /** The key's access to its owner's personal library. */
 export function userLibraryAccess(key: ZoteroKey): LibraryAccess {

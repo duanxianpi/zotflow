@@ -14,4 +14,6 @@ export interface BackendCapabilities {
     files: boolean;
     /** Group libraries are available. */
     groups: boolean;
+    /** It tells what the account may do in each group; else only a write shows it. */
+    groupAccess: boolean;
 }

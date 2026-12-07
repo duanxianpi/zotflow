@@ -1,7 +1,7 @@
 /** Refreshes that overlap: one at a time, and the last one is never stale. */
 import { describe, test, expect } from "vitest";
 
-import { coalesced } from "modules/sync/main/coalesced";
+import { coalesced } from "common/coalesced";
 
 /** A run the test ends by hand; each answers with its number. */
 function setup() {

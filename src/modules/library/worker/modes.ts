@@ -1,18 +1,19 @@
-import type { SyncModesFacade } from "modules/sync/protocol/rpc";
-import type { LibrarySyncMode } from "modules/sync/core/sync";
+import type { LibrarySyncMode } from "modules/library/core/modes";
+import type { SyncModesFacade } from "modules/library/protocol/rpc";
 
+/** The modes the settings hold, by library id. */
 type Modes = Readonly<Record<string, LibrarySyncMode>>;
 
 /**
  * Each library's sync mode, in the worker's global layer. The main thread's
- * sync feature pushes the modes from its settings whenever they change
+ * library feature pushes the modes from its settings whenever they change
  * (the worker never reads settings, architecture decision 9); every
- * connection's sync layer follows them. Living in the global layer, the
+ * connection reads them when it needs them. Living in the global layer, the
  * modes outlast a switch of connection, so an update is never lost to one.
  */
 export class SyncModes {
     private modes: Modes | null = null;
-    private readonly listeners = new Set<(modes: Modes) => void>();
+    private readonly listeners = new Set<() => void>();
 
     /** Null until the main thread pushed them once. */
     current(): Modes | null {
@@ -21,11 +22,11 @@ export class SyncModes {
 
     set(modes: Modes): void {
         this.modes = modes;
-        for (const listener of this.listeners) listener(modes);
+        for (const listener of this.listeners) listener();
     }
 
     /** Follow every change; the returned function stops it. */
-    onChange(listener: (modes: Modes) => void): () => void {
+    onChange(listener: () => void): () => void {
         this.listeners.add(listener);
         return () => {
             this.listeners.delete(listener);

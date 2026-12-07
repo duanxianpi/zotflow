@@ -9,10 +9,11 @@ import {
 } from "modules/connection/worker";
 import { Converter } from "modules/convert/worker";
 import {
-    createSyncLayer,
+    createLibraryLayer,
     createSyncModesFacade,
     SyncModes,
-} from "modules/sync/worker";
+} from "modules/library/worker";
+import { createSyncLayer } from "modules/sync/worker";
 import { createTasksFacade, TaskManager } from "modules/tasks/worker";
 import { createWebDav } from "modules/webdav/worker";
 import { cloneableDetails, ZotFlowError, ZotFlowErrorCode } from "common/error";
@@ -95,11 +96,17 @@ async function buildConnection(
         (info) => scope.emit("tasks.updated", info),
         logTo(scope, "Tasks"),
     );
-    const sync = createSyncLayer({
+    const library = createLibraryLayer({
         store: connection.db,
         backend: connection.backend,
         accountRow: connection.accountRow,
         modes: state.syncModes,
+        changed: (change) => scope.emit("library.changed", change),
+    });
+    const sync = createSyncLayer({
+        store: connection.db,
+        backend: connection.backend,
+        libraries: library.libraries,
         tasks,
         log: logTo(scope, "Sync"),
         converter: new Converter(),
@@ -110,6 +117,7 @@ async function buildConnection(
     return {
         api: {
             connection: connection.facade,
+            libraries: library.facade,
             sync: sync.sync,
             conflicts: sync.conflicts,
             tasks: createTasksFacade(tasks),
@@ -118,7 +126,7 @@ async function buildConnection(
             connection.update(next);
         },
         dispose() {
-            sync.dispose();
+            library.dispose();
             tasks.cancelAll();
             connection.dispose();
         },

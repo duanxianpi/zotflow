@@ -12,6 +12,7 @@ export { SettingsPages } from "modules/settings/main/pages";
 export type {
     SettingsPage,
     SettingsPageSlots,
+    SettingsSection,
 } from "modules/settings/main/pages";
 export { ZotFlowSettingTab } from "modules/settings/main/settings-tab";
 export { obsidianBackends } from "modules/settings/main/obsidian-backends";

@@ -1,5 +1,6 @@
 import type { Gen } from "app/protocol/connection";
 import type { ConnectionEvents } from "modules/connection/protocol/events";
+import type { LibraryEvents } from "modules/library/protocol/events";
 import type { SyncEvents } from "modules/sync/protocol/events";
 import type { TasksEvents } from "modules/tasks/protocol/events";
 
@@ -13,7 +14,8 @@ import type { TasksEvents } from "modules/tasks/protocol/events";
  * and unordered: a subscriber re-queries instead of trusting the payload as
  * the latest state.
  */
-export interface AppEvents extends ConnectionEvents, SyncEvents, TasksEvents {
+export interface AppEvents
+    extends ConnectionEvents, LibraryEvents, SyncEvents, TasksEvents {
     /** The worker now serves connection generation `gen`. */
     "app.connectionChanged": { gen: Gen };
 }

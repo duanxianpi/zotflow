@@ -66,6 +66,32 @@ describe("account", () => {
             server.requestsFor("/groups").map((r) => r.query.get("start")),
         ).toEqual(["0", "100", "200"]);
     });
+
+    test.each([429, 503])(
+        "asked not to wait, a %i fails at once and says when to try again",
+        async (status) => {
+            server.failNext({ status });
+            const web = backend();
+
+            const error = await failure(
+                web.account(undefined, { wait: false }),
+            );
+            expect(error.code).toBe(ZotFlowErrorCode.API_LIMIT);
+            expect(error.data).toMatchObject({
+                status,
+                retryAt: clock + 30_000,
+            });
+
+            // Until then nothing is sent; a caller that may wait does.
+            const sent = server.requests.length;
+            await failure(web.account(undefined, { wait: false }));
+            expect(server.requests.length).toBe(sent);
+            expect(sleeps).toEqual([]);
+
+            await web.account();
+            expect(sleeps).toEqual([30_000]);
+        },
+    );
 });
 
 /** The ZotFlowError a rejection carries. */

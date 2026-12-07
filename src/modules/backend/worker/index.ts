@@ -4,6 +4,7 @@
  */
 export type {
     AccountFacts,
+    AccountOptions,
     Backend,
     Deletions,
     Fetched,
@@ -28,9 +29,4 @@ export type {
 export { WebBackend } from "modules/backend/worker/web";
 export type { BackendLog, WebBackendOptions } from "modules/backend/worker/web";
 export { errorStatus, webApiError } from "modules/backend/worker/http";
-export {
-    groupLibraryAccess,
-    userLibraryAccess,
-} from "modules/backend/worker/key-access";
-export type { LibraryAccess } from "modules/backend/worker/key-access";
 export { verifyWebKey, ZoteroWebApi } from "modules/backend/worker/web-api";

@@ -8,10 +8,10 @@ import { TaskManager } from "modules/tasks/worker";
 import { Listeners } from "common/listeners";
 import {
     createSyncLayer,
-    SyncModes,
     noteBearingItems,
     SyncTask,
 } from "modules/sync/worker";
+import { createLibraryLayer, SyncModes } from "modules/library/worker";
 import { LocalBackend, WebBackend } from "modules/backend/worker";
 import { ZoteroWebApi } from "modules/backend/worker";
 import { db, resetDb, seedItem, seedLibrary } from "../fakes/db";
@@ -476,15 +476,22 @@ describe("the sync layer", () => {
         const tasks = new TaskManager((info) => updates.push(info), host.log);
         const syncModes = new SyncModes();
         if (modes !== null) syncModes.set(modes);
-        const sync = createSyncLayer({
+        const backend = new WebBackend({
+            client: () => web.client,
+            log: host.log,
+            sleep,
+        });
+        const { libraries } = createLibraryLayer({
             store: db,
-            backend: new WebBackend({
-                client: () => web.client,
-                log: host.log,
-                sleep,
-            }),
+            backend,
             accountRow: ROW,
             modes: syncModes,
+            changed: () => {},
+        });
+        const sync = createSyncLayer({
+            store: db,
+            backend,
+            libraries,
             tasks,
             log: host.log,
             changed: (ids) => changed.push(ids),
@@ -565,16 +572,23 @@ describe("the sync layer", () => {
         const tasks = new TaskManager((info) => updates.push(info), host.log);
         const syncModes = new SyncModes();
         syncModes.set({});
-        const { sync } = createSyncLayer({
+        const backend = new LocalBackend({
+            fetch: (url, init) => globalThis.fetch(url, init),
+            serverID: "FAKESERVER01",
+            apiKey: () => API_KEY,
+            log: host.log,
+        });
+        const { libraries } = createLibraryLayer({
             store: db,
-            backend: new LocalBackend({
-                fetch: (url, init) => globalThis.fetch(url, init),
-                serverID: "FAKESERVER01",
-                apiKey: () => API_KEY,
-                log: host.log,
-            }),
+            backend,
             accountRow: "local",
             modes: syncModes,
+            changed: () => {},
+        });
+        const { sync } = createSyncLayer({
+            store: db,
+            backend,
+            libraries,
             tasks,
             log: host.log,
             changed: () => {},
@@ -712,22 +726,27 @@ describe("the sync layer", () => {
         expect(states.at(-1)).toBe("completed");
     });
 
-    test("library rows list the account's libraries with their modes", async () => {
-        const { sync } = layer({ [USER_ID]: "readonly" });
+    test("library rows add what waits in each library", async () => {
+        const { sync, tasks } = layer({ 777: "ignored" });
         expect(await sync.sync.libraries()).toEqual([]);
-
-        expect(await sync.sync.refreshAccount()).toEqual({
-            userID: USER_ID,
-            username: "test-user",
-            displayName: "Test User",
-            libraryIDs: [777, USER_ID],
+        await finished(tasks, sync.sync.sync());
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
         });
+
         const rows = await sync.sync.libraries();
 
-        expect(rows.map((r) => [r.id, r.type, r.mode, r.defaultMode])).toEqual([
-            [USER_ID, "user", "readonly", "bidirectional"],
-            [777, "group", "bidirectional", "bidirectional"],
+        expect(
+            rows.map((r) => [r.id, r.mode, r.pushCount, r.conflictCount]),
+        ).toEqual([
+            [USER_ID, "bidirectional", 1, 0],
+            [777, "ignored", 0, 0],
         ]);
+        expect(rows[0]!.syncedAt).toBe(
+            (await db.libraries.get(USER_ID))!.syncedAt,
+        );
     });
 
     test("new modes apply to the rows and the next sync", async () => {
@@ -741,16 +760,5 @@ describe("the sync layer", () => {
 
         expect(await db.items.count()).toBe(1);
         expect((await sync.sync.libraries())[0]!.mode).toBe("readonly");
-    });
-
-    test("a disposed layer stops following the modes", async () => {
-        const { sync, tasks, syncModes } = layer({ [USER_ID]: "ignored" });
-        server.library(USER_ID).addItem({ key: "AAAAAAAA" });
-
-        sync.dispose();
-        syncModes.set({ [USER_ID]: "readonly" });
-        await finished(tasks, sync.sync.sync());
-
-        expect(await db.items.count()).toBe(0);
     });
 });

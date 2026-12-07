@@ -1,27 +1,7 @@
-import type { LibrarySyncMode } from "modules/sync/core/sync";
+import type { LibraryInfo } from "modules/library/protocol/libraries";
 
-/** One library of the account, for the main thread's mirror. */
-export interface LibrarySnapshotEntry {
-    libraryID: number;
-    mode: LibrarySyncMode;
-    hasNotesAccess: boolean;
-    canWrite: boolean;
-    isGroup: boolean;
-}
-
-/** One library as the settings page and the Sync page show it. */
-export interface LibraryRow {
-    id: number;
-    type: "user" | "group";
-    name: string;
-    canRead: boolean;
-    canWrite: boolean;
-    /** The account may read notes here. */
-    hasNotesAccess: boolean;
-    allowedModes: LibrarySyncMode[];
-    defaultMode: LibrarySyncMode;
-    /** The mode it syncs with (`effectiveMode`). */
-    mode: LibrarySyncMode;
+/** One library as the Sync page shows it. */
+export interface LibraryRow extends LibraryInfo {
     /** ISO time of the last complete sync; "" when never. */
     syncedAt: string;
     /** Changes waiting to be uploaded: created and edited items, deletions (conflicts excluded). */

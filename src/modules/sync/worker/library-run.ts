@@ -4,13 +4,13 @@ import { transact } from "modules/store/worker";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type { Backend, LibraryRef } from "modules/backend/worker";
+import type { Libraries } from "modules/library/worker";
 import type {
     AnyIDBZoteroItem,
     IDBZoteroLibrary,
 } from "modules/store/core/schema";
 import type { LibraryTx, ZotFlowDB } from "modules/store/worker";
 import type { ItemIdentifier } from "modules/sync/core/sync";
-import type { LibraryModes } from "modules/sync/worker/library";
 
 /** Keys per `itemKey=` request; the server silently truncates beyond 100. */
 export const FETCH_BULK_SIZE = 100;
@@ -27,7 +27,7 @@ export type SyncLog = (
 export interface LibraryRunDeps {
     store: ZotFlowDB;
     backend: Backend;
-    libraries: LibraryModes;
+    libraries: Libraries;
     log: SyncLog;
     /**
      * Rows a download removed, after the transaction that removed them:
@@ -58,7 +58,7 @@ export interface LibraryRunOptions {
 export class LibraryRun {
     readonly store: ZotFlowDB;
     readonly backend: Backend;
-    readonly libraries: LibraryModes;
+    readonly libraries: Libraries;
     readonly log: SyncLog;
     readonly onItemsRemoved: LibraryRunDeps["onItemsRemoved"];
     readonly sleep: LibraryRunDeps["sleep"];

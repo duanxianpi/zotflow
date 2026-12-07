@@ -23,7 +23,7 @@ export interface SyncActivityDeps {
 
 /** What an update may have changed, besides what is stored here. */
 export interface SyncUpdate {
-    /** What a sync would download too: a sync finished, or the connection changed. */
+    /** What a sync would download too: a sync finished, a sync mode or the connection changed. */
     remote: boolean;
 }
 
@@ -54,6 +54,12 @@ export class SyncActivity implements Disposable {
             }),
         );
         this.disposer.add(deps.events.on("sync.changed", () => this.updated()));
+        this.disposer.add(
+            // A library no longer ignored has changes to ask for.
+            deps.events.on("library.changed", ({ cause }) =>
+                this.updated({ remote: cause === "modes" }),
+            ),
+        );
         this.disposer.add(
             deps.events.on("app.connectionChanged", () =>
                 this.updated({ remote: true }),
@@ -87,8 +93,8 @@ export class SyncActivity implements Disposable {
 
     /**
      * Call `listener` when what the pages show may have changed: a sync
-     * finished, something stored changed, the connection changed, or a page found its
-     * data out of date (`updated`).
+     * finished, something stored, a library or the connection changed, or a
+     * page found its data out of date (`updated`).
      */
     onUpdate(listener: UpdateListener): Disposable {
         this.listeners.add(listener);

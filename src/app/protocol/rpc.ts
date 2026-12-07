@@ -7,10 +7,10 @@ import type {
 } from "modules/connection/protocol/rpc";
 import type { ConnectionConfig } from "modules/connection/core/config";
 import type {
-    ConflictsFacade,
-    SyncFacade,
+    LibrariesFacade,
     SyncModesFacade,
-} from "modules/sync/protocol/rpc";
+} from "modules/library/protocol/rpc";
+import type { ConflictsFacade, SyncFacade } from "modules/sync/protocol/rpc";
 import type { TasksFacade } from "modules/tasks/protocol/rpc";
 import type { WebDavFacade } from "modules/webdav/protocol/rpc";
 
@@ -49,6 +49,7 @@ export interface GlobalApi {
  */
 export interface ConnectionApi {
     connection: ConnectionFacade;
+    libraries: LibrariesFacade;
     sync: SyncFacade;
     conflicts: ConflictsFacade;
     tasks: TasksFacade;
@@ -61,6 +62,7 @@ export interface ConnectionApi {
  */
 export const CONNECTION_FACADES = [
     "connection",
+    "libraries",
     "sync",
     "conflicts",
     "tasks",

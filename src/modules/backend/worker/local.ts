@@ -101,6 +101,7 @@ export class LocalBackend implements Backend {
             write: key !== "" && key !== this.refusedKey,
             files: true,
             groups: true,
+            groupAccess: false,
         };
     }
 
@@ -437,7 +438,7 @@ export class LocalBackend implements Backend {
             throw new ZotFlowError(
                 ZotFlowErrorCode.AUTH_INVALID,
                 CONTEXT,
-                `${action}: Zotero has not allowed ZotFlow to upload changes (401)`,
+                `${action}: Zotero has not given ZotFlow write permission (401)`,
                 { status },
             );
         }
@@ -552,7 +553,7 @@ export async function authorizeLocal(
     serverID: string,
     appName: string,
 ): Promise<LocalAuthorization> {
-    const action = "Asking Zotero to allow uploads";
+    const action = "Asking Zotero for write permission";
     const response = await localRequest(
         fetch,
         `${LOCAL_API_ROOT}/local/authorize`,

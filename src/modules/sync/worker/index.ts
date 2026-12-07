@@ -1,35 +1,24 @@
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { Listeners } from "common/listeners";
-import {
-    countLocalChanges,
-    libraryRows,
-    storeAccount,
-} from "modules/sync/worker/account";
 import { ConflictResolver } from "modules/sync/worker/conflict";
-import { LibraryModes } from "modules/sync/worker/library";
+import { countLocalChanges } from "modules/sync/worker/local-changes";
 import { SyncEngine } from "modules/sync/worker/sync";
 import { SyncTask } from "modules/sync/worker/sync-task";
 
 import type { Backend } from "modules/backend/worker";
 import type { Converter } from "modules/convert/worker";
+import type { Libraries } from "modules/library/worker";
 import type { AnyIDBZoteroItem } from "modules/store/core/schema";
 import type { ZotFlowDB } from "modules/store/worker";
+import type { LibraryRow } from "modules/sync/protocol/libraries";
 import type { ConflictsFacade, SyncFacade } from "modules/sync/protocol/rpc";
 import type { TaskManager } from "modules/tasks/worker";
 import type { SyncLog } from "modules/sync/worker/library-run";
-import type { SyncModes } from "modules/sync/worker/settings";
 import type { AfterSync } from "modules/sync/worker/sync-task";
 
-export {
-    countLocalChanges,
-    libraryRows,
-    storeAccount,
-} from "modules/sync/worker/account";
 export { ConflictResolver } from "modules/sync/worker/conflict";
 export type { ConflictResolverDeps } from "modules/sync/worker/conflict";
-export { LibraryModes } from "modules/sync/worker/library";
 export { SyncEngine } from "modules/sync/worker/sync";
-export { createSyncModesFacade, SyncModes } from "modules/sync/worker/settings";
 export type {
     SyncEngineDeps,
     SyncEngineOptions,
@@ -47,10 +36,8 @@ export interface ItemsRemoved {
 export interface SyncLayerDeps {
     store: ZotFlowDB;
     backend: Backend;
-    /** The name the account's row is stored under. */
-    accountRow: string;
-    /** Each library's sync mode, as the main thread last pushed it. */
-    modes: SyncModes;
+    /** The account's libraries: which there are, and how each syncs. */
+    libraries: Libraries;
     tasks: TaskManager;
     log: SyncLog;
     /** Shows note HTML as Markdown in conflicts. */
@@ -67,14 +54,11 @@ export interface SyncLayer {
     afterSync: Listeners<AfterSync>;
     /** After a sync or a resolution removed items (their files, stage 6). */
     itemsRemoved: Listeners<ItemsRemoved>;
-    /** Stop following the modes. */
-    dispose(): void;
 }
 
 /** Build the sync layer of one connection. */
 export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
-    const { store, backend, log } = deps;
-    let modes = deps.modes.current();
+    const { store, backend, libraries, log } = deps;
     const listenerError = (message: string, error: unknown) =>
         log("error", message, { error });
     const afterSync = new Listeners<AfterSync>(listenerError);
@@ -82,8 +66,6 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
     const onItemsRemoved = (libraryID: number, rows: AnyIDBZoteroItem[]) =>
         itemsRemoved.run({ libraryID, rows });
 
-    const account = () => store.keys.get(deps.accountRow);
-    const libraries = new LibraryModes(modes, account);
     const onChanged = (libraryID: number) => deps.changed([libraryID]);
     const engine = new SyncEngine({
         store,
@@ -101,16 +83,12 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
         onChanged,
     });
 
-    const refreshAccount = async (signal?: AbortSignal) => {
-        const facts = await backend.account(signal);
-        return storeAccount(store, deps.accountRow, facts);
-    };
     // Every sync starts with what the account may use now: groups joined or
     // left, names and the key's access change on the server only.
     const beforeSync = async (signal: AbortSignal) => {
         // Offline, the engine says so itself.
         if (backend.kind === "web" && !navigator.onLine) return;
-        await refreshAccount(signal);
+        await libraries.refresh(signal);
     };
 
     return {
@@ -133,17 +111,17 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
                         ),
                 );
             },
-            async refreshAccount() {
-                const row = await refreshAccount();
-                return {
-                    userID: row.userID,
-                    username: row.username,
-                    displayName: row.displayName,
-                    libraryIDs: [...row.joinedGroups, row.userID],
-                };
-            },
             async libraries() {
-                return libraryRows(store, await account(), modes);
+                const rows: LibraryRow[] = [];
+                for (const library of await libraries.list()) {
+                    const stored = await store.libraries.get(library.id);
+                    rows.push({
+                        ...library,
+                        syncedAt: stored?.syncedAt ?? "",
+                        ...(await countLocalChanges(store, library.id)),
+                    });
+                }
+                return rows;
             },
             async countRemoteChanges(libraryID) {
                 const library = await store.libraries.get(libraryID);
@@ -170,7 +148,6 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
                 }
                 return total;
             },
-            snapshot: () => libraries.snapshot(),
         },
         conflicts: {
             list: () => resolver.getItemConflicts(),
@@ -180,9 +157,5 @@ export function createSyncLayer(deps: SyncLayerDeps): SyncLayer {
         },
         afterSync,
         itemsRemoved,
-        dispose: deps.modes.onChange((next) => {
-            modes = next;
-            libraries.setModes(next);
-        }),
     };
 }

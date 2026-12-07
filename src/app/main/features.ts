@@ -1,5 +1,6 @@
 import { activityFeature } from "modules/activity/main";
 import { connectionFeature } from "modules/connection/main";
+import { libraryFeature } from "modules/library/main";
 import { syncFeature } from "modules/sync/main";
 import { tasksFeature } from "modules/tasks/main";
 import { webDavFeature } from "modules/webdav/main";
@@ -13,6 +14,7 @@ import type { Feature } from "app/main/context";
  */
 export const FEATURES: readonly Feature[] = [
     connectionFeature,
+    libraryFeature,
     webDavFeature,
     activityFeature,
     tasksFeature,

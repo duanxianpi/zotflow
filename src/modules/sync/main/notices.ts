@@ -26,7 +26,7 @@ export function syncNotices(task: ITaskInfo): SyncNotice[] {
                     ? [
                           {
                               type: "warning",
-                              message: `Changes in ${blocked === 1 ? "1 library" : `${blocked} libraries`} wait for Zotero to allow uploads. In ZotFlow's settings, click Authorize under Zotero.`,
+                              message: `Changes in ${blocked === 1 ? "1 library" : `${blocked} libraries`} wait for write permission from Zotero. In ZotFlow's settings, click Authorize under Zotero.`,
                           },
                       ]
                     : [];

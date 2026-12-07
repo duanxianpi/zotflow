@@ -13,10 +13,10 @@ import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { abortableSleep, waitAtMost } from "common/timers";
 
 import type { LibraryRef } from "modules/backend/worker";
+import type { LibrarySyncMode } from "modules/library/core/modes";
 import type {
     ItemIdentifier,
     LibraryFailure,
-    LibrarySyncMode,
     SyncResult,
 } from "modules/sync/core/sync";
 import type {

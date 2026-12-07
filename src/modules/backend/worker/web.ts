@@ -12,6 +12,7 @@ import type { ApiChain, RequestOptions } from "zotero-api-client";
 import type { BackendCapabilities } from "modules/backend/worker/capabilities";
 import type {
     AccountFacts,
+    AccountOptions,
     Backend,
     Deletions,
     Fetched,
@@ -91,6 +92,7 @@ export class WebBackend implements Backend {
         write: true,
         files: true,
         groups: true,
+        groupAccess: true,
     };
 
     /** No request before this time (ms): Zotero asked to wait. */
@@ -98,15 +100,20 @@ export class WebBackend implements Backend {
 
     constructor(private readonly options: WebBackendOptions) {}
 
-    async account(signal?: AbortSignal): Promise<AccountFacts> {
+    async account(
+        signal?: AbortSignal,
+        { wait = true }: AccountOptions = {},
+    ): Promise<AccountFacts> {
+        const options = { maxWaitS: wait ? MAX_WAIT_S : 0 };
         const key = (
             await this.request(
                 (c) => c.verifyKeyAccess().get(),
                 "Verifying the API key",
                 signal,
+                options,
             )
         ).getData() as ZoteroKey;
-        const groups = await this.groups(key.userID, signal);
+        const groups = await this.groups(key.userID, signal, options);
         return {
             userID: key.userID,
             username: key.username,
@@ -119,7 +126,8 @@ export class WebBackend implements Backend {
     /** Every group of the user: the server answers 25 unless asked for more. */
     private async groups(
         userID: number,
-        signal?: AbortSignal,
+        signal: AbortSignal | undefined,
+        options: { maxWaitS: number },
     ): Promise<ZoteroGroup[]> {
         const found = new Map<number, ZoteroGroup>();
         for (let start = 0; ; start += GROUPS_PAGE) {
@@ -132,6 +140,7 @@ export class WebBackend implements Backend {
                             .get({ limit: GROUPS_PAGE, start }),
                     "Fetching the groups",
                     signal,
+                    options,
                 )
             ).getData() as ZoteroGroup[];
             for (const group of page) found.set(group.id, group);
@@ -311,18 +320,19 @@ export class WebBackend implements Backend {
     }
 
     /**
-     * Waits until Zotero takes requests again. A wait too long to sit
-     * through fails instead, saying when to try again; `answered` is what is
+     * Waits until Zotero takes requests again. A wait longer than
+     * `maxWaitS` fails instead, saying when to try again; `answered` is what is
      * known of this request so far (one not sent counts as a 429).
      */
     private async waitTurn(
         action: string,
         signal: AbortSignal | undefined,
+        maxWaitS: number,
         answered: { status: number; resent?: true } = { status: 429 },
     ): Promise<void> {
         const wait = this.notBefore - this.now();
         if (wait <= 0) return;
-        if (wait > MAX_WAIT_S * 1000) {
+        if (wait > maxWaitS * 1000) {
             const until = new Date(this.notBefore).toLocaleString("en-US", {
                 dateStyle: "medium",
                 timeStyle: "short",
@@ -331,7 +341,7 @@ export class WebBackend implements Backend {
                 ZotFlowErrorCode.API_LIMIT,
                 CONTEXT,
                 `${action}: Zotero asks to wait. Try again after ${until}`,
-                answered,
+                { ...answered, retryAt: this.notBefore },
             );
         }
         const until = this.notBefore;
@@ -352,7 +362,7 @@ export class WebBackend implements Backend {
         send: (client: ApiChain) => Promise<unknown>,
         action: string,
         signal?: AbortSignal,
-        { write = false } = {},
+        { write = false, maxWaitS = MAX_WAIT_S } = {},
     ): Promise<ClientResponse> {
         let resent: true | undefined;
         const failure = (error: unknown) => {
@@ -360,7 +370,7 @@ export class WebBackend implements Backend {
             if (resent) out.data = { ...out.data, resent };
             return out;
         };
-        await this.waitTurn(action, signal);
+        await this.waitTurn(action, signal, maxWaitS);
         for (let attempt = 0; ; attempt++) {
             if (signal?.aborted) throw new Error("Aborted");
             try {
@@ -401,14 +411,14 @@ export class WebBackend implements Backend {
                 const wait = given ? delay : RATE_DELAYS_S[attempt]!;
                 this.options.log(
                     "warn",
-                    wait > MAX_WAIT_S
+                    wait > maxWaitS
                         ? `Zotero asked to slow down (${status}) for ${wait}s; giving up`
                         : `Zotero asked to slow down (${status}); waiting ${wait}s` +
                               (given ? "" : " (it gave no delay)"),
                     details,
                 );
                 this.holdOff(wait);
-                await this.waitTurn(action, signal, {
+                await this.waitTurn(action, signal, maxWaitS, {
                     status,
                     ...(resent ? { resent } : {}),
                 });

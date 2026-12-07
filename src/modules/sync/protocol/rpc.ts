@@ -6,34 +6,12 @@ import type {
     ShownConflict,
 } from "modules/sync/protocol/conflicts";
 import type { ItemDataJSON } from "modules/store/core/schema";
-import type { LibrarySyncMode } from "modules/sync/core/sync";
-import type {
-    LibraryRow,
-    LibrarySnapshotEntry,
-} from "modules/sync/protocol/libraries";
-
-/** Who the connection's account is, as the server last said. */
-export interface AccountSummary {
-    userID: number;
-    username: string;
-    displayName: string;
-    /** The libraries the account may use, groups first. */
-    libraryIDs: number[];
-}
+import type { LibraryRow } from "modules/sync/protocol/libraries";
 
 /** Work a connection holds that only it can finish. */
 export interface PendingWork {
     pushCount: number;
     conflictCount: number;
-}
-
-/**
- * Each library's sync mode, in the global layer: the main thread's sync
- * feature pushes them from its settings on every change, and every
- * connection follows them. A library with no mode syncs with its default.
- */
-export interface SyncModesFacade {
-    set(modes: Record<string, LibrarySyncMode>): void;
 }
 
 /** Sync, in the per-connection layer. */
@@ -43,9 +21,7 @@ export interface SyncFacade {
      * the task's id. A sync already running for the same scope is reused.
      */
     sync(libraryID?: number): string;
-    /** Ask the server who the account is and store it (groups, libraries). */
-    refreshAccount(): Promise<AccountSummary>;
-    /** The account's libraries, for the settings page and the Sync page. */
+    /** The account's libraries and what waits in each, for the Sync page. */
     libraries(): Promise<LibraryRow[]>;
     /**
      * How many items a sync of the library would download or remove, asked
@@ -58,8 +34,6 @@ export interface SyncFacade {
      * told of them before a switch of connection (decision of 2026-12-07).
      */
     pendingWork(): Promise<PendingWork>;
-    /** Every library's mode and access, for the main thread's mirror. */
-    snapshot(): Promise<LibrarySnapshotEntry[]>;
 }
 
 /** Sync conflicts, in the per-connection layer. */

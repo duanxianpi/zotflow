@@ -34,7 +34,7 @@ describe("upload called directly", () => {
     test("refuses to upload on a connection that cannot write", async () => {
         h = await createSyncHarness();
         Object.defineProperty(h.backend, "capabilities", {
-            value: { write: false, files: true, groups: true },
+            value: { ...h.backend.capabilities, write: false },
         });
         await seedItem({
             libraryID: USER_ID,
@@ -129,7 +129,7 @@ describe("mode updates", () => {
             syncStatus: "created",
         });
 
-        h.library.setModes({ [USER_ID]: "readonly" });
+        h.syncModes.set({ [USER_ID]: "readonly" });
         await h.sync.startSync();
 
         // The new mode took effect: readonly libraries never push.

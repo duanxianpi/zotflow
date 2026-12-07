@@ -1,9 +1,9 @@
 import { CONNECTION_SETTINGS } from "modules/connection/main/settings";
 import { KEYS_PAGE } from "modules/connection/main/manager";
+import { ZOTERO_PAGE } from "modules/settings/core/page-ids";
 import { errorMessage } from "common/error";
 
 import type {
-    SettingDefinitionItem,
     SettingDefinitionPage,
     SettingGroupItem,
     Setting,
@@ -83,10 +83,11 @@ const BACKEND_NAMES: Record<Backend, string> = {
  * The Zotero page of ZotFlow's settings: how this device reaches Zotero,
  * then, on the Web, the API key, verified before it is saved (it cannot be
  * edited while saved: remove it, then enter another); for desktop Zotero,
- * whether Zotero answers and may take uploads.
+ * whether Zotero answers and ZotFlow may write. Other modules add sections
+ * below (`SettingsSection`).
  */
 export class ConnectionSettingsPage implements SettingsPage {
-    readonly id = "connection";
+    readonly id = ZOTERO_PAGE;
     readonly order = 10;
     /** What the user typed and has not verified yet. */
     private draft = "";
@@ -108,46 +109,31 @@ export class ConnectionSettingsPage implements SettingsPage {
     build(): SettingDefinitionPage {
         const status = this.manager.status;
         const backend = this.settings.get(CONNECTION_SETTINGS).backend;
-        const items: SettingDefinitionItem[] = [];
+        const items: SettingGroupItem[] = [];
         if (this.deps.desktop || backend === "local") {
             items.push({
-                type: "group",
-                items: [
-                    {
-                        name: "Connect through",
-                        desc: "Desktop Zotero needs no API key and works offline, but only on this computer while Zotero is open. Each way keeps its own copy of the library.",
-                        render: (setting) => this.renderBackend(setting),
-                    },
-                ],
+                name: "Connect through",
+                desc: "Desktop Zotero needs no API key and works offline, but only on this computer while Zotero is open. Each way keeps its own copy of the library.",
+                render: (setting) => this.renderBackend(setting),
             });
         }
-        items.push(
-            backend === "web"
-                ? {
-                      type: "group",
-                      heading: "Zotero Web API",
-                      items: [
-                          {
-                              name: "API key",
-                              desc: this.keyDescription(status),
-                              render: (setting) => this.renderKey(setting),
-                          },
-                      ],
-                  }
-                : {
-                      type: "group",
-                      heading: "Desktop Zotero",
-                      items: this.localItems(status),
-                  },
-        );
+        if (backend === "web") {
+            items.push({
+                name: "API key",
+                desc: this.keyDescription(status),
+                render: (setting) => this.renderKey(setting),
+            });
+        } else {
+            items.push(...this.localItems(status));
+        }
         return {
             type: "page",
             name: "Zotero",
-            desc: "Connect to your Zotero library.",
+            desc: "Connect to Zotero and choose how your libraries sync.",
             displayValue: () => describeStatus(this.manager.status),
             status: () =>
                 needsAttention(this.manager.status) ? "warning" : null,
-            items,
+            items: [{ type: "group", items }],
         };
     }
 
@@ -221,10 +207,10 @@ export class ConnectionSettingsPage implements SettingsPage {
         }
         if (zotero !== null) {
             items.push({
-                name: "Uploads",
+                name: "Write permission",
                 desc: zotero.canUpload
-                    ? "Zotero allows ZotFlow to upload the changes you make in Obsidian."
-                    : "ZotFlow reads your library. To upload the changes you make in Obsidian, click Authorize, then choose Always Allow in the dialog Zotero shows.",
+                    ? "ZotFlow can save the changes you make in Obsidian to Zotero."
+                    : "ZotFlow can only read your library. To let it save your changes to Zotero, click Authorize, then choose Always Allow in the dialog Zotero shows.",
                 render: (setting) => {
                     if (zotero.canUpload) return;
                     setting.addButton((button) =>
@@ -296,7 +282,7 @@ export class ConnectionSettingsPage implements SettingsPage {
         this.setBusy(true);
         this.notify.notify(
             "info",
-            "Zotero asks whether ZotFlow may upload changes: answer in Zotero.",
+            "Zotero is asking whether to give ZotFlow write permission. Answer in Zotero.",
         );
         try {
             const answer = await this.manager.authorize();
@@ -304,19 +290,19 @@ export class ConnectionSettingsPage implements SettingsPage {
                 case "granted":
                     this.notify.notify(
                         "success",
-                        "Zotero allows ZotFlow to upload changes.",
+                        "Zotero gave ZotFlow write permission.",
                     );
                     break;
                 case "single-use":
                     this.notify.notify(
                         "warning",
-                        "Zotero allowed a single upload, which ZotFlow does not use. Click Authorize again and choose Always Allow.",
+                        "Zotero gave write permission for one time only, which ZotFlow does not use. Click Authorize again and choose Always Allow.",
                     );
                     break;
                 case "denied":
                     this.notify.notify(
                         "info",
-                        "Zotero did not allow uploads. ZotFlow keeps reading your library.",
+                        "Zotero did not give write permission. ZotFlow can still read your library.",
                     );
                     break;
                 case "busy":
@@ -361,15 +347,10 @@ export class ConnectionSettingsPage implements SettingsPage {
                     return;
                 case "connected": {
                     if (status.backend !== "web") return;
-                    const { account, info } = status;
+                    const { account } = status;
                     fragment.appendText(
                         `Connected as ${account.username} (user ID ${account.userID}).`,
                     );
-                    if (info.legacyDb) {
-                        fragment.appendText(
-                            " This vault uses the library ZotFlow 1.x downloaded on this device.",
-                        );
-                    }
                     if (status.keyRejected) {
                         fragment.appendText(
                             " Zotero no longer accepts this key: remove it and enter a new one.",

@@ -3,18 +3,15 @@
  *
  * Wires the real `SyncEngine`, a real backend — `WebBackend` (over
  * zotero-api-client) or `LocalBackend`, by `options.backend`, else the
- * `ZF_BACKEND` environment variable — `LibraryModes`, `ConflictResolver`
+ * `ZF_BACKEND` environment variable — `Libraries`, `ConflictResolver`
  * and Dexie schema to the fake network (the fake server's matching flavor).
  * Only the edges are substituted (the network, the log, the removal hook);
  * everything between them is production code.
  */
 import { LocalBackend, WebBackend } from "modules/backend/worker";
 import { ZoteroWebApi } from "modules/backend/worker";
-import {
-    ConflictResolver,
-    LibraryModes,
-    SyncEngine,
-} from "modules/sync/worker";
+import { Libraries, SyncModes } from "modules/library/worker";
+import { ConflictResolver, SyncEngine } from "modules/sync/worker";
 
 import { db, resetDb, seedLibrary } from "./db";
 import { createFakeLog } from "./log";
@@ -24,7 +21,7 @@ import type { Backend } from "modules/backend/worker";
 import type { Converter } from "modules/convert/worker";
 import type { AnyIDBZoteroItem } from "modules/store/core/schema";
 import type { ZoteroKeyAccess } from "common/zotero/api";
-import type { LibrarySyncMode } from "modules/sync/core/sync";
+import type { LibrarySyncMode } from "modules/library/core/modes";
 import type { LibraryRun } from "modules/sync/worker/library-run";
 import type { FakeLog } from "./log";
 import type { FakeZoteroServer } from "./zotero-server";
@@ -75,7 +72,8 @@ export interface SyncHarness {
     host: FakeLog;
     /** Each library's mode; change it in place. */
     modes: Record<string, LibrarySyncMode>;
-    library: LibraryModes;
+    /** The worker's global modes: `set` replaces `modes`. */
+    syncModes: SyncModes;
     backend: Backend;
     conflicts: ConflictResolver;
     /** What `onItemsRemoved` was told, in order. */
@@ -184,12 +182,18 @@ export async function createSyncHarness(
                   log: host.log,
                   sleep,
               });
-    const library = new LibraryModes(modes, () => store.keys.get(API_KEY));
+    const syncModes = new SyncModes();
+    syncModes.set(modes);
     const sync = new SyncEngine(
         {
             store,
             backend,
-            libraries: library,
+            libraries: new Libraries({
+                store,
+                backend,
+                accountRow: API_KEY,
+                modes: syncModes,
+            }),
             log: host.log,
             onItemsRemoved,
             onChanged: (libraryID) => synced.push(libraryID),
@@ -211,7 +215,7 @@ export async function createSyncHarness(
         server,
         host,
         modes,
-        library,
+        syncModes,
         backend,
         conflicts,
         removed,

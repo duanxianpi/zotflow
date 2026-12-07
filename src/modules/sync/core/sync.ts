@@ -1,6 +1,3 @@
-/** How one library takes part in sync (1.x `librariesConfig[id].mode`). */
-export type LibrarySyncMode = "bidirectional" | "readonly" | "ignored";
-
 /** One item, by library and key. */
 export interface ItemIdentifier {
     libraryID: number;

@@ -14,7 +14,7 @@ import { ConnectionManager, KEYS_PAGE } from "modules/connection/main/manager";
 import { connectionIdentity } from "modules/connection/core/identity";
 import { SettingsStore } from "modules/settings/main/store";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
-import { SYNC_SETTINGS } from "modules/sync/main/settings";
+import { LIBRARY_SETTINGS } from "modules/library/main/settings";
 import { WEBDAV_SETTINGS } from "modules/webdav/main/settings";
 
 import type { ConnectOutcome } from "app/protocol/connection";
@@ -64,7 +64,7 @@ async function memorySettings(
     };
     return SettingsStore.open({
         backends,
-        slices: [CONNECTION_SETTINGS, WEBDAV_SETTINGS, SYNC_SETTINGS],
+        slices: [CONNECTION_SETTINGS, WEBDAV_SETTINGS, LIBRARY_SETTINGS],
         log: { log: vi.fn() },
         notify: { notify: vi.fn() },
     });
@@ -185,7 +185,7 @@ async function setup(
         () => void manager.schedule(),
     );
     settings.watch(
-        SYNC_SETTINGS,
+        LIBRARY_SETTINGS,
         (v) => v.librariesConfig,
         () => void manager.schedule(),
     );

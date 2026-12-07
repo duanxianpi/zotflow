@@ -1,5 +1,5 @@
 /**
- * `modules/connection/worker/key-access` — key permissions as the Zotero server applies them.
+ * `modules/library/core/access` — key permissions as the Zotero server applies them.
  * The `access` objects are the ones `/keys/current` returned for one key
  * under different settings on the key page (verified 2026-10-02).
  */
@@ -8,7 +8,7 @@ import { describe, test, expect } from "vitest";
 import {
     groupLibraryAccess,
     userLibraryAccess,
-} from "modules/backend/worker/key-access";
+} from "modules/library/core/access";
 
 import type { ZoteroKey, ZoteroKeyAccess } from "common/zotero/api";
 

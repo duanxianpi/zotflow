@@ -48,7 +48,11 @@ function deps(
                 log,
                 notify,
                 settings: {} as Settings,
-                settingsPages: { register: vi.fn(), refresh: vi.fn() },
+                settingsPages: {
+                    register: vi.fn(),
+                    registerSection: vi.fn(),
+                    refresh: vi.fn(),
+                },
                 activity: { register: vi.fn(), open: vi.fn() },
                 features,
             }),

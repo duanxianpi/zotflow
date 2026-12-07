@@ -1,3 +1,4 @@
+import { CONNECTION_SETTINGS } from "modules/connection/main";
 import { WEBDAV_SETTINGS } from "modules/webdav/main/settings";
 import { errorMessage } from "common/error";
 
@@ -17,7 +18,8 @@ interface Draft {
 /**
  * The WebDAV page: credentials are checked against the server before they
  * are saved, and cannot be edited while saved (disconnect first). Turning
- * WebDAV off forgets them.
+ * WebDAV off forgets them. Shown on a Web connection only: desktop Zotero
+ * gets the files itself.
  */
 export class WebDavSettingsPage implements SettingsPage {
     readonly id = "webdav";
@@ -40,13 +42,14 @@ export class WebDavSettingsPage implements SettingsPage {
         return {
             type: "page",
             name: "WebDAV",
+            visible: () =>
+                this.settings.get(CONNECTION_SETTINGS).backend === "web",
             desc: "Read attachment files from your own WebDAV server instead of Zotero storage.",
             displayValue: () =>
                 !enabled() ? "Off" : saved() ? "Connected" : "Not set up",
             items: [
                 {
                     type: "group",
-                    heading: "WebDAV",
                     items: [
                         {
                             name: "Use WebDAV",

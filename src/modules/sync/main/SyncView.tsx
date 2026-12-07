@@ -6,7 +6,7 @@ import React, {
     useRef,
 } from "react";
 
-import { coalesced } from "modules/sync/main/coalesced";
+import { coalesced } from "common/coalesced";
 import { CountChip } from "modules/sync/main/ConflictPanel";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 
@@ -316,8 +316,8 @@ export const SyncView: React.FC<{
         void refreshAll();
     }, [refreshAll]);
 
-    // Read again what may have changed. Zotero is asked only after a sync or
-    // on a new connection: nothing else changes what a sync would download.
+    // Read again what may have changed. Zotero is asked only after a
+    // sync, a change of mode or on a new connection: nothing else changes what a sync would download.
     useEffect(() => {
         const subscription = sync.onUpdate(
             ({ remote }) => void (remote ? refreshAll() : refresh()),

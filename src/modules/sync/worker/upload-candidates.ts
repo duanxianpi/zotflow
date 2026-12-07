@@ -22,7 +22,7 @@ export async function uploadCandidates(
         .toArray();
     if (dirty.length === 0) return [];
 
-    const hasNotesAccess = await run.libraries.hasNotesAccess(libraryID);
+    const { notes: hasNotesAccess } = await run.libraries.access(libraryID);
     const ids = dirty.map((r): [number, string] => [libraryID, r.key]);
     const [journals, queue] = await Promise.all([
         run.store.uploadJournal.bulkGet(ids),

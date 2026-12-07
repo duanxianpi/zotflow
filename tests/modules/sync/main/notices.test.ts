@@ -45,10 +45,10 @@ describe("syncNotices", () => {
         ]);
     });
 
-    test("libraries waiting for Zotero to allow uploads", () => {
+    test("libraries waiting for write permission", () => {
         const warning = (n: string) => ({
             type: "warning",
-            message: `Changes in ${n} wait for Zotero to allow uploads. In ZotFlow's settings, click Authorize under Zotero.`,
+            message: `Changes in ${n} wait for write permission from Zotero. In ZotFlow's settings, click Authorize under Zotero.`,
         });
         expect(
             syncNotices(

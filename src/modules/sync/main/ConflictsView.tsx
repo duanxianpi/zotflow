@@ -8,7 +8,7 @@ import React, {
 } from "react";
 
 import { ConflictPanel, groupConflicts } from "modules/sync/main/ConflictPanel";
-import { coalesced } from "modules/sync/main/coalesced";
+import { coalesced } from "common/coalesced";
 import { resolveConflict } from "modules/sync/main/resolve-conflict";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 import { errorMessage } from "common/error";
