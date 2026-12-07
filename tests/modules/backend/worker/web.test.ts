@@ -22,6 +22,8 @@ let logs: {
     details?: Record<string, unknown>;
 }[];
 let sleeps: number[];
+/** The time the backend sees; sleeping moves it. */
+let clock: number;
 
 function backend(apiKey = KEY): WebBackend {
     const api = new ZoteroWebApi(apiKey);
@@ -31,8 +33,10 @@ function backend(apiKey = KEY): WebBackend {
             logs.push({ level, message, details }),
         sleep: (ms) => {
             sleeps.push(ms);
+            clock += ms;
             return Promise.resolve();
         },
+        now: () => clock,
     });
 }
 
@@ -46,6 +50,7 @@ beforeEach(() => {
     server.install();
     logs = [];
     sleeps = [];
+    clock = Date.UTC(2026, 0, 1);
 });
 
 afterEach(() => server.restore());
@@ -314,6 +319,80 @@ describe("failures", () => {
 
         expect(failure.code).toBe(ZotFlowErrorCode.NETWORK_ERROR);
         expect(failure.data).toBeUndefined();
+    });
+
+    test("a Backoff on a success holds back the next request only (B8)", async () => {
+        const real = globalThis.fetch;
+        let asked = false;
+        globalThis.fetch = async (input, init) => {
+            const answer = await real(input, init);
+            if (asked) return answer;
+            asked = true;
+            const headers = new Headers(answer.headers);
+            headers.set("Backoff", "30");
+            return new Response(await answer.text(), { headers });
+        };
+        const web = backend();
+
+        await web.itemVersions(USER, 0);
+        expect(sleeps).toEqual([]);
+        clock += 10_000;
+        await web.itemVersions(USER, 0);
+        await web.itemVersions(USER, 0);
+
+        expect(sleeps).toEqual([20_000]);
+    });
+
+    test("a wait too long to sit through says when to try again (B8)", async () => {
+        server.failNext({
+            method: "POST",
+            status: 429,
+            headers: { "Retry-After": "86400" },
+        });
+        const web = backend();
+        const write = () => web.writeItems(USER, [{ key: "AAAAAAAA" }], 0);
+
+        const error = await failure(write());
+        expect(error.code).toBe(ZotFlowErrorCode.API_LIMIT);
+        expect(error.message).toMatch(/Try again after Jan [12], 2026/);
+        expect(writeRefused(error)).toBe(true);
+
+        // Until then nothing is sent.
+        const sent = server.requests.length;
+        expect(writeRefused(await failure(write()))).toBe(true);
+        expect(server.requests.length).toBe(sent);
+        expect(sleeps).toEqual([]);
+
+        clock += 86_400_000;
+        await web.itemVersions(USER, 0);
+        expect(server.requests.length).toBe(sent + 1);
+    });
+
+    test("a 503 that asks for too long leaves the write open", async () => {
+        server.failNext({
+            method: "POST",
+            status: 503,
+            headers: { "Retry-After": "86400" },
+        });
+        const error = await failure(backend().writeItems(USER, [{}], 0));
+        expect(writeRefused(error)).toBe(false);
+    });
+
+    test("a request without an answer ends, and may have landed (B3)", async () => {
+        vi.useFakeTimers();
+        try {
+            globalThis.fetch = () => new Promise(() => {});
+            const failed = failure(backend().writeItems(USER, [{}], 0));
+            await vi.advanceTimersByTimeAsync(120_000);
+            const error = await failed;
+            expect(error.code).toBe(ZotFlowErrorCode.NETWORK_ERROR);
+            expect(error.message).toBe(
+                "Uploading items: No answer within 120 seconds",
+            );
+            expect(writeRefused(error)).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     test("an abort during a wait stops the request", async () => {

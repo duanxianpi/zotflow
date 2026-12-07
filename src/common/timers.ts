@@ -34,3 +34,30 @@ export function abortableSleep(
         signal?.addEventListener("abort", onAbort, { once: true });
     });
 }
+
+/**
+ * `promise`, waited for no longer than `ms` and until `signal` aborts
+ * ("Aborted"). What it stands for goes on; only its result is dropped.
+ */
+export function waitAtMost<T>(
+    promise: Promise<T>,
+    { ms, signal }: { ms?: number; signal?: AbortSignal },
+): Promise<T> {
+    let onAbort = () => {};
+    let timer: WorkerTimeout | undefined;
+    const givenUp = new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(new Error("Aborted"));
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener("abort", onAbort, { once: true });
+        if (ms !== undefined)
+            timer = workerSetTimeout(
+                () =>
+                    reject(new Error(`No answer within ${ms / 1000} seconds`)),
+                ms,
+            );
+    });
+    return Promise.race([promise, givenUp]).finally(() => {
+        workerClearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+    });
+}

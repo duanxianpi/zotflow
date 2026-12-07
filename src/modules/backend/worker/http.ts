@@ -1,6 +1,13 @@
 import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 /**
+ * How long a request may go without an answer. Obsidian's `requestUrl` has
+ * neither a timeout nor a way to stop it, so the request itself may go on:
+ * a write given up on may still be applied.
+ */
+export const REQUEST_TIMEOUT_MS = 120_000;
+
+/**
  * The HTTP status of a rejection from zotero-api-client, which types its
  * errors as `any` (`ErrorResponse.response.status`). 0 when there is none,
  * such as a request that got no answer.
@@ -49,8 +56,8 @@ export function answerForLog(error: unknown): {
 
 /**
  * A Zotero Web API failure as a ZotFlowError: 401 and 403 mean the key is
- * not accepted (403 on a `write`: the library may not be changed), 429 that Zotero asks us to slow down, no status that no
- * answer came. Only the message is kept: the client's error carries the
+ * not accepted (403 on a `write`: the library may not be changed), 429 that
+ * Zotero asks us to slow down, no status that no answer came. Only the message is kept: the client's error carries the
  * request's options, API key included, so it never becomes a `cause`.
  */
 export function webApiError(

@@ -215,6 +215,21 @@ describe("reading", () => {
         expect(error.message).toMatch(/Is it running/);
     });
 
+    test("a request without an answer ends (B3)", async () => {
+        vi.useFakeTimers();
+        try {
+            const hanging = backend({ fetch: () => new Promise(() => {}) });
+            const failed = failure(hanging.itemVersions(USER, 0));
+            await vi.advanceTimersByTimeAsync(120_000);
+            expect(await failed).toMatchObject({
+                code: ZotFlowErrorCode.NETWORK_ERROR,
+                status: undefined,
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     test("the Local API turned off is a setting to change", async () => {
         server.failNext({
             pathIncludes: "/items",

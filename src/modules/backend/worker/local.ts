@@ -1,6 +1,8 @@
 import { missingVersion } from "modules/backend/worker/backend";
+import { REQUEST_TIMEOUT_MS } from "modules/backend/worker/http";
 import { fillOmittedFields } from "modules/backend/worker/local-items";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
+import { waitAtMost } from "common/timers";
 
 import type { BackendCapabilities } from "modules/backend/worker/capabilities";
 import type {
@@ -381,11 +383,16 @@ export class LocalBackend implements Backend {
 
         let response: Response;
         try {
-            response = await this.options.fetch(
-                localUrl(request.path, request.query),
-                { method: request.method, headers, body },
+            response = await waitAtMost(
+                this.options.fetch(localUrl(request.path, request.query), {
+                    method: request.method,
+                    headers,
+                    body,
+                }),
+                { ms: REQUEST_TIMEOUT_MS, signal },
             );
         } catch {
+            if (signal?.aborted) throw new Error("Aborted");
             throw new ZotFlowError(
                 ZotFlowErrorCode.NETWORK_ERROR,
                 CONTEXT,
@@ -518,7 +525,7 @@ export async function probeLocalZotero(
 ): Promise<LocalZoteroFacts> {
     const action = "Looking for desktop Zotero";
     const response = await localRequest(
-        fetch,
+        (url, init) => waitAtMost(fetch(url, init), { ms: REQUEST_TIMEOUT_MS }),
         localUrl("/users/0/groups"),
         { method: "GET", headers: { ...LOCAL_HEADERS }, signal },
         action,

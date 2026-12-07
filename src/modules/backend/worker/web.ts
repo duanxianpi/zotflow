@@ -1,9 +1,12 @@
 import {
     answerForLog,
     errorStatus,
+    REQUEST_TIMEOUT_MS,
     webApiError,
 } from "modules/backend/worker/http";
 import { missingVersion } from "modules/backend/worker/backend";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
+import { waitAtMost } from "common/timers";
 
 import type { ApiChain, RequestOptions } from "zotero-api-client";
 import type { BackendCapabilities } from "modules/backend/worker/capabilities";
@@ -28,6 +31,9 @@ const CONTEXT = "WebBackend";
 /** Waits after a 429 or 503 without a server delay, in seconds (Zotero's `rateDelayIntervals`). */
 const RATE_DELAYS_S = [30, 60, 300];
 
+/** The longest wait a sync sits through, in seconds; a longer one ends it. */
+const MAX_WAIT_S = 300;
+
 /** Groups per request (API limit). */
 const GROUPS_PAGE = 100;
 
@@ -43,11 +49,13 @@ export interface WebBackendOptions {
     log: BackendLog;
     /** Waits `ms`, rejecting if `signal` aborts. */
     sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
+    now?: () => number;
 }
 
 /** A response's body as the client exposes it. */
 interface ClientResponse {
     raw: unknown;
+    response?: { headers?: Headers };
     getData(): unknown;
     getVersion(): number | null;
 }
@@ -60,13 +68,16 @@ function statedVersion(response: ClientResponse, action: string): number {
     return version;
 }
 
-/** The server's requested delay on a rate-limit answer, in seconds. */
-function serverDelay(error: unknown): number {
-    const headers = (error as { response?: { headers?: Headers } }).response
+/** The seconds the first of `names` that an answer carries asks for; NaN for none. */
+function askedDelay(answer: unknown, ...names: string[]): number {
+    const headers = (answer as { response?: { headers?: Headers } }).response
         ?.headers;
-    return Number(
-        headers?.get?.("Retry-After") ?? headers?.get?.("Backoff") ?? NaN,
-    );
+    for (const name of names) {
+        const value = headers?.get?.(name);
+        if (value !== null && value !== undefined && value !== "")
+            return Number(value);
+    }
+    return NaN;
 }
 
 /**
@@ -81,6 +92,9 @@ export class WebBackend implements Backend {
         files: true,
         groups: true,
     };
+
+    /** No request before this time (ms): Zotero asked to wait. */
+    private notBefore = 0;
 
     constructor(private readonly options: WebBackendOptions) {}
 
@@ -283,12 +297,56 @@ export class WebBackend implements Backend {
         return { version, versions };
     }
 
+    private now(): number {
+        return this.options.now?.() ?? Date.now();
+    }
+
+    /** Keeps requests away for `seconds`, or longer if already asked to. */
+    private holdOff(seconds: number): void {
+        if (seconds > 0)
+            this.notBefore = Math.max(
+                this.notBefore,
+                this.now() + seconds * 1000,
+            );
+    }
+
     /**
-     * Runs a request, waiting out 429s and 503s with the server's delay or
-     * Zotero's own, then failing as a ZotFlowError that keeps the status
+     * Waits until Zotero takes requests again. A wait too long to sit
+     * through fails instead, saying when to try again; `answered` is what is
+     * known of this request so far (one not sent counts as a 429).
+     */
+    private async waitTurn(
+        action: string,
+        signal: AbortSignal | undefined,
+        answered: { status: number; resent?: true } = { status: 429 },
+    ): Promise<void> {
+        const wait = this.notBefore - this.now();
+        if (wait <= 0) return;
+        if (wait > MAX_WAIT_S * 1000) {
+            const until = new Date(this.notBefore).toLocaleString("en-US", {
+                dateStyle: "medium",
+                timeStyle: "short",
+            });
+            throw new ZotFlowError(
+                ZotFlowErrorCode.API_LIMIT,
+                CONTEXT,
+                `${action}: Zotero asks to wait. Try again after ${until}`,
+                answered,
+            );
+        }
+        const until = this.notBefore;
+        await this.options.sleep(wait, signal);
+        if (this.notBefore === until) this.notBefore = 0;
+    }
+
+    /**
+     * Runs a request, when Zotero takes one: a `Backoff` on any answer holds
+     * back the next. Waits out 429s and 503s with the server's delay or
+     * Zotero's own, then fails as a ZotFlowError that keeps the status
      * (and never the client's error, which carries the API key). A failure
      * after a 503 says the request was sent again (`resent`): the first one
-     * may have been applied behind it.
+     * may have been applied behind it. No answer in time fails too, and an
+     * abort stops the wait: either way the request may still be applied.
      */
     private async request(
         send: (client: ApiChain) => Promise<unknown>,
@@ -296,19 +354,38 @@ export class WebBackend implements Backend {
         signal?: AbortSignal,
         { write = false } = {},
     ): Promise<ClientResponse> {
-        let resent = false;
+        let resent: true | undefined;
         const failure = (error: unknown) => {
             const out = webApiError(error, CONTEXT, action, { write });
             if (resent) out.data = { ...out.data, resent };
             return out;
         };
+        await this.waitTurn(action, signal);
         for (let attempt = 0; ; attempt++) {
+            if (signal?.aborted) throw new Error("Aborted");
             try {
-                return (await send(this.options.client())) as ClientResponse;
+                const answer = (await waitAtMost(send(this.options.client()), {
+                    ms: REQUEST_TIMEOUT_MS,
+                    signal,
+                })) as ClientResponse;
+                const backoff = askedDelay(answer, "Backoff");
+                if (backoff > 0) {
+                    this.options.log(
+                        "info",
+                        `Zotero asked to slow down; the next request waits ${backoff}s`,
+                        { action },
+                    );
+                    this.holdOff(backoff);
+                }
+                return answer;
             } catch (error) {
+                if (signal?.aborted) throw new Error("Aborted");
                 const status = errorStatus(error);
                 const limited = status === 429 || status === 503;
-                if (!limited) throw failure(error);
+                if (!limited) {
+                    this.holdOff(askedDelay(error, "Backoff"));
+                    throw failure(error);
+                }
                 // Why Zotero limits requests is only in its answer.
                 const details = { action, ...answerForLog(error) };
                 if (attempt >= RATE_DELAYS_S.length) {
@@ -319,16 +396,22 @@ export class WebBackend implements Backend {
                     );
                     throw failure(error);
                 }
-                const delay = serverDelay(error);
+                const delay = askedDelay(error, "Retry-After", "Backoff");
                 const given = Number.isFinite(delay);
                 const wait = given ? delay : RATE_DELAYS_S[attempt]!;
                 this.options.log(
                     "warn",
-                    `Zotero asked to slow down (${status}); waiting ${wait}s` +
-                        (given ? "" : " (it gave no delay)"),
+                    wait > MAX_WAIT_S
+                        ? `Zotero asked to slow down (${status}) for ${wait}s; giving up`
+                        : `Zotero asked to slow down (${status}); waiting ${wait}s` +
+                              (given ? "" : " (it gave no delay)"),
                     details,
                 );
-                await this.options.sleep(wait * 1000, signal);
+                this.holdOff(wait);
+                await this.waitTurn(action, signal, {
+                    status,
+                    ...(resent ? { resent } : {}),
+                });
                 if (status === 503) resent = true;
             }
         }

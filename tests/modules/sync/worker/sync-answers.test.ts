@@ -2,7 +2,8 @@
  * Answers that cannot be taken at face value (docs/refactor-1.8/audit.md,
  * group A): a write answered 5xx that landed, a success that states no
  * version, an upload refused as a whole, an item refused for a collection
- * Zotero no longer has, and a library whose version went back.
+ * Zotero no longer has, a library whose version went back, and no answer at
+ * all (B3).
  */
 import { afterEach, describe, expect, test } from "vitest";
 
@@ -564,5 +565,60 @@ describe("two syncs of one library", () => {
         );
         expect(messages.user.join()).not.toContain("Group 7");
         expect(messages.group.join()).not.toContain("My Library");
+    });
+});
+
+describe("a request that never gets an answer (B3)", () => {
+    /** `fetch` that hangs on `method`, after Zotero handled the request. */
+    function hang(method: string): Promise<void> {
+        const real = globalThis.fetch;
+        restoreFetch = () => (globalThis.fetch = real);
+        return new Promise((reached) => {
+            globalThis.fetch = async (input, init) => {
+                const answer = await real(input, init);
+                if ((init?.method ?? "GET") !== method) return answer;
+                reached();
+                return new Promise<Response>(() => {});
+            };
+        });
+    }
+
+    test("cancelling ends the sync, and the next one can start", async () => {
+        await synced("AAAAAAAA");
+        const reached = hang("GET");
+        const controller = new AbortController();
+        const sync = h.sync.startSync(controller.signal);
+        await reached;
+        // One that waits for the library can be cancelled too.
+        const waiting = new AbortController();
+        const second = h.sync.startSync(waiting.signal);
+        waiting.abort();
+        await expect(second).rejects.toThrow("Aborted");
+
+        controller.abort();
+        await expect(sync).rejects.toThrow("Aborted");
+
+        restoreFetch!();
+        expect((await h.sync.startSync()).successCount).toBe(1);
+    });
+
+    test("a cancelled write that landed is recognized as one's own", async () => {
+        const lib = await synced("AAAAAAAA");
+        await setTitle("AAAAAAAA", "first");
+        const reached = hang("POST");
+        const controller = new AbortController();
+        const sync = h.sync.startSync(controller.signal);
+        await reached;
+        controller.abort();
+        await expect(sync).rejects.toThrow("Aborted");
+        expect(await db.uploadJournal.count()).toBe(1);
+
+        restoreFetch!();
+        await setTitle("AAAAAAAA", "second");
+        await h.sync.startSync();
+
+        expect(await conflict("AAAAAAAA")).toBeUndefined();
+        expect(lib.items.get("AAAAAAAA")!.data.title).toBe("second");
+        expect(await db.uploadJournal.count()).toBe(0);
     });
 });

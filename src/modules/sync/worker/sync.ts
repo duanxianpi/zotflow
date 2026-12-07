@@ -23,7 +23,7 @@ import {
     transact,
 } from "modules/store/worker";
 import { errorMessage, ZotFlowError, ZotFlowErrorCode } from "common/error";
-import { abortableSleep } from "common/timers";
+import { abortableSleep, waitAtMost } from "common/timers";
 
 import type { Backend, LibraryRef } from "modules/backend/worker";
 import type {
@@ -465,7 +465,7 @@ export class SyncEngine {
                     "info",
                     `Library ${libraryID} is already syncing; waiting for it to finish`,
                 );
-                await prev;
+                await waitAtMost(prev, { signal });
             }
             if (signal?.aborted) throw new Error("Aborted");
             return await fn();

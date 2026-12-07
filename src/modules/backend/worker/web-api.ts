@@ -1,7 +1,8 @@
 import api from "zotero-api-client";
 
-import { webApiError } from "modules/backend/worker/http";
+import { REQUEST_TIMEOUT_MS, webApiError } from "modules/backend/worker/http";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
+import { waitAtMost } from "common/timers";
 
 import type { ApiChain } from "zotero-api-client";
 import type { ZoteroKey } from "common/zotero/api";
@@ -51,7 +52,10 @@ export async function verifyWebKey(apiKey: string): Promise<ZoteroKey> {
         );
     }
     try {
-        const response = await createApi(apiKey).verifyKeyAccess().get();
+        const response = await waitAtMost(
+            createApi(apiKey).verifyKeyAccess().get(),
+            { ms: REQUEST_TIMEOUT_MS },
+        );
         return response.getData() as ZoteroKey;
     } catch (error) {
         throw webApiError(error, CONTEXT, "Verifying the API key failed");
