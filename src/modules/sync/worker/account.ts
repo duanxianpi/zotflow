@@ -2,13 +2,13 @@ import Dexie from "dexie";
 
 import { groupLibraryAccess, userLibraryAccess } from "modules/backend/worker";
 import { putAccount } from "modules/store/worker";
-import { libraryModes } from "modules/sync/worker/modes";
+import { effectiveMode, libraryModes } from "modules/sync/core/modes";
 
 import type { AccountFacts } from "modules/backend/worker";
 import type { LibraryAccess } from "modules/backend/worker";
 import type { IDBZoteroKey } from "modules/store/core/schema";
 import type { ZotFlowDB } from "modules/store/worker";
-import type { LibrarySyncMode } from "modules/sync/core/sync";
+import type { StoredModes } from "modules/sync/worker/library";
 import type { LibraryRow } from "modules/sync/protocol/libraries";
 
 /** A version-0 library row's sync time: the time it was first stored (1.x). */
@@ -42,12 +42,12 @@ export async function storeAccount(
 /**
  * The account's libraries as the settings page and the Sync page list
  * them: the user's library first (when the key may read it), then each
- * stored group. `modes` holds the configured modes.
+ * stored group. `modes` holds the configured modes (null: not here yet).
  */
 export async function libraryRows(
     store: ZotFlowDB,
     key: IDBZoteroKey | undefined,
-    modes: Readonly<Record<string, LibrarySyncMode>>,
+    modes: StoredModes,
 ): Promise<LibraryRow[]> {
     if (key === undefined) return [];
     const rows: LibraryRow[] = [];
@@ -58,10 +58,7 @@ export async function libraryRows(
         name: string,
         access: LibraryAccess,
     ): Promise<LibraryRow> => {
-        const { defaultMode, allowed } = libraryModes(
-            access.library,
-            access.write,
-        );
+        const choice = libraryModes(access.library, access.write);
         const library = await store.libraries.get(id);
         return {
             id,
@@ -70,9 +67,9 @@ export async function libraryRows(
             canRead: access.library,
             canWrite: access.write,
             hasNotesAccess: access.notes,
-            allowedModes: allowed,
-            defaultMode,
-            mode: modes[id] ?? defaultMode,
+            allowedModes: choice.allowed,
+            defaultMode: choice.defaultMode,
+            mode: effectiveMode(modes?.[id], choice),
             syncedAt: library?.syncedAt ?? "",
             ...(await countLocalChanges(store, id)),
         };

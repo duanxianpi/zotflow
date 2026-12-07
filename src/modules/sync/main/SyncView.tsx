@@ -60,7 +60,8 @@ const LibraryTable: React.FC<{
             <div className="zotflow-sync-empty">
                 <ObsidianIcon icon="info" />
                 <span>
-                    No libraries found. Verify your API key in Settings.
+                    No libraries yet. Connect to Zotero in ZotFlow's settings,
+                    then sync.
                 </span>
             </div>
         );

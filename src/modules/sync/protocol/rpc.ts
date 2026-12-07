@@ -30,7 +30,7 @@ export interface PendingWork {
 /**
  * Each library's sync mode, in the global layer: the main thread's sync
  * feature pushes them from its settings on every change, and every
- * connection follows them. A library with no mode is not synced.
+ * connection follows them. A library with no mode syncs with its default.
  */
 export interface SyncModesFacade {
     set(modes: Record<string, LibrarySyncMode>): void;

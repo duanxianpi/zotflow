@@ -24,7 +24,15 @@ async function setup() {
         app: {},
         plugin: { addCommand: vi.fn() },
         settings,
-        worker: { syncModes: { set }, sync: {}, conflicts: {} },
+        worker: {
+            syncModes: { set },
+            sync: { libraries: vi.fn(async () => []) },
+            conflicts: {},
+        },
+        settingsPages: {
+            register: vi.fn(() => toDisposable(() => {})),
+            refresh: vi.fn(),
+        },
         events: new EventRouter(new GenerationTracker(0), (_n, e) => {
             throw e;
         }),
@@ -54,8 +62,22 @@ describe("syncFeature", () => {
         });
         expect(set).toHaveBeenLastCalledWith({ 7: "readonly", 9: "ignored" });
 
+        // An entry that cannot be read is ignored; the others keep theirs.
+        await settings.update(SYNC_SETTINGS, {
+            librariesConfig: {
+                7: { mode: "sometimes" },
+                9: null,
+                11: { mode: "readonly" },
+            } as never,
+        });
+        expect(set).toHaveBeenLastCalledWith({
+            7: "ignored",
+            9: "ignored",
+            11: "readonly",
+        });
+
         registered.dispose();
         await settings.update(SYNC_SETTINGS, { librariesConfig: {} });
-        expect(set).toHaveBeenCalledTimes(2);
+        expect(set).toHaveBeenCalledTimes(3);
     });
 });

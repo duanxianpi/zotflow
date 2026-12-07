@@ -17,3 +17,18 @@ export function libraryModes(
         allowed: ["bidirectional", "readonly", "ignored"],
     };
 }
+
+/**
+ * The mode a library syncs with: the one `stored` in the settings, or the
+ * default when none is or the account's access no longer allows it. The one
+ * rule the engine and every page follow; the settings keep what the user
+ * chose, so it holds again once the access is back.
+ */
+export function effectiveMode(
+    stored: LibrarySyncMode | undefined,
+    { defaultMode, allowed }: ReturnType<typeof libraryModes>,
+): LibrarySyncMode {
+    return stored !== undefined && allowed.includes(stored)
+        ? stored
+        : defaultMode;
+}

@@ -11,10 +11,11 @@ type Modes = Readonly<Record<string, LibrarySyncMode>>;
  * modes outlast a switch of connection, so an update is never lost to one.
  */
 export class SyncModes {
-    private modes: Modes = {};
+    private modes: Modes | null = null;
     private readonly listeners = new Set<(modes: Modes) => void>();
 
-    current(): Modes {
+    /** Null until the main thread pushed them once. */
+    current(): Modes | null {
         return this.modes;
     }
 

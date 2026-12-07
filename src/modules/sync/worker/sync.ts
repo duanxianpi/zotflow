@@ -308,10 +308,8 @@ export class SyncEngine {
 
         const libraries = await this.libraries.syncOrder();
         const syncs = async (id: number) => {
-            const mode = this.libraries.mode(id);
             return (
-                mode !== undefined &&
-                mode !== "ignored" &&
+                (await this.libraries.mode(id)) !== "ignored" &&
                 (await this.store.libraries.get(id)) !== undefined
             );
         };
@@ -368,9 +366,8 @@ export class SyncEngine {
                         async () => {
                             // Read only now: it may have changed while
                             // another sync held the library.
-                            const mode = this.libraries.mode(libKey);
-                            if (mode === undefined || mode === "ignored")
-                                return "ignored";
+                            const mode = await this.libraries.mode(libKey);
+                            if (mode === "ignored") return "ignored";
                             syncedLibraryIDs.push(libKey);
                             try {
                                 return await this.syncLibrary(

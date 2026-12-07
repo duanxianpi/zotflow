@@ -3,7 +3,7 @@ import type { LibrarySyncMode } from "modules/sync/core/sync";
 /** One library of the account, for the main thread's mirror. */
 export interface LibrarySnapshotEntry {
     libraryID: number;
-    mode: LibrarySyncMode | undefined;
+    mode: LibrarySyncMode;
     hasNotesAccess: boolean;
     canWrite: boolean;
     isGroup: boolean;
@@ -20,7 +20,7 @@ export interface LibraryRow {
     hasNotesAccess: boolean;
     allowedModes: LibrarySyncMode[];
     defaultMode: LibrarySyncMode;
-    /** The configured mode, or the default when none is. */
+    /** The mode it syncs with (`effectiveMode`). */
     mode: LibrarySyncMode;
     /** ISO time of the last complete sync; "" when never. */
     syncedAt: string;

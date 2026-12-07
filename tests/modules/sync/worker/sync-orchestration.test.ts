@@ -89,13 +89,48 @@ describe("entry guards", () => {
         },
     );
 
-    test("no library modes syncs nothing but still reports success", async () => {
+    test("a library without a mode syncs with its default", async () => {
         h = await createSyncHarness({ omitLibraryConfig: true });
+        h.server.library(USER_ID).addItem({ key: "AAAAAAAA" });
 
         const result = await h.sync.startSync();
-        expect(result.syncedLibraryIDs).toEqual([]);
-        expect(result.successCount).toBe(0);
-        expect(result.failCount).toBe(0);
+
+        expect(result.syncedLibraryIDs).toEqual([USER_ID]);
+        expect(await db.items.count()).toBe(1);
+    });
+
+    test("a mode beyond the key's access falls back to what it allows", async () => {
+        h = await createSyncHarness({
+            mode: "bidirectional",
+            access: {
+                user: { library: true, files: true, notes: true, write: false },
+            },
+        });
+        h.server.library(USER_ID).addItem({ key: "AAAAAAAA" });
+        await seedItem({
+            libraryID: USER_ID,
+            key: "NEWITEM1",
+            syncStatus: "created",
+        });
+
+        await h.sync.startSync();
+
+        expect(await db.items.get([USER_ID, "AAAAAAAA"])).toBeDefined();
+        expect(h.server.requests.every((r) => r.method === "GET")).toBe(true);
+        // What the user chose is kept for when the access is back.
+        expect(h.modes[USER_ID]).toBe("bidirectional");
+    });
+
+    test("every library ignored syncs nothing", async () => {
+        h = await createSyncHarness({ mode: "ignored" });
+
+        const result = await h.sync.startSync();
+
+        expect(result).toMatchObject({
+            syncedLibraryIDs: [],
+            successCount: 0,
+            failCount: 0,
+        });
         expect(h.server.requests).toHaveLength(0);
     });
 });

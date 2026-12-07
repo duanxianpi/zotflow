@@ -9,14 +9,15 @@ import { SyncActivity } from "modules/sync/main/sync-activity";
 import { SyncView } from "modules/sync/main/SyncView";
 import { syncModes } from "modules/sync/main/modes-config";
 import { SYNC_SETTINGS } from "modules/sync/main/settings";
+import { SyncSettingsPage } from "modules/sync/main/settings-page";
 
 import type { Feature } from "app/main/context";
-import type { SyncSettings } from "modules/sync/main/settings";
 import type { LibrarySyncMode } from "modules/sync/core/sync";
 
 /**
  * Sync on the main thread: the "Sync all libraries" command, the notices
- * of a finished sync, and the Activity Center's Sync and Conflicts pages.
+ * of a finished sync, the Sync settings page, and the Activity Center's
+ * Sync and Conflicts pages.
  */
 export const syncFeature: Feature = {
     id: "sync",
@@ -25,7 +26,7 @@ export const syncFeature: Feature = {
             ctx.log.log("error", "Disposing failed", "Sync", error),
         );
         // Each library's mode, pushed to the worker now and on every change.
-        const pushModes = (modes: Record<string, LibrarySyncMode>) => {
+        const pushModes = (modes: Record<string, LibrarySyncMode>) =>
             ctx.worker.syncModes
                 .set(modes)
                 .catch((error) =>
@@ -36,11 +37,7 @@ export const syncFeature: Feature = {
                         error,
                     ),
                 );
-        };
-        const modesOf = (values: Readonly<SyncSettings>) =>
-            syncModes(values.librariesConfig);
-        pushModes(modesOf(ctx.settings.get(SYNC_SETTINGS)));
-        disposer.add(ctx.settings.watch(SYNC_SETTINGS, modesOf, pushModes));
+        void pushModes(syncModes(ctx.settings.get(SYNC_SETTINGS)));
 
         const sync = disposer.add(
             new SyncActivity({
@@ -53,6 +50,25 @@ export const syncFeature: Feature = {
                 notify: ctx.notify,
             }),
         );
+        disposer.add(
+            ctx.settings.watch(SYNC_SETTINGS, syncModes, (modes) => {
+                // A library no longer ignored has changes to ask for.
+                void pushModes(modes).then(() =>
+                    sync.updated({ remote: true }),
+                );
+            }),
+        );
+
+        const page = new SyncSettingsPage({
+            sync: ctx.worker.sync,
+            settings: ctx.settings,
+            log: ctx.log,
+            notify: ctx.notify,
+            redraw: () => ctx.settingsPages.refresh(),
+        });
+        disposer.add(ctx.settingsPages.register(page));
+        disposer.add(sync.onUpdate(() => void page.load()));
+        void page.load();
 
         ctx.plugin.addCommand({
             id: "sync-all-libraries",

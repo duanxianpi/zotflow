@@ -13,24 +13,36 @@ export interface LibraryConfig {
  * kept untouched in data.json.
  */
 export interface SyncSettings {
-    /** Each library's mode, by library id; the settings page fills in defaults. */
+    /** The modes the user picked, by library id; a library without one syncs with its default. */
     librariesConfig: Record<string, LibraryConfig>;
 }
 
 const MODES: readonly unknown[] = ["bidirectional", "readonly", "ignored"];
 
+/**
+ * The entries are not checked: one that cannot be read must not drop the
+ * others, or an ignored library would sync (see `storedMode`).
+ */
 function isLibrariesConfig(
     value: unknown,
 ): value is Record<string, LibraryConfig> {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
-        return false;
-    }
-    return Object.values(value).every(
-        (entry) =>
-            typeof entry === "object" &&
-            entry !== null &&
-            MODES.includes((entry as { mode?: unknown }).mode),
-    );
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The mode the settings hold for a library, undefined when none. An entry
+ * that cannot be read counts as ignored: the user chose something, and
+ * ignoring writes nothing.
+ */
+export function storedMode(
+    { librariesConfig }: Readonly<SyncSettings>,
+    libraryID: number | string,
+): LibrarySyncMode | undefined {
+    if (!Object.hasOwn(librariesConfig, libraryID)) return undefined;
+    const mode: unknown = (
+        librariesConfig[libraryID] as { mode?: unknown } | null | undefined
+    )?.mode;
+    return MODES.includes(mode) ? (mode as LibrarySyncMode) : "ignored";
 }
 
 export const SYNC_SETTINGS = defineSlice<SyncSettings>("sync", {

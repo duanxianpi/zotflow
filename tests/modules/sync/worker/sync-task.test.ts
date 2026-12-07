@@ -463,7 +463,10 @@ describe("the sync layer", () => {
     afterEach(() => server.restore());
 
     function layer(
-        modes: Record<string, "bidirectional" | "readonly" | "ignored"> = {
+        modes: Record<
+            string,
+            "bidirectional" | "readonly" | "ignored"
+        > | null = {
             [USER_ID]: "bidirectional",
         },
     ) {
@@ -471,7 +474,7 @@ describe("the sync layer", () => {
         const sleep = () => Promise.resolve();
         const tasks = new TaskManager((info) => updates.push(info), host.log);
         const syncModes = new SyncModes();
-        syncModes.set(modes);
+        if (modes !== null) syncModes.set(modes);
         const sync = createSyncLayer({
             store: db,
             backend: new WebBackend({
@@ -517,6 +520,18 @@ describe("the sync layer", () => {
         // Known now: the next sync asks no more.
         await finished(tasks, sync.sync.sync());
         expect(server.requestsFor("/keys/current")).toHaveLength(1);
+    });
+
+    test("nothing syncs before the modes are known: one may be ignored", async () => {
+        const { sync, tasks, syncModes } = layer(null);
+        server.library(USER_ID).addItem({ key: "AAAAAAAA" });
+
+        await finished(tasks, sync.sync.sync());
+        expect(await db.items.count()).toBe(0);
+
+        syncModes.set({});
+        await finished(tasks, sync.sync.sync());
+        expect(await db.items.count()).toBe(1);
     });
 
     test("a second sync while one runs reuses its task", () => {
