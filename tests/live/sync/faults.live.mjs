@@ -118,6 +118,24 @@ describe("a push whose answer was lost after the server applied it", () => {
     });
 });
 
+describe("a push the server applied, answered by a gateway's 502", () => {
+    test("an item deleted after that does not come back", async () => {
+        const newKey = "ZFTGATEW";
+        await local.createHighlight(key("attention-pdf"), newKey, "stored");
+        await syncWithPause({ method: "POST" }, "bad-gateway");
+        assert.ok(await remote.get(newKey), "the server created it");
+
+        await local.delete(newKey);
+        await local.sync();
+        await local.sync();
+
+        assert.equal(await remote.get(newKey), null, "deleted on the server");
+        assert.equal(await local.row(newKey), undefined);
+        assert.deepEqual(await local.pendingDeletes(), []);
+        assert.deepEqual(await local.conflicts(), []);
+    });
+});
+
 describe("a push that never left", () => {
     test("an update stays pending and goes out next time", async () => {
         await local.setTags(key("resnet"), [{ tag: "retry-me" }]);

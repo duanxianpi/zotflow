@@ -127,6 +127,44 @@ describe("the server deleted an item edited locally", () => {
     });
 });
 
+describe("the server deleted an item edited locally and a collection it was in", () => {
+    test("keep-local creates it again without that collection", async () => {
+        const P = key("legal-patent");
+        const kept = (await remote.get(P)).data.collections;
+        assert.ok(kept.length > 0);
+        const gone = await remote.createCollection("Soon deleted");
+        await remote.patch(P, { collections: [...kept, gone] });
+        await local.sync();
+
+        await local.setTags(P, [{ tag: "keep-me" }]);
+        await remote.delete(P);
+        await local.sync();
+        await local.resolve(P, "keep-local");
+        await remote.deleteCollection(gone);
+        const w = await syncAndWrites();
+
+        const server = await remote.get(P);
+        fact(F, "writes for an item in a deleted collection", w);
+        assert.ok(server, `recreated (writes: ${w.join(", ")})`);
+        // The deletion moved the library on (412); then the item is refused
+        // for its collection (inside a 200), then taken without it.
+        assert.deepEqual(w, [
+            "POST /items → 412",
+            "POST /items → 200",
+            "POST /items → 200",
+        ]);
+        assert.deepEqual([...server.data.collections].sort(), [...kept].sort());
+        assert.deepEqual(
+            server.data.tags.map((t) => t.tag),
+            ["keep-me"],
+        );
+        const row = await local.row(P);
+        assert.equal(row.syncStatus, "synced");
+        assert.deepEqual([...row.collections].sort(), [...kept].sort());
+        assert.deepEqual(await local.conflicts(), []);
+    });
+});
+
 describe("the server deleted a parent whose child note was edited locally", () => {
     async function familyConflict() {
         await local.editNote(

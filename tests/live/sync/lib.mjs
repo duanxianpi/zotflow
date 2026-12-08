@@ -216,6 +216,24 @@ export const remote = {
         });
         await expectStatus(res, 204, `DELETE ${k}`);
     },
+    /** A collection inside the fixture set's, so that the reset deletes it. */
+    async createCollection(name) {
+        const res = await api("POST", "/collections", {
+            body: [{ name, parentCollection: fixtures.rootKey }],
+        });
+        const made = (await res.json()).successful?.["0"];
+        if (!made) throw new Error(`Collection ${name} → ${res.status}`);
+        return made.key;
+    },
+    async deleteCollection(k) {
+        const { version } = await (
+            await api("GET", `/collections/${k}`)
+        ).json();
+        const res = await api("DELETE", `/collections/${k}`, {
+            headers: unlessChangedSince(version),
+        });
+        await expectStatus(res, 204, `DELETE collection ${k}`);
+    },
     /** A raw multi-object write, whatever the answer. */
     async post(objects, headers = {}) {
         const res = await api("POST", "/items", { headers, body: objects });
