@@ -22,6 +22,9 @@
 //   reload                     disable + re-enable the plugin (after a rebuild)
 //   ui                         open the UI review: every dialog and notice, shown
 //                              with a click (npm run live:ui; run again to update)
+//   ui shots [devices]         build, then photograph every Activity Center page
+//                              on phones, tablets and desktop into
+//                              .obsidian-test/ui-shots (devices: "phone,split")
 //   eval '<js>'                evaluate in the main window (promises are awaited)
 //   screenshot [out] [window]  PNG of the main window, or of the window whose
 //                              title contains [window] (e.g. "Settings")
@@ -32,7 +35,7 @@
 //
 // See scripts/obsidian-harness.mjs for config and environment variables.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, watch, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { clearTimeout as cancel, setTimeout as schedule } from "node:timers";
@@ -54,6 +57,7 @@ import {
     scaffoldVault,
 } from "./obsidian-harness.mjs";
 import { installUiReview, UI_REVIEW_ID } from "./ui-review.mjs";
+import { DEVICES, takeShots } from "./ui-shots.mjs";
 
 const SETUP_FLAGS = {
     "--vault": "vaultPath",
@@ -233,6 +237,29 @@ async function ui(h) {
     if (!ok) process.exitCode = 1;
 }
 
+async function uiShots(h, only) {
+    const devices = only?.split(",") ?? Object.keys(DEVICES);
+    const unknown = devices.filter((name) => !DEVICES[name]);
+    if (unknown.length > 0) {
+        throw new Error(
+            `Unknown: ${unknown.join(", ")}. Devices: ${Object.keys(DEVICES).join(", ")}`,
+        );
+    }
+    // The pages as src/ has them now, not as they were last built.
+    const build = spawnSync(
+        process.execPath,
+        ["esbuild.config.mjs", "production"],
+        { cwd: REPO_ROOT, stdio: "inherit" },
+    );
+    if (build.status !== 0) throw new Error("The build failed");
+    installPluginFiles(h.config);
+    await ui(h);
+    if (process.exitCode) return;
+    const { index, count, findings } = await takeShots(h, devices);
+    for (const finding of findings) console.log(finding);
+    console.log(`${count} screenshots, ${findings.length} findings: ${index}`);
+}
+
 async function screenshot(h, out, title) {
     const file = resolve(
         out ?? join(LOCAL_DIR, "screenshots", `${Date.now()}.png`),
@@ -340,7 +367,7 @@ const commands = {
     launch,
     login,
     reload,
-    ui,
+    ui: (h) => (args[0] === "shots" ? uiShots(h, args[1]) : ui(h)),
     eval: async (h) =>
         console.log(JSON.stringify(await h.evaluate(args.join(" ")), null, 2)),
     screenshot: (h) => screenshot(h, args[0], args[1]),

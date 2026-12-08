@@ -4,6 +4,7 @@ import { confirmations, notices } from "virtual:ui-scan";
 import { ObsidianNotifier } from "app/main/notifier";
 import { confirmDialog } from "ui-kit/confirm";
 
+import { conflictsPage } from "./conflicts-page";
 import { DIALOGS } from "./dialogs";
 
 import type { NoticeType } from "app/main/context";
@@ -53,6 +54,10 @@ class ReviewView extends ItemView {
         const el = this.contentEl;
         el.empty();
         el.addClass("zotflow-ui-review");
+        el.createEl("h2", { text: "Conflicts page" });
+        el.createEl("button", {
+            text: "With made-up conflicts",
+        }).addEventListener("click", () => conflictsPage(this.app).open());
         this.dialogs(el);
         this.confirmations(el);
         this.notices(el);
@@ -137,6 +142,12 @@ export default class UiReviewPlugin extends Plugin {
             id: "open",
             name: "Open",
             callback: () => void this.open(),
+        });
+        // For the screenshots (scripts/ui-shots.mjs).
+        this.addCommand({
+            id: "conflicts-page",
+            name: "Open the Conflicts page with made-up conflicts",
+            callback: () => conflictsPage(this.app).open(),
         });
         this.app.workspace.onLayoutReady(() => void this.open());
     }

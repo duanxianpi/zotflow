@@ -126,6 +126,21 @@ stylesheet, in the order in which they apply.
 `tests/app/styles.test.ts` checks this, and that every class has a rule and a
 user.
 
+### New interface
+
+1. Write down what the user comes to do, and the states: empty, loading,
+   failed, very many, very long.
+2. Draw it first only if the layout is new, phone before desktop.
+3. Build it from `ui-kit`. A part that is missing starts in the module, and
+   moves to `ui-kit` when a second module needs it.
+4. Run `npm run live:ui -- shots` and look at every picture yourself. Fix
+   what is wrong, then show the user `.obsidian-test/ui-shots/index.html`.
+5. Connect the logic once the user agrees with the look.
+
+The shots open every Activity Center page with the test vault's data, so a
+new page needs no example. They are Chromium: iOS, the soft keyboard and safe
+areas are checked on real devices at the end of a stage.
+
 ## Working rule
 
 Ask the user before going ahead when:
@@ -143,5 +158,7 @@ npm run typecheck     # tsc -b over every project
 npm run build:plugin  # type-check main + worker, then esbuild
 npm test              # lint + typecheck + vitest + script tests
 npm run live:ui       # every dialog and notice, in the test Obsidian
+npm run live:ui -- shots        # every Activity Center page, all screen sizes
+npm run live:ui -- shots phone  # only some sizes: phone,split,tablet,…
 npm run live:sync     # sync against the real test group (tests/live/sync/run.mjs)
 ```
