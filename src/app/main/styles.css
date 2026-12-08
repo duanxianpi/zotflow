@@ -1,0 +1,12 @@
+/*
+ * The plugin's styles.css is built from here. Only imports, in the order in
+ * which the rules apply: shared styles first, so that a module can refine
+ * them. tests/app/styles.test.ts checks that no file is missing.
+ */
+@import "../../ui-kit/styles.css";
+@import "./notifier.css";
+@import "../../modules/activity/main/ui/styles.css";
+@import "../../modules/convert/main/ui/styles.css";
+@import "../../modules/sync/main/ui/sync-view.css";
+@import "../../modules/sync/main/ui/conflicts.css";
+@import "../../modules/tasks/main/ui/styles.css";

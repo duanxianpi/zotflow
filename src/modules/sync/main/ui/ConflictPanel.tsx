@@ -202,7 +202,7 @@ export const ConflictPanel: React.FC<{
 
     if (entries.length === 0) {
         return (
-            <div className="zotflow-sync-empty">
+            <div className="zotflow-empty">
                 <ObsidianIcon
                     icon="check-circle"
                     iconStyle={{ color: "var(--text-faint)" }}
@@ -269,7 +269,7 @@ export const ConflictPanel: React.FC<{
         <div className="zotflow-conflict-container">
             {list}
             {resolver ?? (
-                <div className="zotflow-conflict-diff zotflow-sync-empty">
+                <div className="zotflow-conflict-diff zotflow-empty">
                     <ObsidianIcon icon="arrow-left" />
                     <span>
                         Select a conflict to see what happened and how to
@@ -589,7 +589,7 @@ const MergeTable: React.FC<{
 }> = ({ fields, strategy }) => {
     if (fields.length === 0) {
         return (
-            <div className="zotflow-sync-empty">
+            <div className="zotflow-empty">
                 <ObsidianIcon icon="info" />
                 <span>The two versions hold the same content.</span>
             </div>
@@ -597,7 +597,7 @@ const MergeTable: React.FC<{
     }
     return (
         <div className="zotflow-field-diff-wrapper">
-            <table className="zotflow-field-diff-table zotflow-field-diff-table--merge">
+            <table className="zotflow-field-diff-table">
                 <thead>
                     <tr>
                         <th>Field</th>
@@ -716,7 +716,7 @@ const MemberTree: React.FC<{ members: ConflictItemInfo[] }> = ({ members }) => {
     for (const r of roots) visit(r, 0);
 
     return (
-        <div className="zotflow-field-diff-wrapper zotflow-conflict-members">
+        <div className="zotflow-field-diff-wrapper">
             {rows.map(({ member, depth }) => (
                 <MemberRow
                     key={member.key}
@@ -800,7 +800,7 @@ const SideTable: React.FC<{ entry: ConflictItemInfo }> = ({ entry }) => {
         entry.kind === "remote-deleted" ? "deleted in Zotero" : "not available";
     if (entry.fields.length === 0) {
         return (
-            <div className="zotflow-sync-empty">
+            <div className="zotflow-empty">
                 <ObsidianIcon icon="info" />
                 <span>
                     {entry.kind === "remote-deleted"

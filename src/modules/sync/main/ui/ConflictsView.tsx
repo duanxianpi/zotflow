@@ -127,7 +127,7 @@ export const ConflictsView: React.FC<{ sync: SyncActivity }> = ({ sync }) => {
             {hasResolvedConflicts &&
                 loaded.data !== undefined &&
                 entries.length === 0 && (
-                    <div className="zotflow-sync-reminder">
+                    <div className="zotflow-reminder">
                         <ObsidianIcon icon="info" />
                         <span>
                             All conflicts resolved. Sync to send the result to

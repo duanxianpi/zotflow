@@ -137,9 +137,8 @@ describe("vault install", () => {
     it("hard-links the build output and marks it for hot-reload", () => {
         const config = makeConfig();
         const first = installPluginFiles(config);
-        // main.js only exists after a build; the other two are tracked.
+        // The other two only exist after a build.
         assert.ok(first.includes("manifest.json"));
-        assert.ok(first.includes("styles.css"));
         for (const name of first) {
             assert.equal(
                 statSync(join(pluginDir(config), name)).ino,
@@ -169,14 +168,14 @@ describe("vault install", () => {
             throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
         };
         installPluginFiles(config, crossDevice);
-        const target = join(pluginDir(config), "styles.css");
+        const target = join(pluginDir(config), "manifest.json");
         assert.notEqual(
             statSync(target).ino,
-            statSync(join(REPO_ROOT, "styles.css")).ino,
+            statSync(join(REPO_ROOT, "manifest.json")).ino,
         );
         assert.deepEqual(
             readFileSync(target),
-            readFileSync(join(REPO_ROOT, "styles.css")),
+            readFileSync(join(REPO_ROOT, "manifest.json")),
         );
     });
 

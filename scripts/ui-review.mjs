@@ -8,6 +8,7 @@ import { join } from "node:path";
 import esbuild from "esbuild";
 
 import { pluginDir, REPO_ROOT } from "./obsidian-harness.mjs";
+import { bundleStyles } from "./styles.mjs";
 import { scanUi } from "./ui-scan.mjs";
 
 export const UI_REVIEW_ID = "zotflow-ui-review";
@@ -67,8 +68,9 @@ export async function installUiReview(config) {
     // ZotFlow's own styles too: the running plugin's may be older.
     writeFileSync(
         join(dir, "styles.css"),
-        ["styles.css", "dev/ui-review/styles.css"]
-            .map((file) => readFileSync(join(REPO_ROOT, file), "utf8"))
-            .join("\n"),
+        [
+            await bundleStyles(REPO_ROOT),
+            readFileSync(join(REPO_ROOT, "dev/ui-review/styles.css"), "utf8"),
+        ].join("\n"),
     );
 }

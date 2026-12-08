@@ -66,7 +66,7 @@ const LibraryTable: React.FC<{
 }) => {
     if (libraries.length === 0) {
         return (
-            <div className="zotflow-sync-empty">
+            <div className="zotflow-empty">
                 <ObsidianIcon icon="info" />
                 <span>
                     No libraries yet. Use "Refresh libraries" in ZotFlow's

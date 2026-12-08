@@ -24,7 +24,7 @@ export function LoadedView<T>({
     return (
         <>
             {error !== undefined && (
-                <div className="zotflow-sync-reminder">
+                <div className="zotflow-reminder">
                     <ObsidianIcon icon="alert-triangle" />
                     <span>
                         Could not load {what}: {error}
@@ -33,13 +33,13 @@ export function LoadedView<T>({
                 </div>
             )}
             {disconnected && (
-                <div className="zotflow-sync-empty">
+                <div className="zotflow-empty">
                     <ObsidianIcon icon="info" />
                     <span>Connect to Zotero in ZotFlow's settings first.</span>
                 </div>
             )}
             {data === undefined && error === undefined && !disconnected && (
-                <div className="zotflow-sync-empty">
+                <div className="zotflow-empty">
                     <ObsidianIcon icon="loader" className="zotflow-spin" />
                     <span>Loading...</span>
                 </div>

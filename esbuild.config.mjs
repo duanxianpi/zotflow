@@ -5,6 +5,8 @@ import path from "path";
 import zlib from "zlib";
 import { builtinModules } from "node:module";
 
+import { STYLES } from "./scripts/styles.mjs";
+
 /**
  * Recursively list all files under `dir`, returning POSIX-style paths
  * relative to `dir` (no leading separator, forward slashes).
@@ -228,9 +230,17 @@ const context = await esbuild.context({
     plugins: [inlineResourcePlugin, copyLicensePlugin, inlineWorkerPlugin],
 });
 
+// Not minified: users read it to write CSS snippets.
+const styles = await esbuild.context({
+    ...STYLES,
+    banner: { css: banner },
+    logLevel: "info",
+    outfile: "styles.css",
+});
+
 if (prod) {
-    await context.rebuild();
+    await Promise.all([context.rebuild(), styles.rebuild()]);
     process.exit(0);
 } else {
-    await context.watch();
+    await Promise.all([context.watch(), styles.watch()]);
 }

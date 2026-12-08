@@ -1,0 +1,38 @@
+.zotflow-notice-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.zotflow-notice-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1.5px; /* Visual alignment with text */
+}
+
+.zotflow-notice-message {
+    flex: 1;
+    word-break: break-word;
+}
+
+.zotflow-notice-link {
+    flex-shrink: 0;
+    white-space: nowrap;
+    color: var(--text-accent);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.zotflow-notice-icon-success {
+    color: var(--text-success);
+}
+
+.zotflow-notice-icon-warning {
+    color: var(--text-warning);
+}
+
+.zotflow-notice-icon-error {
+    color: var(--text-error);
+}

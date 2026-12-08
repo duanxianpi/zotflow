@@ -1,0 +1,110 @@
+.mod-zotflow-ac {
+    width: 90vw;
+    height: 80vh;
+
+    & .modal-content {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+}
+
+/* Tabs */
+.zotflow-ac-tabs {
+    display: flex;
+    overflow-x: auto;
+    gap: 0;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.zotflow-ac-tab {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+    font-weight: 500;
+    padding: 10px 16px;
+    cursor: pointer;
+    position: relative;
+    transition:
+        all 0.2s ease,
+        border-bottom 0s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.zotflow-ac-tab:hover {
+    color: var(--text-normal);
+    background-color: var(--background-modifier-hover);
+}
+
+.zotflow-ac-tab.is-active {
+    color: var(--interactive-accent);
+    border-bottom: 2px solid var(--interactive-accent);
+}
+
+.zotflow-ac-content {
+    flex: 1;
+    overflow: auto;
+    padding: var(--size-4-4) var(--size-2-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-4-3);
+}
+
+/* Count badge on an Activity Center tab */
+.zotflow-ac-tab-badge {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background-color: var(--color-red);
+    color: var(--text-on-accent);
+    font-size: var(--font-ui-smaller);
+    font-weight: var(--font-semibold);
+    line-height: 18px;
+    text-align: center;
+}
+@media (min-width: 601px) and (max-width: 1024px) {
+    .zotflow-ac-tab {
+        padding: 10px 12px;
+    }
+}
+
+.mod-zotflow-ac .modal-content {
+    container: zf-ac / inline-size;
+}
+
+/* Tabs: when they would not fit, only the active one keeps its label */
+@container zf-ac (max-width: 900px) {
+    .zotflow-ac-tab:not(.is-active) .zotflow-ac-tab-label {
+        display: none;
+    }
+
+    .zotflow-ac-tab {
+        padding: 10px 12px;
+    }
+}
+.is-tablet .modal.mod-zotflow-ac {
+    width: 96vw;
+    max-width: 96vw;
+    height: 90vh;
+    max-height: 90vh;
+}
+@media (max-width: 600px) {
+    /* Tabs become icon-only and share the width evenly */
+    .zotflow-ac-tab {
+        flex: 1 1 0;
+        justify-content: center;
+        gap: 0;
+        padding: var(--size-4-2) var(--size-2-2);
+    }
+
+    .zotflow-ac-tab-label {
+        display: none;
+    }
+
+    .zotflow-ac-content {
+        padding: var(--size-4-3) var(--size-2-1);
+    }
+}

@@ -6,8 +6,8 @@ AGPL-3.0-only, mobile-safe) that brings a Zotero library into Obsidian.
 ## Status: the 1.8 refactor
 
 Branch `refactor/1.8` rebuilds `src/` from a clean tree, one module at a time.
-The old code is in `legacy/` (`legacy/src`, `legacy/tests`), with its guide in
-`legacy/AGENTS.md`; nothing builds, lints or tests it. Detailed rules for the
+The old code is in `legacy/` (`legacy/src`, `legacy/tests`,
+`legacy/styles.css`), with its guide in `legacy/AGENTS.md`; nothing builds, lints or tests it. Detailed rules for the
 new code will be added here as the refactor settles.
 
 ## Layout
@@ -104,6 +104,27 @@ and notice and shows each with a click.
   `OPENED_ANY_TIME` there if everyday use opens it.
 
 `npm test` fails when a dialog is missing or a text cannot be read.
+
+### Styles
+
+`styles.css` is built, not edited: `src/app/main/styles.css` imports every
+stylesheet, in the order in which they apply.
+
+- A module's rules are in its `main/ui/*.css`; what several modules use is in
+  `ui-kit/styles.css`. A module uses its own classes and ui-kit's, no other
+  module's.
+- Name a class `zotflow-<module>-…`. Colours, spacing and font sizes come
+  from Obsidian's variables.
+- A module lays out by the width of its container (`@container`), not by
+  device or window: no `.is-phone`, `.is-tablet` or `.is-mobile`, and no
+  `@media` on width or height. The Activity Center's present pages still do,
+  until they get their new shell.
+- Keep a responsive rule in the file of the rule it changes.
+- A module that moves from `legacy/` takes its rules out of
+  `legacy/styles.css`.
+
+`tests/app/styles.test.ts` checks this, and that every class has a rule and a
+user.
 
 ## Working rule
 

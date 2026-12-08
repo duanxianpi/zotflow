@@ -74,7 +74,7 @@ const ActiveTaskCard: React.FC<{
                 <div className="zotflow-task-card-icon">
                     <ObsidianIcon
                         icon={icon}
-                        className={isIndeterminate ? "zotflow-spinning" : ""}
+                        className={isIndeterminate ? "zotflow-spin" : ""}
                     />
                 </div>
                 <div className="zotflow-task-card-body">
@@ -188,7 +188,7 @@ const HistoryItem: React.FC<{
                             <span className="zotflow-task-detail-label">
                                 Input:
                             </span>{" "}
-                            <div className="zotflow-history-json zotflow-history-json-input">
+                            <div className="zotflow-history-json">
                                 <code>{inputJson}</code>
                             </div>
                         </div>
