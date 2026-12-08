@@ -31,6 +31,7 @@ export function confirmDialog(
             .setCloseCallback(() => resolve(false));
         modal
             .addClass("zotflow-modal")
+            .addClass("zotflow-confirm")
             // The action, then Cancel: Obsidian's own order.
             .addButton((button) => {
                 button

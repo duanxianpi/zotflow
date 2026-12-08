@@ -157,6 +157,13 @@
     font-size: var(--font-ui-medium);
 }
 
+/* The question's text, as in "Why is this a conflict?". */
+.zotflow-confirm .modal-content {
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+    line-height: 1.5;
+}
+
 /* ============================================================
    Tag Edit Modal
    ============================================================ */
