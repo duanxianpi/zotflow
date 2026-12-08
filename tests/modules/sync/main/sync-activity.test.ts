@@ -9,13 +9,16 @@ import { GenerationTracker } from "app/main/generation";
 import { PendingEdits } from "app/main/pending-edits";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { SyncActivity } from "modules/sync/main/sync-activity";
+import { confirmDialog } from "ui-kit/confirm";
 
 import type { App } from "obsidian";
 import type { AsyncFacade } from "app/protocol/connection";
 import type { ConflictsFacade, SyncFacade } from "modules/sync/protocol/rpc";
 import type { ITaskInfo } from "modules/tasks/core/tasks";
 
-function setup() {
+vi.mock("ui-kit/confirm", () => ({ confirmDialog: vi.fn() }));
+
+function setup({ desktop = false } = {}) {
     const order: string[] = [];
     const events = new EventRouter(new GenerationTracker(0), (_n, e) => {
         throw e;
@@ -37,6 +40,7 @@ function setup() {
         app: {} as App,
         sync,
         conflicts: {} as AsyncFacade<ConflictsFacade>,
+        onDesktopZotero: () => Promise.resolve(desktop),
         tasks: { list: () => Promise.resolve([]) },
         events,
         pendingEdits,
@@ -169,5 +173,19 @@ describe("SyncActivity", () => {
             [{ remote: false }],
             [{ remote: true }],
         ]);
+    });
+
+    test("on desktop Zotero the user decides whether something deleted there is created again", async () => {
+        const ask = vi.mocked(confirmDialog);
+        const web = setup();
+        expect(await web.activity.mayRecreate()).toBe(true);
+        expect(ask).not.toHaveBeenCalled();
+
+        const desktop = setup({ desktop: true });
+        for (const answer of [true, false]) {
+            ask.mockResolvedValueOnce(answer);
+            expect(await desktop.activity.mayRecreate()).toBe(answer);
+        }
+        expect(ask).toHaveBeenCalledTimes(2);
     });
 });

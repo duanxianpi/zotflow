@@ -8,7 +8,10 @@ import { choiceKey, groupConflicts } from "modules/sync/main/ui/ConflictPanel";
 import { resolveConflict } from "modules/sync/main/resolve-conflict";
 
 import type { SyncActivity } from "modules/sync/main/sync-activity";
-import type { ConflictItemInfo } from "modules/sync/protocol/conflicts";
+import type {
+    ConflictItemInfo,
+    ConflictResolution,
+} from "modules/sync/protocol/conflicts";
 
 const entry = {
     libraryID: 1,
@@ -21,18 +24,17 @@ const entry = {
 function setup(resolve: () => Promise<{ status: string }>) {
     const sync = {
         conflicts: { resolve: vi.fn(resolve) },
+        mayRecreate: vi.fn(() => Promise.resolve(true)),
         log: { log: vi.fn() },
         notify: { notify: vi.fn() },
         updated: vi.fn(),
     };
     const reload = vi.fn(() => Promise.resolve());
-    const run = () =>
-        resolveConflict(
-            sync as unknown as SyncActivity,
-            entry,
-            "keep-local",
-            reload,
-        );
+    const run = (
+        shown: ConflictItemInfo = entry,
+        action: ConflictResolution = "keep-local",
+    ) =>
+        resolveConflict(sync as unknown as SyncActivity, shown, action, reload);
     const notices = () =>
         sync.notify.notify.mock.calls.map((c) => c[0] as string);
     return { sync, reload, run, notices };
@@ -68,6 +70,32 @@ describe("resolveConflict", () => {
         // The tab's count too, not only the list.
         expect(sync.updated).toHaveBeenCalledTimes(1);
         expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    test("nothing is resolved when the user decides against creating it again", async () => {
+        const { sync, reload, run, notices } = setup(() =>
+            Promise.resolve({ status: "resolved" }),
+        );
+        sync.mayRecreate.mockResolvedValue(false);
+
+        expect(await run()).toBe(false);
+        expect(sync.conflicts.resolve).not.toHaveBeenCalled();
+        expect(notices()).toEqual([]);
+        expect(reload).not.toHaveBeenCalled();
+    });
+
+    test("only Keep Local of something deleted in Zotero creates it again", async () => {
+        const { sync, run } = setup(() =>
+            Promise.resolve({ status: "resolved" }),
+        );
+
+        await run(entry, "accept-remote");
+        for (const kind of ["changed", "local-deleted", "refused"] as const) {
+            await run({ ...entry, kind }, "keep-local");
+        }
+
+        expect(sync.mayRecreate).not.toHaveBeenCalled();
+        expect(sync.conflicts.resolve).toHaveBeenCalledTimes(4);
     });
 
     test("a failure is reported", async () => {

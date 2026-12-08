@@ -15,16 +15,27 @@ const RESOLVED_LABEL: Record<ConflictResolution, string> = {
  * Carry out the user's decision on the conflict `entry` shows, say how it
  * went, and `reload` the list. A conflict that changed since it was shown is
  * not resolved: the reloaded list shows what it is now, for the user to
- * decide again. Returns whether it was resolved.
+ * decide again. Returns whether it was resolved; not if the user, asked
+ * whether to go ahead, said no.
  */
 export async function resolveConflict(
-    sync: Pick<SyncActivity, "conflicts" | "log" | "notify" | "updated">,
+    sync: Pick<
+        SyncActivity,
+        "conflicts" | "log" | "mayRecreate" | "notify" | "updated"
+    >,
     entry: ConflictItemInfo,
     action: ConflictResolution,
     reload: () => Promise<void>,
 ): Promise<boolean> {
     const { libraryID, key, kind, group } = entry;
     try {
+        if (
+            kind === "remote-deleted" &&
+            action === "keep-local" &&
+            !(await sync.mayRecreate())
+        ) {
+            return false;
+        }
         const { status } = await sync.conflicts.resolve(
             { libraryID, key, kind, group },
             action,

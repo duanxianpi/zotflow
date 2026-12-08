@@ -1,4 +1,5 @@
 import { ConflictDetailsModal } from "modules/sync/main/ui/conflict-details-modal";
+import { confirmRecreate } from "modules/sync/main/ui/recreate-dialog";
 import { syncNotices } from "modules/sync/main/notices";
 import { RunningSyncs } from "modules/sync/main/running-syncs";
 import { onTaskFinished, TaskMonitor } from "modules/tasks/main";
@@ -18,6 +19,8 @@ export interface SyncActivityDeps {
     app: App;
     sync: AsyncFacade<SyncFacade>;
     conflicts: AsyncFacade<ConflictsFacade>;
+    /** Whether the open connection is to desktop Zotero. */
+    onDesktopZotero: () => Promise<boolean>;
     tasks: Pick<AsyncFacade<TasksFacade>, "list">;
     events: TaskEvents;
     pendingEdits: PendingEdits;
@@ -120,6 +123,17 @@ export class SyncActivity implements Disposable {
     /** Show why `entry` is a conflict. */
     explain(entry: ConflictItemInfo): void {
         new ConflictDetailsModal(this.deps.app, entry).open();
+    }
+
+    /**
+     * Whether to go ahead and create again what was deleted in Zotero. On
+     * desktop Zotero the user is asked (see `confirmRecreate`).
+     */
+    async mayRecreate(): Promise<boolean> {
+        return (
+            !(await this.deps.onDesktopZotero()) ||
+            (await confirmRecreate(this.deps.app))
+        );
     }
 
     /**

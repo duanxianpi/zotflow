@@ -25,6 +25,8 @@ export const syncFeature: Feature = {
                 app: ctx.app,
                 sync: ctx.worker.sync,
                 conflicts: ctx.worker.conflicts,
+                onDesktopZotero: async () =>
+                    (await ctx.worker.connection.info()).backend === "local",
                 tasks: ctx.worker.tasks,
                 events: ctx.events,
                 pendingEdits: ctx.pendingEdits,
