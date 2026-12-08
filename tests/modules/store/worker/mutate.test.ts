@@ -1,5 +1,5 @@
 /**
- * `db/mutate.ts` — the single write path for local changes of Zotero data.
+ * `mutate.ts` — the single write path for local changes of Zotero data.
  *
  * Derived columns follow `raw.data`; an edit marks the row unsynced, bumps
  * `localRevision` and keeps the server copy it started from as the merge
@@ -7,29 +7,39 @@
  * delete log (everything else); a row created under an item the server
  * deleted joins that conflict.
  */
-import { describe, test, expect, beforeEach, afterEach } from "vitest";
+import { describe, test, expect, beforeEach } from "vitest";
+
+import { ZotFlowError } from "common/error";
+import {
+    deriveIndexFields,
+    normalizeItem,
+    toZoteroDate,
+} from "modules/store/core/normalize";
 import {
     applyLocalEdit,
     createLocalItems,
     deleteLocalItems,
     mutateItem,
     newLocalItem,
-} from "db/mutate";
-import { deriveIndexFields, normalizeItem, toZoteroDate } from "db/normalize";
-import { ZotFlowError } from "utils/error";
-import { TagService } from "worker/services/tag";
-import { DEFAULT_SETTINGS } from "settings/types";
-import { db, resetDb, seedItem } from "../fakes/db";
-import { createFakeParentHost } from "../fakes/parent-host";
-import { createSyncHarness, USER_ID } from "../fakes/sync-harness";
+} from "modules/store/worker";
+import { createTestStore } from "../test-store";
 
-import type { SyncHarness } from "../fakes/sync-harness";
-import type { AnyIDBZoteroItem, IDBZoteroItem } from "types/db-schema";
-import type { AnyZoteroItem } from "types/zotero";
-import type { ZoteroItemData } from "types/zotero-item";
+import type { AnyZoteroItem } from "common/zotero/api";
+import type { ZoteroItemData } from "common/zotero/item-data";
+import type {
+    AnyIDBZoteroItem,
+    IDBZoteroItem,
+} from "modules/store/core/schema";
+import type { ZotFlowDB } from "modules/store/worker";
 
 const LIB = 1;
 const OLD = "2020-01-01T00:00:00Z";
+
+let db: ZotFlowDB;
+
+beforeEach(async () => {
+    db = await createTestStore();
+});
 
 /** A stored row built the way sync builds it, so its columns start consistent. */
 function storedItem(
@@ -85,18 +95,30 @@ function columnsOf(item: AnyIDBZoteroItem | IDBZoteroItem<ZoteroItemData>) {
 describe("applyLocalEdit: derived columns", () => {
     const edits: [string, Record<string, unknown>, (d: any) => void][] = [
         ["retitle", {}, (d) => (d.title = "New title")],
-        ["add tags", {}, (d) => (d.tags = [{ tag: "a" }, { tag: "b", type: 1 }])],
+        [
+            "add tags",
+            {},
+            (d) => (d.tags = [{ tag: "a" }, { tag: "b", type: 1 }]),
+        ],
         ["clear tags", { tags: [{ tag: "old" }] }, (d) => (d.tags = [])],
         [
             "add creators",
             {},
             (d) =>
                 (d.creators = [
-                    { creatorType: "author", firstName: "Ada", lastName: "Lovelace" },
+                    {
+                        creatorType: "author",
+                        firstName: "Ada",
+                        lastName: "Lovelace",
+                    },
                     { creatorType: "author", name: "ACME Corp" },
                 ]),
         ],
-        ["citation key in extra", {}, (d) => (d.extra = "Citation Key: smith-2020")],
+        [
+            "citation key in extra",
+            {},
+            (d) => (d.extra = "Citation Key: smith-2020"),
+        ],
         ["trash", {}, (d) => (d.deleted = true)],
         ["untrash", { deleted: true }, (d) => (d.deleted = false)],
         [
@@ -144,19 +166,29 @@ describe("applyLocalEdit: fields that are not the edit's to change", () => {
         ["item type", (d: any) => (d.itemType = "book")],
         ["version", (d: any) => (d.version = 99)],
     ])("changing the %s is refused", (_name, edit) => {
-        expect(() => applyLocalEdit(storedItem({}), edit)).toThrow(ZotFlowError);
+        expect(() => applyLocalEdit(storedItem({}), edit)).toThrow(
+            ZotFlowError,
+        );
     });
 
     test("moving a note to another parent moves its parentItem column too", () => {
         const next = applyLocalEdit(
-            storedItem({ itemType: "note", note: "", title: undefined, parentItem: "PARENT01" }),
+            storedItem({
+                itemType: "note",
+                note: "",
+                title: undefined,
+                parentItem: "PARENT01",
+            }),
             (d: any) => (d.parentItem = "PARENT02"),
         );
         expect(next.parentItem).toBe("PARENT02");
     });
 
     test("changing collections updates the collections column", () => {
-        const next = applyLocalEdit(storedItem({}), (d: any) => (d.collections = ["COLL0001"]));
+        const next = applyLocalEdit(
+            storedItem({}),
+            (d: any) => (d.collections = ["COLL0001"]),
+        );
         expect(next.collections).toEqual(["COLL0001"]);
     });
 });
@@ -171,7 +203,10 @@ describe("applyLocalEdit: sync status", () => {
         ["conflict", "conflict"],
         ["ignore", "ignore"],
     ] as const)("%s becomes %s", (from, to) => {
-        const next = applyLocalEdit(storedItem({}, from), (d) => (d.title = "x"));
+        const next = applyLocalEdit(
+            storedItem({}, from),
+            (d) => (d.title = "x"),
+        );
         expect(next.syncStatus).toBe(to);
     });
 
@@ -184,7 +219,10 @@ describe("applyLocalEdit: sync status", () => {
     });
 
     test("a local-only row stays out of sync", () => {
-        expect(applyLocalEdit(storedItem({}, "ignore"), (d) => (d.title = "x")).synced).toBe(1);
+        expect(
+            applyLocalEdit(storedItem({}, "ignore"), (d) => (d.title = "x"))
+                .synced,
+        ).toBe(1);
     });
 });
 
@@ -192,7 +230,11 @@ describe("applyLocalEdit: dateModified", () => {
     test("the column and raw.data get the same Zotero-format timestamp", () => {
         const now = new Date("2026-09-30T12:34:56.789Z");
 
-        const next = applyLocalEdit(storedItem({}), (d) => (d.title = "x"), now);
+        const next = applyLocalEdit(
+            storedItem({}),
+            (d) => (d.title = "x"),
+            now,
+        );
 
         expect(next.dateModified).toBe("2026-09-30T12:34:56Z");
         expect(next.raw.data.dateModified).toBe(toZoteroDate(now));
@@ -200,15 +242,24 @@ describe("applyLocalEdit: dateModified", () => {
 });
 
 describe("deleteLocalItems", () => {
-    beforeEach(() => resetDb());
-
-    const annotation = (key: string, status: AnyIDBZoteroItem["syncStatus"] = "synced") =>
-        storedItem({ key, itemType: "annotation", title: undefined, annotationType: "highlight" }, status) as AnyIDBZoteroItem;
+    const annotation = (
+        key: string,
+        status: AnyIDBZoteroItem["syncStatus"] = "synced",
+    ) =>
+        storedItem(
+            {
+                key,
+                itemType: "annotation",
+                title: undefined,
+                annotationType: "highlight",
+            },
+            status,
+        ) as AnyIDBZoteroItem;
 
     test("an annotation Zotero has is removed and queued for a DELETE", async () => {
         await db.items.put(annotation("ANNOAAAA"));
 
-        const result = await deleteLocalItems(LIB, ["ANNOAAAA"]);
+        const result = await deleteLocalItems(db, LIB, ["ANNOAAAA"]);
 
         expect(result.removed).toEqual(["ANNOAAAA"]);
         expect(await db.items.get([LIB, "ANNOAAAA"])).toBeUndefined();
@@ -220,7 +271,7 @@ describe("deleteLocalItems", () => {
     test("an annotation never sent leaves nothing behind", async () => {
         await db.items.put(annotation("ANNOAAAA", "created"));
 
-        await deleteLocalItems(LIB, ["ANNOAAAA"]);
+        await deleteLocalItems(db, LIB, ["ANNOAAAA"]);
 
         expect(await db.items.get([LIB, "ANNOAAAA"])).toBeUndefined();
         expect(await db.syncDeleteLog.count()).toBe(0);
@@ -228,26 +279,42 @@ describe("deleteLocalItems", () => {
 
     test("an annotation whose create was sent is logged: it may have landed", async () => {
         await db.items.put(annotation("ANNOAAAA", "created"));
-        await db.uploadJournal.put({ libraryID: LIB, key: "ANNOAAAA", sent: {}, baseVersion: 0, revision: 0, sentAt: OLD });
+        await db.uploadJournal.put({
+            libraryID: LIB,
+            key: "ANNOAAAA",
+            sent: {},
+            baseVersion: 0,
+            revision: 0,
+            sentAt: OLD,
+        });
 
-        await deleteLocalItems(LIB, ["ANNOAAAA"]);
+        await deleteLocalItems(db, LIB, ["ANNOAAAA"]);
 
-        expect((await db.syncDeleteLog.get([LIB, "ANNOAAAA"]))!.version).toBe(0);
+        expect((await db.syncDeleteLog.get([LIB, "ANNOAAAA"]))!.version).toBe(
+            0,
+        );
     });
 
     test("a local-only annotation is removed without a trace", async () => {
         await db.items.put(annotation("ANNOAAAA", "ignore"));
 
-        await deleteLocalItems(LIB, ["ANNOAAAA"]);
+        await deleteLocalItems(db, LIB, ["ANNOAAAA"]);
 
         expect(await db.items.count()).toBe(0);
         expect(await db.syncDeleteLog.count()).toBe(0);
     });
 
     test("a note goes to the trash: an edit of deleted", async () => {
-        await db.items.put(storedItem({ key: "NOTEAAAA", itemType: "note", note: "<p>n</p>", title: undefined }) as AnyIDBZoteroItem);
+        await db.items.put(
+            storedItem({
+                key: "NOTEAAAA",
+                itemType: "note",
+                note: "<p>n</p>",
+                title: undefined,
+            }) as AnyIDBZoteroItem,
+        );
 
-        const result = await deleteLocalItems(LIB, ["NOTEAAAA"]);
+        const result = await deleteLocalItems(db, LIB, ["NOTEAAAA"]);
 
         expect(result.trashed).toEqual(["NOTEAAAA"]);
         const row = (await db.items.get([LIB, "NOTEAAAA"]))!;
@@ -257,10 +324,48 @@ describe("deleteLocalItems", () => {
         expect(await db.syncDeleteLog.count()).toBe(0);
     });
 
-    test("a note never sent is removed", async () => {
-        await db.items.put(storedItem({ key: "NOTEAAAA", itemType: "note", note: "", title: undefined }, "created") as AnyIDBZoteroItem);
+    test("a note whose create was sent goes to the trash: it may have landed", async () => {
+        await db.items.put(
+            storedItem(
+                {
+                    key: "NOTEAAAA",
+                    itemType: "note",
+                    note: "",
+                    title: undefined,
+                },
+                "created",
+            ) as AnyIDBZoteroItem,
+        );
+        await db.uploadJournal.put({
+            libraryID: LIB,
+            key: "NOTEAAAA",
+            sent: {},
+            baseVersion: 0,
+            revision: 0,
+            sentAt: OLD,
+        });
 
-        const result = await deleteLocalItems(LIB, ["NOTEAAAA"]);
+        const result = await deleteLocalItems(db, LIB, ["NOTEAAAA"]);
+
+        expect(result).toEqual({ removed: [], trashed: ["NOTEAAAA"] });
+        expect((await db.items.get([LIB, "NOTEAAAA"]))!.trashed).toBe(1);
+        expect(await db.syncDeleteLog.count()).toBe(0);
+    });
+
+    test("a note never sent is removed", async () => {
+        await db.items.put(
+            storedItem(
+                {
+                    key: "NOTEAAAA",
+                    itemType: "note",
+                    note: "",
+                    title: undefined,
+                },
+                "created",
+            ) as AnyIDBZoteroItem,
+        );
+
+        const result = await deleteLocalItems(db, LIB, ["NOTEAAAA"]);
 
         expect(result.removed).toEqual(["NOTEAAAA"]);
         expect(await db.items.count()).toBe(0);
@@ -275,12 +380,25 @@ describe("newLocalItem", () => {
             library: { type: "user", id: LIB, name: "Library" },
             links: {},
             meta: {},
-            data: { key: "NEWNOTE1", version: 0, tags: [], relations: {}, dateAdded: OLD, dateModified: OLD, ...data },
+            data: {
+                key: "NEWNOTE1",
+                version: 0,
+                tags: [],
+                relations: {},
+                dateAdded: OLD,
+                dateModified: OLD,
+                ...data,
+            },
         }) as never;
 
     test("builds the index columns the way sync does", () => {
         const row = newLocalItem(
-            raw({ itemType: "note", parentItem: "PARENT01", note: "<p>Hello</p><p>world</p>", tags: [{ tag: "t" }] }),
+            raw({
+                itemType: "note",
+                parentItem: "PARENT01",
+                note: "<p>Hello</p><p>world</p>",
+                tags: [{ tag: "t" }],
+            }),
             LIB,
             "push",
         );
@@ -291,25 +409,31 @@ describe("newLocalItem", () => {
     });
 
     test("a local-only row is never pushed", () => {
-        const row = newLocalItem(raw({ itemType: "note", note: "" }), LIB, "local-only");
+        const row = newLocalItem(
+            raw({ itemType: "note", note: "" }),
+            LIB,
+            "local-only",
+        );
         expect(row.syncStatus).toBe("ignore");
         expect(row.localOnly).toBe(true);
     });
 
     test("a pushed row starts unsynced at version 0", () => {
-        const row = newLocalItem(raw({ itemType: "note", note: "" }), LIB, "push");
+        const row = newLocalItem(
+            raw({ itemType: "note", note: "" }),
+            LIB,
+            "push",
+        );
         expect(row.synced).toBe(0);
         expect(row.version).toBe(0);
     });
 });
 
 describe("mutateItem", () => {
-    beforeEach(() => resetDb());
-
     test("writes the edited row back", async () => {
         await db.items.put(storedItem({ key: "ITEMKEY1" }) as AnyIDBZoteroItem);
 
-        const written = await mutateItem(LIB, "ITEMKEY1", (d) => {
+        const written = await mutateItem(db, LIB, "ITEMKEY1", (d) => {
             d.tags = [{ tag: "fresh" }];
         });
 
@@ -320,10 +444,15 @@ describe("mutateItem", () => {
     });
 
     test("the first edit keeps the server copy as the merge base; later ones keep that base", async () => {
-        await db.items.put(storedItem({ key: "ITEMKEY1", title: "Server" }) as AnyIDBZoteroItem);
+        await db.items.put(
+            storedItem({
+                key: "ITEMKEY1",
+                title: "Server",
+            }) as AnyIDBZoteroItem,
+        );
 
-        await mutateItem(LIB, "ITEMKEY1", (d: any) => (d.title = "One"));
-        await mutateItem(LIB, "ITEMKEY1", (d: any) => (d.title = "Two"));
+        await mutateItem(db, LIB, "ITEMKEY1", (d: any) => (d.title = "One"));
+        await mutateItem(db, LIB, "ITEMKEY1", (d: any) => (d.title = "Two"));
 
         const cache = (await db.syncCache.get([LIB, "ITEMKEY1"]))!;
         expect(cache.version).toBe(3);
@@ -332,31 +461,62 @@ describe("mutateItem", () => {
     });
 
     test("a new row has no merge base", async () => {
-        await db.items.put(storedItem({ key: "ITEMKEY1" }, "created") as AnyIDBZoteroItem);
-        await mutateItem(LIB, "ITEMKEY1", (d: any) => (d.title = "One"));
+        await db.items.put(
+            storedItem({ key: "ITEMKEY1" }, "created") as AnyIDBZoteroItem,
+        );
+        await mutateItem(db, LIB, "ITEMKEY1", (d: any) => (d.title = "One"));
         expect(await db.syncCache.count()).toBe(0);
     });
 
     test("a missing item yields undefined and writes nothing", async () => {
-        expect(await mutateItem(LIB, "NOSUCH01", () => {})).toBeUndefined();
+        expect(await mutateItem(db, LIB, "NOSUCH01", () => {})).toBeUndefined();
         expect(await db.items.count()).toBe(0);
     });
 
     test("an item of another type is treated as absent", async () => {
         await db.items.put(storedItem({ key: "ITEMKEY1" }) as AnyIDBZoteroItem);
 
-        const result = await mutateItem(LIB, "ITEMKEY1", "note", (d) => {
+        const result = await mutateItem(db, LIB, "ITEMKEY1", "note", (d) => {
             d.note = "<p>should not land</p>";
         });
 
         expect(result).toBeUndefined();
-        expect((await db.items.get([LIB, "ITEMKEY1"]))!.syncStatus).toBe("synced");
+        expect((await db.items.get([LIB, "ITEMKEY1"]))!.syncStatus).toBe(
+            "synced",
+        );
+    });
+});
+
+describe("a row created again before its delete was uploaded", () => {
+    test("is an edit of the item Zotero has, and the delete is taken back", async () => {
+        const annotation = (text: string) =>
+            storedItem({
+                key: "ANNOAAAA",
+                itemType: "annotation",
+                title: undefined,
+                annotationType: "highlight",
+                annotationComment: text,
+            });
+        await db.items.put(annotation("server") as AnyIDBZoteroItem);
+        await deleteLocalItems(db, LIB, ["ANNOAAAA"]);
+
+        const again = newLocalItem(annotation("again").raw, LIB, "push");
+        await createLocalItems(db, LIB, [again as AnyIDBZoteroItem]);
+
+        expect(await db.syncDeleteLog.count()).toBe(0);
+        expect(await db.items.get([LIB, "ANNOAAAA"])).toMatchObject({
+            version: 3,
+            synced: 0,
+            syncStatus: "updated",
+        });
+        expect(await db.syncCache.get([LIB, "ANNOAAAA"])).toMatchObject({
+            version: 3,
+            data: { annotationComment: "server" },
+        });
     });
 });
 
 describe("rows under an item the server deleted", () => {
-    beforeEach(() => resetDb());
-
     test("a note created under a member of a deletion conflict joins it", async () => {
         await db.items.put(storedItem({ key: "PARENT01" }) as AnyIDBZoteroItem);
         await db.syncConflicts.put({
@@ -368,7 +528,12 @@ describe("rows under an item the server deleted", () => {
             group: "PARENT01",
             createdAt: OLD,
         });
-        await db.syncGroups.put({ libraryID: LIB, id: "PARENT01", root: "PARENT01", members: ["PARENT01"] });
+        await db.syncGroups.put({
+            libraryID: LIB,
+            id: "PARENT01",
+            root: "PARENT01",
+            members: ["PARENT01"],
+        });
 
         const note = newLocalItem(
             {
@@ -377,57 +542,30 @@ describe("rows under an item the server deleted", () => {
                 library: { type: "user", id: LIB, name: "Library" },
                 links: {},
                 meta: { numChildren: 0 },
-                data: { key: "NEWNOTE1", version: 0, itemType: "note", parentItem: "PARENT01", note: "", tags: [], relations: {} },
+                data: {
+                    key: "NEWNOTE1",
+                    version: 0,
+                    itemType: "note",
+                    parentItem: "PARENT01",
+                    note: "",
+                    tags: [],
+                    relations: {},
+                },
             } as never,
             LIB,
             "push",
         );
-        await createLocalItems(LIB, [note as unknown as AnyIDBZoteroItem]);
+        await createLocalItems(db, LIB, [note as unknown as AnyIDBZoteroItem]);
 
-        expect((await db.items.get([LIB, "NEWNOTE1"]))!.syncStatus).toBe("conflict");
-        expect((await db.syncConflicts.get([LIB, "NEWNOTE1"]))!.group).toBe("PARENT01");
-        expect((await db.syncGroups.get([LIB, "PARENT01"]))!.members).toEqual(["PARENT01", "NEWNOTE1"]);
-    });
-});
-
-describe("TagService.setItemTags", () => {
-    beforeEach(() => resetDb());
-
-    test("stamps dateModified like every other local edit", async () => {
-        await seedItem({ libraryID: LIB, key: "ITEMKEY1", dateModified: OLD });
-        const tags = new TagService(DEFAULT_SETTINGS, createFakeParentHost());
-
-        await tags.setItemTags(LIB, "ITEMKEY1", [{ tag: "t" }]);
-
-        expect((await db.items.get([LIB, "ITEMKEY1"]))!.dateModified).not.toBe(OLD);
-    });
-});
-
-describe("editing a conflicted item, end to end", () => {
-    let h: SyncHarness;
-    afterEach(() => h?.dispose());
-
-    test("the edit is held until the conflict is resolved", async () => {
-        h = await createSyncHarness();
-        const lib = h.server.library(USER_ID);
-        lib.addItem({ key: "AAAAAAAA", data: { title: "Original" } });
-        await h.sync.startSync();
-
-        await mutateItem(USER_ID, "AAAAAAAA", (d: any) => (d.title = "Local title"));
-        lib.updateItem("AAAAAAAA", { title: "Remote title" });
-        await h.sync.startSync();
-        expect((await db.items.get([USER_ID, "AAAAAAAA"]))!.syncStatus).toBe("conflict");
-
-        await mutateItem(USER_ID, "AAAAAAAA", (d) => {
-            d.tags = [{ tag: "local" }];
-        });
-        h.server.clearRequests();
-        await h.sync.startSync();
-
-        expect(h.server.requests.filter((r) => r.method === "POST")).toEqual([]);
-        expect(lib.items.get("AAAAAAAA")!.data.title).toBe("Remote title");
-        const stored = (await db.items.get([USER_ID, "AAAAAAAA"]))!;
-        expect(stored.syncStatus).toBe("conflict");
-        expect(stored.searchTags).toEqual(["local"]);
+        expect((await db.items.get([LIB, "NEWNOTE1"]))!.syncStatus).toBe(
+            "conflict",
+        );
+        expect((await db.syncConflicts.get([LIB, "NEWNOTE1"]))!.group).toBe(
+            "PARENT01",
+        );
+        expect((await db.syncGroups.get([LIB, "PARENT01"]))!.members).toEqual([
+            "PARENT01",
+            "NEWNOTE1",
+        ]);
     });
 });

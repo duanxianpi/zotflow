@@ -101,6 +101,29 @@ describe("a write the server refuses", () => {
     });
 });
 
+describe("editing a conflicted item", () => {
+    test("the edit is held until the conflict is resolved", async () => {
+        const lib = await harness();
+        lib.addItem({ key: "AAAAAAAA", data: { title: "Original" } });
+        await h.sync.startSync();
+        await mutateItem(db, USER_ID, "AAAAAAAA", "journalArticle", (d) => {
+            d.title = "Local title";
+        });
+        lib.updateItem("AAAAAAAA", { title: "Remote title" });
+        await h.sync.startSync();
+        expect((await row("AAAAAAAA"))!.syncStatus).toBe("conflict");
+
+        await tag("AAAAAAAA", "local");
+
+        expect(await syncWrites()).toEqual([]);
+        expect(lib.items.get("AAAAAAAA")!.data.title).toBe("Remote title");
+        expect(await row("AAAAAAAA")).toMatchObject({
+            syncStatus: "conflict",
+            searchTags: ["local"],
+        });
+    });
+});
+
 describe("a local edit to an item the server deleted", () => {
     async function remoteDeleted() {
         const lib = await harness();
