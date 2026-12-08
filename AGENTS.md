@@ -122,4 +122,5 @@ npm run typecheck     # tsc -b over every project
 npm run build:plugin  # type-check main + worker, then esbuild
 npm test              # lint + typecheck + vitest + script tests
 npm run live:ui       # every dialog and notice, in the test Obsidian
+npm run live:sync     # sync against the real test group (tests/live/sync/run.mjs)
 ```

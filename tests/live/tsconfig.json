@@ -1,0 +1,6 @@
+{
+    // The live tests' Node scripts, linted only (never type-checked as a
+    // project). The page helper (.ts) belongs to tests/tsconfig.json.
+    "extends": "../../scripts/tsconfig.json",
+    "include": ["**/*.mjs"]
+}

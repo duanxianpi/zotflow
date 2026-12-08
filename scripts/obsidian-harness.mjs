@@ -128,6 +128,10 @@ export function loadConfig(env = process.env) {
         ),
         port: Number(env.ZF_TEST_PORT ?? file.port ?? DEFAULT_PORT),
         apiKey: env.ZOTFLOW_TEST_API_KEY ?? file.zoteroApiKey ?? null,
+        // Desktop Zotero's write key for the tests, and the database it is
+        // for; written by `npm run live:fixtures -- authorize`.
+        localKey: file.zoteroLocalKey ?? null,
+        localServerID: file.zoteroLocalServerID ?? null,
         // "groups/<id>" (recommended) or "users/<id>"; used by `npm run live:fixtures`.
         fixtureLibrary: env.ZOTFLOW_TEST_LIBRARY ?? file.fixtureLibrary ?? null,
     };

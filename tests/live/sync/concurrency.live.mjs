@@ -5,7 +5,15 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { fact, key, local, remote, requests, reset, syncWithPause } from "./lib.mjs";
+import {
+    fact,
+    key,
+    local,
+    remote,
+    requests,
+    reset,
+    syncWithPause,
+} from "./lib.mjs";
 
 const F = import.meta.filename;
 
@@ -15,17 +23,23 @@ describe("another client writes while we push", () => {
     test("its edit landing before our DELETE is not skipped", async () => {
         // The DELETE carries the library version as its precondition: it is
         // refused (412), the edit is downloaded, then the DELETE is retried.
-        await local.deleteAnnotations(key("attention-pdf"), [key("attention-pdf-ink")]);
+        await local.delete(key("attention-pdf-ink"));
         await syncWithPause({ method: "DELETE" }, "pass", () =>
             remote.patch(key("morphology"), { title: "By another client" }),
         );
 
         await local.sync();
 
-        assert.equal((await local.row(key("morphology"))).title, "By another client");
+        assert.equal(
+            (await local.row(key("morphology"))).title,
+            "By another client",
+        );
         assert.equal(await remote.get(key("attention-pdf-ink")), null);
         assert.deepEqual(await local.pendingDeletes(), []);
-        assert.equal((await local.library()).itemVersion, await remote.libraryVersion());
+        assert.equal(
+            (await local.library()).itemVersion,
+            await remote.libraryVersion(),
+        );
     });
 
     test("its edit to another item before our POST: the POST is retried after a re-pull", async () => {
@@ -35,10 +49,17 @@ describe("another client writes while we push", () => {
         );
 
         const log = await requests();
-        const posts = log.filter((r) => r.method === "POST").map((r) => r.status);
+        const posts = log
+            .filter((r) => r.method === "POST")
+            .map((r) => r.status);
         fact(F, "POST statuses when the library moved under it", posts);
-        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [{ tag: "ours" }]);
-        assert.equal((await local.row(key("morphology"))).title, "By another client");
+        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [
+            { tag: "ours" },
+        ]);
+        assert.equal(
+            (await local.row(key("morphology"))).title,
+            "By another client",
+        );
         assert.equal((await local.row(key("resnet"))).syncStatus, "synced");
     });
 
@@ -49,7 +70,11 @@ describe("another client writes while we push", () => {
         );
 
         const server = (await remote.get(key("resnet"))).data;
-        fact(F, "other field of the same item edited remotely before our POST", { title: server.title, tags: server.tags });
+        fact(
+            F,
+            "other field of the same item edited remotely before our POST",
+            { title: server.title, tags: server.tags },
+        );
         assert.equal(server.title, "Theirs", "not overwritten");
         assert.deepEqual(server.tags, [{ tag: "ours" }]);
         assert.equal((await local.row(key("resnet"))).syncStatus, "synced");
@@ -58,12 +83,22 @@ describe("another client writes while we push", () => {
     test("its edit of the same field before our POST becomes a conflict", async () => {
         const N = key("attention-note");
         await local.editNote(N, "Ours");
-        await syncWithPause({ method: "POST" }, "pass", () => remote.patch(N, { note: "<p>Theirs</p>" }));
+        await syncWithPause({ method: "POST" }, "pass", () =>
+            remote.patch(N, { note: "<p>Theirs</p>" }),
+        );
 
         const c = await local.conflict(N);
-        fact(F, "same field edited remotely before our POST", c && { kind: c.kind, fields: c.conflictFields });
+        fact(
+            F,
+            "same field edited remotely before our POST",
+            c && { kind: c.kind, fields: c.conflictFields },
+        );
         assert.equal(c?.kind, "changed");
-        assert.match((await remote.get(N)).data.note, /Theirs/, "not overwritten");
+        assert.match(
+            (await remote.get(N)).data.note,
+            /Theirs/,
+            "not overwritten",
+        );
     });
 });
 
@@ -72,18 +107,29 @@ describe("another client deletes an item we are updating, before our POST", () =
         // The POST is refused as a whole (412); the download finds the
         // deletion of an item with a pending edit.
         await local.setTags(key("legal-patent"), [{ tag: "ours" }]);
-        await syncWithPause({ method: "POST" }, "pass", () => remote.delete(key("legal-patent")));
+        await syncWithPause({ method: "POST" }, "pass", () =>
+            remote.delete(key("legal-patent")),
+        );
 
         const c = await local.conflict(key("legal-patent"));
-        fact(F, "update of an item deleted before our POST", c && { kind: c.kind, group: c.group });
+        fact(
+            F,
+            "update of an item deleted before our POST",
+            c && { kind: c.kind, group: c.group },
+        );
         assert.equal(c?.kind, "remote-deleted");
 
         await local.resolve(key("legal-patent"), "keep-local");
         await local.sync();
         await local.sync();
 
-        assert.equal((await local.row(key("legal-patent"))).syncStatus, "synced");
-        assert.deepEqual((await remote.get(key("legal-patent"))).data.tags, [{ tag: "ours" }]);
+        assert.equal(
+            (await local.row(key("legal-patent"))).syncStatus,
+            "synced",
+        );
+        assert.deepEqual((await remote.get(key("legal-patent"))).data.tags, [
+            { tag: "ours" },
+        ]);
         assert.deepEqual(await local.conflicts(), []);
     });
 });
@@ -95,7 +141,9 @@ describe("the user edits while their own push is in flight", () => {
             local.setTags(key("resnet"), [{ tag: "second" }]),
         );
 
-        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [{ tag: "second" }]);
+        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [
+            { tag: "second" },
+        ]);
         assert.equal((await local.row(key("resnet"))).syncStatus, "synced");
         assert.deepEqual(await local.conflicts(), []);
     });
@@ -103,7 +151,9 @@ describe("the user edits while their own push is in flight", () => {
     test("a note created and edited mid-push ends with the edit", async () => {
         const noteKey = await local.createNote(key("resnet"));
         await local.editNote(noteKey, "v1");
-        await syncWithPause({ method: "POST" }, "pass", () => local.editNote(noteKey, "v2"));
+        await syncWithPause({ method: "POST" }, "pass", () =>
+            local.editNote(noteKey, "v2"),
+        );
 
         assert.match((await remote.get(noteKey)).data.note, /v2/);
         assert.equal((await local.row(noteKey)).syncStatus, "synced");
@@ -111,9 +161,9 @@ describe("the user edits while their own push is in flight", () => {
 
     test("an annotation deleted mid-push of its create is deleted on the server", async () => {
         const newKey = "ZFTMIDDL";
-        await local.createAnnotation(key("attention-pdf"), key("attention-pdf-highlight-transformer"), newKey, "mid-push");
+        await local.createHighlight(key("attention-pdf"), newKey, "mid-push");
         await syncWithPause({ method: "POST" }, "pass", () =>
-            local.deleteAnnotations(key("attention-pdf"), [newKey]),
+            local.delete(newKey),
         );
 
         assert.equal(await remote.get(newKey), null);

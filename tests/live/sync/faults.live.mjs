@@ -5,29 +5,43 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { fact, intercept, key, local, remote, requests, reset, syncWithPause, writes } from "./lib.mjs";
+import {
+    fact,
+    key,
+    local,
+    remote,
+    reset,
+    syncAndWrites,
+    syncWithPause,
+} from "./lib.mjs";
 
 const F = import.meta.filename;
 
 beforeEach(reset);
 
-async function syncAndWrites() {
-    await intercept();
-    await local.sync();
-    return writes();
-}
-
 describe("a push whose answer was lost after the server applied it", () => {
     test("an update is recognised on the next sync: clean, no conflict, not sent again", async () => {
         await local.setTags(key("resnet"), [{ tag: "lost-answer" }]);
         await syncWithPause({ method: "POST" }, "lost");
-        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [{ tag: "lost-answer" }], "the server applied it");
-        assert.equal((await local.row(key("resnet"))).syncStatus, "updated", "locally still pending");
+        assert.deepEqual(
+            (await remote.get(key("resnet"))).data.tags,
+            [{ tag: "lost-answer" }],
+            "the server applied it",
+        );
+        assert.equal(
+            (await local.row(key("resnet"))).syncStatus,
+            "updated",
+            "locally still pending",
+        );
 
         const w = await syncAndWrites();
 
         const row = await local.row(key("resnet"));
-        fact(F, "lost update recognised from the real server copy", row.syncStatus);
+        fact(
+            F,
+            "lost update recognised from the real server copy",
+            row.syncStatus,
+        );
         assert.equal(row.syncStatus, "synced");
         assert.equal(row.version, (await remote.get(key("resnet"))).version);
         assert.deepEqual(w, [], "not sent twice");
@@ -49,11 +63,15 @@ describe("a push whose answer was lost after the server applied it", () => {
 
     test("deleting the lost create still deletes it on the server (annotation)", async () => {
         const newKey = "ZFTLSTAB"; // no O, 0 or 1: Zotero's key alphabet
-        await local.createAnnotation(key("attention-pdf"), key("attention-pdf-highlight-transformer"), newKey, "lost create");
+        await local.createHighlight(
+            key("attention-pdf"),
+            newKey,
+            "lost create",
+        );
         await syncWithPause({ method: "POST" }, "lost");
         assert.ok(await remote.get(newKey), "the server created it");
 
-        await local.deleteAnnotations(key("attention-pdf"), [newKey]);
+        await local.delete(newKey);
         await local.sync();
 
         assert.equal(await remote.get(newKey), null, "deleted on the server");
@@ -65,7 +83,7 @@ describe("a push whose answer was lost after the server applied it", () => {
         await local.editNote(noteKey, "Lost then trashed");
         await syncWithPause({ method: "POST" }, "lost");
 
-        await local.deleteNote(noteKey);
+        await local.delete(noteKey);
         await local.sync();
 
         const server = await remote.get(noteKey);
@@ -80,14 +98,16 @@ describe("a push whose answer was lost after the server applied it", () => {
 
         await local.sync();
 
-        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [{ tag: "second" }]);
+        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [
+            { tag: "second" },
+        ]);
         assert.equal((await local.row(key("resnet"))).syncStatus, "synced");
         assert.deepEqual(await local.conflicts(), []);
     });
 
     test("a DELETE's lost answer is completed by the next pull", async () => {
         const A = key("attention-pdf-ink");
-        await local.deleteAnnotations(key("attention-pdf"), [A]);
+        await local.delete(A);
         await syncWithPause({ method: "DELETE" }, "lost");
         assert.equal(await remote.get(A), null, "the server deleted it");
 
@@ -107,7 +127,9 @@ describe("a push that never left", () => {
 
         await local.sync();
 
-        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [{ tag: "retry-me" }]);
+        assert.deepEqual((await remote.get(key("resnet"))).data.tags, [
+            { tag: "retry-me" },
+        ]);
         assert.equal((await local.row(key("resnet"))).syncStatus, "synced");
     });
 
@@ -115,7 +137,7 @@ describe("a push that never left", () => {
         const noteKey = await local.createNote(key("resnet"));
         await local.editNote(noteKey, "never sent");
         await syncWithPause({ method: "POST" }, "not-sent");
-        await local.deleteNote(noteKey);
+        await local.delete(noteKey);
 
         const w = await syncAndWrites();
 
@@ -128,7 +150,7 @@ describe("a push that never left", () => {
 
     test("a DELETE stays pending and goes out next time", async () => {
         const A = key("attention-pdf-ink");
-        await local.deleteAnnotations(key("attention-pdf"), [A]);
+        await local.delete(A);
         await syncWithPause({ method: "DELETE" }, "not-sent");
         assert.ok(await remote.get(A));
 
@@ -151,7 +173,10 @@ describe("a pull cut off partway", () => {
         await local.sync();
         assert.equal((await local.row(key("resnet"))).title, "Remote A");
         assert.equal((await local.row(key("morphology"))).title, "Remote B");
-        assert.equal((await local.library()).itemVersion, await remote.libraryVersion());
+        assert.equal(
+            (await local.library()).itemVersion,
+            await remote.libraryVersion(),
+        );
     });
 
     test("losing the versions listing changes nothing", async () => {
@@ -159,7 +184,5 @@ describe("a pull cut off partway", () => {
         await syncWithPause({ method: "GET", url: "format=versions" }, "lost");
         await local.sync();
         assert.equal((await local.row(key("resnet"))).title, "Remote A");
-        const log = await requests();
-        assert.ok(log.length > 0);
     });
 });

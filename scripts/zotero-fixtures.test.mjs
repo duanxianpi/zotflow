@@ -5,9 +5,14 @@ import { unzipSync } from "fflate";
 
 import spec from "./fixture-library.mjs";
 import {
+    LOCAL_API,
+    WEB_API,
+    authorizeLocal,
     buildDesired,
+    clientFor,
     diffFields,
     fixtureKey,
+    localServerID,
     makeEpub,
     makePdf,
     md5,
@@ -196,5 +201,58 @@ describe("diffFields", () => {
         const want = { annotationPosition: '{"a":1,"b":2}', tags: [{ tag: "b" }, { tag: "a" }] };
         const have = { annotationPosition: '{"a": 1, "b": 2}', tags: [{ tag: "a", type: 0 }, { tag: "b" }] };
         assert.deepEqual(diffFields(want, have), {});
+    });
+});
+
+describe("desktop Zotero", () => {
+    const config = { apiKey: "WEB", localKey: "LOCAL", localServerID: "DB1", fixtureLibrary: "groups/1" };
+
+    /** A Zotero that serves database DB1; records what it is asked. */
+    function zotero(answer = {}) {
+        const seen = [];
+        const fetchImpl = async (url, init = {}) => {
+            seen.push({ url, ...init });
+            return new Response(JSON.stringify(answer), { headers: { "Zotero-Server-ID": "DB1" } });
+        };
+        return { seen, fetchImpl };
+    }
+
+    it("creators compare without regard to the order of their properties", () => {
+        const web = [{ creatorType: "author", firstName: "A", lastName: "B" }, { creatorType: "editor", name: "C" }];
+        const local = [{ firstName: "A", lastName: "B", creatorType: "author" }, { name: "C", creatorType: "editor" }];
+        assert.deepEqual(diffFields({ creators: web }, { creators: local }), {});
+        assert.deepEqual(Object.keys(diffFields({ creators: web }, { creators: [...local].reverse() })), ["creators"]);
+    });
+
+    it("each client uses its own address and key", async () => {
+        const { seen, fetchImpl } = zotero();
+        const web = await clientFor(config, "web", config.fixtureLibrary, fetchImpl);
+        await web.send("GET", `${web.prefix}/items`);
+        assert.equal(seen[0].url, `${WEB_API}/groups/1/items`);
+        assert.equal(seen[0].headers["Zotero-API-Key"], "WEB");
+        assert.equal(seen[0].headers["Zotero-Server-ID"], undefined);
+
+        seen.length = 0;
+        const local = await clientFor(config, "local", config.fixtureLibrary, fetchImpl);
+        await local.send("GET", `${local.prefix}/items`);
+        const last = seen.at(-1);
+        assert.equal(last.url, `${LOCAL_API}/groups/1/items`);
+        assert.equal(last.headers["Zotero-API-Key"], "LOCAL");
+        assert.equal(last.headers["Zotero-Server-ID"], "DB1");
+        assert.ok(!JSON.stringify(seen).includes("WEB"), "the Web key never goes to Zotero");
+    });
+
+    it("a key for another database is not used", async () => {
+        const { fetchImpl } = zotero();
+        const other = { ...config, localServerID: "DB2" };
+        await assert.rejects(clientFor(other, "local", "groups/1", fetchImpl), /authorize/);
+        assert.equal(await localServerID(fetchImpl), "DB1");
+    });
+
+    it("only a key that stays valid is accepted", async () => {
+        const once = zotero({ key: "K", remember: false });
+        await assert.rejects(authorizeLocal("DB1", "Tests", once.fetchImpl), /Always Allow/);
+        const always = zotero({ key: "K", remember: true });
+        assert.equal(await authorizeLocal("DB1", "Tests", always.fetchImpl), "K");
     });
 });

@@ -318,6 +318,7 @@ function status(h) {
             {
                 ...h.config,
                 apiKey: h.config.apiKey ? "(set)" : null,
+                localKey: h.config.localKey ? "(set)" : null,
                 pluginInstalled: existsSync(
                     join(pluginDir(h.config), "main.js"),
                 ),

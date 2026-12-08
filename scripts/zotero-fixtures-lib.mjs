@@ -441,6 +441,10 @@ function normalize(field, value) {
             (value ?? []).map((t) => ({ tag: t.tag, type: t.type ?? 0 })).sort((a, b) => a.tag.localeCompare(b.tag)),
         );
     }
+    if (field === "creators") {
+        // Their order matters, the order of each one's properties does not.
+        return JSON.stringify((value ?? []).map((c) => Object.entries(c).sort(([x], [y]) => x.localeCompare(y))));
+    }
     if (field === "collections") return JSON.stringify([...(value ?? [])].sort());
     if (field === "deleted") return value ? 1 : 0;
     if (field === "parentCollection") return value || false;
@@ -540,27 +544,76 @@ export function purgePlan(desired, remote) {
 }
 
 // ---------------------------------------------------------------------------
-// Zotero Web API client
+// Zotero API client: zotero.org, or desktop Zotero's Local API
+
+export const WEB_API = "https://api.zotero.org";
+export const LOCAL_API = "http://127.0.0.1:23119/api";
+/** Zotero drops browser requests without it, and takes any others. */
+const LOCAL_HEADERS = { "Zotero-API-Version": "3", "Zotero-Allowed-Request": "1" };
+
+/** The desktop Zotero database that answers now (`Zotero-Server-ID`). */
+export async function localServerID(fetchImpl = fetch) {
+    let res;
+    try {
+        res = await fetchImpl(`${LOCAL_API}/users/0/groups`, { headers: LOCAL_HEADERS });
+    } catch {
+        throw new Error("Desktop Zotero did not answer. Is it running?");
+    }
+    const id = res.headers.get("Zotero-Server-ID");
+    if (!res.ok || !id) throw new Error(`Desktop Zotero's Local API answered ${res.status}. Is it turned on?`);
+    return id;
+}
+
+/**
+ * Asks desktop Zotero for a write key of the tests' own. Zotero shows its
+ * user a dialog, so only a command that the user runs may call this.
+ */
+export async function authorizeLocal(serverID, appName, fetchImpl = fetch) {
+    const res = await fetchImpl(`${LOCAL_API}/local/authorize`, {
+        method: "POST",
+        headers: { ...LOCAL_HEADERS, "Zotero-Server-ID": serverID, "Content-Type": "application/json" },
+        body: JSON.stringify({ appName }),
+    });
+    if (!res.ok) throw new Error(`Zotero gave no key (${res.status})`);
+    const { key, remember } = await res.json();
+    if (remember !== true) throw new Error('That key works once. Run this again and choose "Always Allow".');
+    return key;
+}
+
+/** The client for `backend` ("web" or "local") as `.obsidian-test/config.json` describes it. */
+export async function clientFor(config, backend, library = config.fixtureLibrary, fetchImpl = fetch) {
+    if (backend === "web") return new ZoteroClient({ apiKey: config.apiKey, library, fetchImpl });
+    const serverID = await localServerID(fetchImpl);
+    if (!config.localKey || config.localServerID !== serverID) {
+        throw new Error(
+            'The tests have no write key for this desktop Zotero: run "npm run live:fixtures -- authorize" and choose "Always Allow" in Zotero',
+        );
+    }
+    return new ZoteroClient({
+        apiKey: config.localKey,
+        library,
+        fetchImpl,
+        base: LOCAL_API,
+        headers: { ...LOCAL_HEADERS, "Zotero-Server-ID": serverID },
+    });
+}
 
 export class ZoteroClient {
-    constructor({ apiKey, library, fetchImpl = fetch, base = "https://api.zotero.org" }) {
+    constructor({ apiKey, library, fetchImpl = fetch, base = WEB_API, headers = {} }) {
         if (!/^(users|groups)\/\d+$/.test(library)) {
             throw new Error(`Library must look like "groups/<id>" or "users/<id>", got "${library}"`);
         }
-        this.apiKey = apiKey;
+        this.headers = { "Zotero-API-Key": apiKey, "Zotero-API-Version": "3", ...headers };
         this.prefix = `${base}/${library}`;
         this.base = base;
         this.fetch = fetchImpl;
         this.version = null;
     }
 
-    async request(method, url, { headers = {}, body } = {}) {
+    /** A request whose every answer resolves, once any asked-for wait is over. */
+    async send(method, url, { headers = {}, body } = {}) {
         for (let attempt = 0; ; attempt++) {
-            const res = await this.fetch(url, {
-                method,
-                headers: { "Zotero-API-Key": this.apiKey, "Zotero-API-Version": "3", ...headers },
-                body,
-            });
+            const res = await this.fetch(url, { method, headers: { ...this.headers, ...headers }, body });
             const version = res.headers.get("Last-Modified-Version");
             if (version) this.version = Number(version);
             const backoff = Number(res.headers.get("Backoff") ?? 0);
@@ -570,11 +623,17 @@ export class ZoteroClient {
                 continue;
             }
             if (backoff > 0) await sleep(backoff * 1000);
-            if (!res.ok) {
-                throw new Error(`${method} ${url} → ${res.status} ${await res.text()}`);
-            }
             return res;
         }
+    }
+
+    /** `send`, for a request that must succeed. */
+    async request(method, url, options) {
+        const res = await this.send(method, url, options);
+        if (!res.ok) {
+            throw new Error(`${method} ${url} → ${res.status} ${await res.text()}`);
+        }
+        return res;
     }
 
     async getAll(path) {

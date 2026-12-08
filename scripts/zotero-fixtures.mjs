@@ -9,18 +9,24 @@
 //   npm run live:fixtures -- apply            make the library match the spec
 //   npm run live:fixtures -- purge --yes      delete every fixture-owned object
 //   npm run live:fixtures -- keys [id...]     fixture id → Zotero key
+//   npm run live:fixtures -- authorize        ask desktop Zotero for a write key
+//
+// plan, apply and purge work on zotero.org, or with --local on desktop
+// Zotero (Local API), which needs the key "authorize" stores.
 //
 // Needs ZOTFLOW_TEST_API_KEY and the target library, as ZOTFLOW_TEST_LIBRARY
 // or "fixtureLibrary" in .obsidian-test/config.json ("groups/<id>").
 
 import spec from "./fixture-library.mjs";
-import { CONFIG_PATH, loadConfig } from "./obsidian-harness.mjs";
+import { CONFIG_PATH, loadConfig, saveConfig } from "./obsidian-harness.mjs";
 import {
-    ZoteroClient,
     applyPlan,
+    authorizeLocal,
     buildDesired,
+    clientFor,
     describePlan,
     fixtureKey,
+    localServerID,
     plan,
     planIsEmpty,
     purgePlan,
@@ -28,7 +34,8 @@ import {
 
 function client({ needLibrary = true } = {}) {
     const config = loadConfig();
-    if (!config.apiKey) throw new Error("Set ZOTFLOW_TEST_API_KEY");
+    const backend = args.includes("--local") ? "local" : "web";
+    if (backend === "web" && !config.apiKey) throw new Error("Set ZOTFLOW_TEST_API_KEY");
     if (needLibrary && !config.fixtureLibrary) {
         throw new Error(
             `Set ZOTFLOW_TEST_LIBRARY or "fixtureLibrary" in ${CONFIG_PATH} (e.g. "groups/123456"); "npm run live:fixtures -- libraries" lists the options`,
@@ -39,10 +46,7 @@ function client({ needLibrary = true } = {}) {
             "warning: targeting a personal library. Fixture objects are kept apart from your items, but a dedicated test group is safer.",
         );
     }
-    return new ZoteroClient({
-        apiKey: config.apiKey,
-        library: config.fixtureLibrary ?? "users/0",
-    });
+    return clientFor(config, backend, config.fixtureLibrary ?? "users/0");
 }
 
 function print(p) {
@@ -53,16 +57,16 @@ function print(p) {
 const [command, ...args] = process.argv.slice(2);
 const commands = {
     async libraries() {
-        for (const l of await client({ needLibrary: false }).writableLibraries()) {
+        for (const l of await (await client({ needLibrary: false })).writableLibraries()) {
             console.log(`${l.library}\t${l.name}`);
         }
     },
     async plan() {
-        const c = client();
+        const c = await client();
         print(plan(buildDesired(spec), await c.snapshot()));
     },
     async apply() {
-        const c = client();
+        const c = await client();
         const desired = buildDesired(spec);
         const p = plan(desired, await c.snapshot());
         print(p);
@@ -79,10 +83,17 @@ const commands = {
         if (!args.includes("--yes")) {
             throw new Error('purge deletes every fixture-owned object; rerun with "--yes"');
         }
-        const c = client();
+        const c = await client();
         const p = purgePlan(buildDesired(spec), await c.snapshot());
         print(p);
         await applyPlan(c, p, (line) => console.log(`  ${line}`));
+    },
+    async authorize() {
+        const serverID = await localServerID();
+        console.log('Zotero asks whether to allow "ZotFlow live tests": choose "Always Allow".');
+        const key = await authorizeLocal(serverID, "ZotFlow live tests");
+        saveConfig({ zoteroLocalKey: key, zoteroLocalServerID: serverID });
+        console.log(`Stored in ${CONFIG_PATH}.`);
     },
     keys() {
         const desired = buildDesired(spec);
