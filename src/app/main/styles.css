@@ -9,6 +9,7 @@
 @import "./notifier.css";
 @import "../../modules/activity/main/ui/styles.css";
 @import "../../modules/convert/main/ui/styles.css";
+@import "../../modules/log/main/ui/styles.css";
 @import "../../modules/sync/main/ui/sync-page.css";
 @import "../../modules/sync/main/ui/conflicts-page.css";
 @import "../../modules/sync/main/ui/conflict-details-modal.css";

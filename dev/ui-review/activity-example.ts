@@ -1,4 +1,6 @@
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { ActivityHost } from "modules/activity/main";
+import { logsPage } from "modules/log/main";
 import { ConflictSelection } from "modules/sync/main/conflict-selection";
 import { groupConflicts } from "modules/sync/main/conflict-entries";
 import { LibraryOverview } from "modules/sync/main/library-overview";
@@ -8,6 +10,7 @@ import { TaskMonitor } from "modules/tasks/main";
 import { tasksPage } from "modules/tasks/main/ui/page";
 
 import type { App } from "obsidian";
+import type { LogEntry } from "modules/log/main/log-buffer";
 import type { LibraryRow } from "modules/sync/protocol/libraries";
 import type { SyncActivity } from "modules/sync/main/sync-activity";
 import type {
@@ -19,8 +22,9 @@ import type { ITaskInfo } from "modules/tasks/core/tasks";
 /**
  * The Activity Center with made-up data, for states the test vault does not
  * have by itself: conflicts of every kind, changes to sync, tasks that run
- * or failed. Other pages need no example. Conflicts can be resolved, until
- * Obsidian is closed; nothing else here does anything.
+ * or failed, a full log. Other pages need no example. Conflicts can be
+ * resolved and the log cleared, until Obsidian is closed; nothing else here
+ * does anything.
  */
 export function activityExample(app: App): ActivityHost {
     const log = { log() {} };
@@ -75,6 +79,7 @@ export function activityExample(app: App): ActivityHost {
     host.register(syncPage(sync, overview));
     host.register(conflictsPage(sync, overview, new ConflictSelection()));
     host.register(tasksPage(monitor, () => {}));
+    host.register(logsPage(exampleLog()));
     return host;
 }
 
@@ -169,6 +174,88 @@ const TASKS: ITaskInfo[] = [
         },
     }),
     task("6", "Sync \u2014 Cancelled", 60 * 26, { status: "cancelled" }),
+];
+
+/** As many entries as the log keeps. */
+function exampleLog() {
+    let entries: readonly LogEntry[] = [
+        ...LOG,
+        ...Array.from({ length: 1000 - LOG.length }, (_, i) =>
+            logged(
+                60 + i * 2,
+                i % 3 === 0 ? "info" : "debug",
+                i % 3 === 0
+                    ? `Synced ${(i % 5) + 2} libraries`
+                    : `Downloaded items ${i * 50} to ${i * 50 + 50}`,
+                i % 3 === 0 ? "Sync" : "WebBackend",
+            ),
+        ),
+    ];
+    const listeners = new Set<() => void>();
+    return {
+        getEntries: () => entries,
+        subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => void listeners.delete(listener);
+        },
+        clear: () => {
+            entries = [];
+            for (const listener of [...listeners]) listener();
+        },
+    };
+}
+
+function logged(
+    minutes: number,
+    level: LogEntry["level"],
+    message: string,
+    context: string,
+    details?: unknown,
+): LogEntry {
+    return {
+        id: crypto.randomUUID(),
+        timestamp: Date.now() - minutes * 60_000,
+        level,
+        message,
+        context,
+        details,
+    };
+}
+
+const LOG: LogEntry[] = [
+    logged(1, "info", "Synced My Library", "Sync"),
+    logged(
+        2,
+        "error",
+        "Failed to load the conflicts",
+        "Conflicts",
+        new ZotFlowError(
+            ZotFlowErrorCode.NETWORK_ERROR,
+            "WebBackend",
+            "Zotero answered 503: the service is not available for now",
+            { url: "https://api.zotero.org/users/1/items", attempt: 3 },
+        ),
+    ),
+    logged(
+        2,
+        "warn",
+        "Zotero asks to wait 30 seconds before the next request",
+        "WebBackend",
+        { status: 429, waitSeconds: 30 },
+    ),
+    logged(3, "debug", "Opened the connection's database", "Connection"),
+    logged(
+        5,
+        "warn",
+        `Could not check Computational Hermeneutics Reading Group for remote changes: ${"the request to a server with a rather long name timed out, and so did the next one; ".repeat(3)}`,
+        "Sync",
+    ),
+    logged(
+        6,
+        "info",
+        "The API key will be verified once Zotero answers",
+        "ConnectionManager",
+    ),
 ];
 
 const ABSTRACT =

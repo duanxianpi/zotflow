@@ -2,8 +2,8 @@ import { Plugin, requestUrl } from "obsidian";
 import workerCode from "virtual:worker";
 
 import { ActivityHost } from "modules/activity/main";
+import { LogBuffer, logsPage } from "modules/log/main";
 import { startAppMain } from "app/main";
-import { LogBuffer } from "app/main/log-buffer";
 import { ObsidianNotifier } from "app/main/notifier";
 import { SETTINGS_SLICES } from "app/main/slices";
 import { spawnWorker } from "app/main/worker-thread";
@@ -52,6 +52,7 @@ export default class ZotFlowPlugin extends Plugin {
             this.addSettingTab(tab);
 
             const activity = disposer.add(new ActivityHost(this.app));
+            disposer.add(activity.register(logsPage(log)));
 
             const thread = disposer.add(spawnWorker(workerCode));
             disposer.add(

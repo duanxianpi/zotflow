@@ -1,0 +1,179 @@
+/* Stays on top while the entries scroll; 16px is what's above a page's content. */
+.zotflow-log-tools {
+    position: sticky;
+    top: -16px;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: -16px 0 4px;
+    padding: 12px var(--zf-gutter);
+    background: var(--background-primary);
+}
+
+.zotflow-log-tools input.zotflow-log-search {
+    flex: 1 1 100%;
+    min-width: 0;
+    height: max(30px, calc(var(--zf-tap) - 8px));
+    padding: 0 10px;
+    border: 1px solid var(--zf-edge);
+    border-radius: var(--zf-radius-s);
+    background: var(--zf-fill);
+    box-shadow: none;
+    font-size: var(--zf-label);
+}
+
+.zotflow-log-tools input.zotflow-log-search:focus {
+    border-color: var(--interactive-accent);
+}
+
+.zotflow-log-filter {
+    display: flex;
+    gap: 2px;
+    padding: 1px;
+    border: 1px solid var(--zf-edge);
+    border-radius: var(--zf-radius);
+}
+
+.zotflow-log-filter > button {
+    --zf-pad: 0 12px;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--zf-tap);
+    height: 26px;
+    border-radius: var(--zf-radius-s);
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+.zotflow-log-filter > button::after {
+    content: "";
+    position: absolute;
+    inset: calc((26px - var(--zf-tap)) / 2) 0;
+}
+
+.zotflow-log-filter > button[aria-pressed="true"] {
+    background: var(--zf-hover);
+    color: var(--text-normal);
+}
+
+.zotflow-log-actions {
+    display: flex;
+    gap: 8px;
+    margin-inline-start: auto;
+}
+
+.zotflow-log-day {
+    padding: 0 var(--zf-gutter);
+}
+
+.zotflow-log-day + .zotflow-log-day {
+    margin-top: 18px;
+}
+
+.zotflow-log-rest {
+    display: flex;
+    justify-content: center;
+    padding-top: 16px;
+}
+
+.zotflow-log-entry + .zotflow-log-entry {
+    border-top: 1px solid var(--zf-line);
+}
+
+.zotflow-log-entry > button {
+    --zf-pad: 10px 14px;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-height: var(--zf-row);
+}
+
+.zotflow-log-entry > button > small {
+    font-variant-numeric: tabular-nums;
+}
+
+.zotflow-log-level {
+    --icon-size: 16px;
+    margin-top: 2px;
+    color: var(--text-muted);
+}
+
+.zotflow-log-entry.is-warn .zotflow-log-level {
+    color: var(--zf-warn-text);
+}
+
+.zotflow-log-entry.is-error .zotflow-log-level {
+    color: var(--zf-bad-text);
+}
+
+.zotflow-log-entry.is-debug .zotflow-log-message {
+    color: var(--text-muted);
+}
+
+.zotflow-log-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.4;
+}
+
+.zotflow-log-message {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+button[aria-expanded="false"] .zotflow-log-message {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.zotflow-log-details {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    font-family: var(--font-monospace);
+    font-size: var(--zf-read);
+    color: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+@container zotflow-scroll (min-width: 600px) {
+    .zotflow-log-tools {
+        flex-wrap: nowrap;
+    }
+
+    .zotflow-log-tools input.zotflow-log-search {
+        flex: 1;
+    }
+
+    .zotflow-log-entry > button {
+        --zf-pad: calc((var(--zf-row) - 1.4em) / 2) 14px;
+    }
+
+    /* On one line with the message, whose text is larger. */
+    .zotflow-log-entry small {
+        line-height: calc(var(--zf-label) * 1.4);
+    }
+
+    .zotflow-log-text {
+        flex-direction: row;
+        gap: 16px;
+    }
+
+    .zotflow-log-text > small {
+        flex: none;
+        width: 130px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}

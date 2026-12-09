@@ -12,6 +12,14 @@ export interface LogEntry {
     details?: unknown;
 }
 
+/** The log, as the Logs page reads it. */
+export interface LogList {
+    /** Newest first; the same array until something changes. */
+    readonly getEntries: () => readonly LogEntry[];
+    readonly subscribe: (listener: () => void) => () => void;
+    clear(): void;
+}
+
 const MAX_ENTRIES = 1000;
 
 /**
@@ -19,8 +27,9 @@ const MAX_ENTRIES = 1000;
  * Errors also go to the console, where a user can copy them for a report;
  * the other levels would only be noise there. Lost when the plugin unloads.
  */
-export class LogBuffer implements Logger {
-    private readonly _entries: LogEntry[] = [];
+export class LogBuffer implements Logger, LogList {
+    private entries: readonly LogEntry[] = [];
+    private readonly listeners = new Set<() => void>();
 
     constructor(private readonly maxEntries = MAX_ENTRIES) {}
 
@@ -35,23 +44,32 @@ export class LogBuffer implements Logger {
             if (details !== undefined) args.push(details);
             console.error(...args);
         }
-        this._entries.unshift({
+        const entry: LogEntry = {
             id: crypto.randomUUID(),
             timestamp: Date.now(),
             level,
             message,
             context,
             details,
-        });
-        if (this._entries.length > this.maxEntries) this._entries.pop();
+        };
+        this.set([entry, ...this.entries.slice(0, this.maxEntries - 1)]);
     }
 
-    /** Newest first. */
-    get entries(): readonly LogEntry[] {
-        return this._entries;
-    }
+    readonly getEntries = (): readonly LogEntry[] => this.entries;
+
+    readonly subscribe = (listener: () => void): (() => void) => {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
+    };
 
     clear(): void {
-        this._entries.length = 0;
+        this.set([]);
+    }
+
+    private set(entries: readonly LogEntry[]): void {
+        this.entries = entries;
+        for (const listener of [...this.listeners]) listener();
     }
 }

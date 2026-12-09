@@ -124,3 +124,37 @@ button.zotflow-icon-btn[disabled] {
 .zotflow-message.is-error {
     color: var(--zf-bad-text);
 }
+
+/* More about a row of a card, below it (Details). */
+.zotflow-details {
+    display: flow-root;
+    margin: 0 10px 10px;
+    padding: 4px 4px 4px 12px;
+    border: 1px solid var(--zf-line);
+    border-radius: var(--zf-radius-s);
+    background: var(--background-primary);
+}
+
+/* The text goes around it. */
+.zotflow-details > button {
+    float: inline-end;
+}
+
+.zotflow-details-text {
+    padding: 6px 0;
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.zotflow-details-text > p + p {
+    margin-top: 6px;
+}
+
+/* Below the row's text, after its icon. */
+@container zotflow-scroll (min-width: 600px) {
+    .zotflow-details {
+        margin-inline-start: 39px;
+    }
+}

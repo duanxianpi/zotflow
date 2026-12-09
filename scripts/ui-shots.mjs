@@ -44,6 +44,20 @@ const UI = {
     conflict: ".zotflow-conflict-item",
     choice: ".zotflow-conflict-choice",
     allFields: ".zotflow-conflict-all",
+    task: ".zotflow-tasks-finished > button",
+    logEntry: ".zotflow-log-entry > button",
+    logFilter: ".zotflow-log-filter > button",
+    logClear: ".zotflow-log-actions > button:last-child",
+};
+
+/** States of the other made-up pages, one after the other: what to click, by place. */
+const STATES = {
+    Tasks: [{ title: "Task open", click: UI.task, at: 2 }],
+    Logs: [
+        { title: "Log entry open", click: UI.logEntry, at: 1 },
+        { title: "Only problems", click: UI.logFilter, at: 1 },
+        { title: "No logs", click: UI.logClear, at: 0 },
+    ],
 };
 
 /** States of the made-up conflicts (dev/ui-review/activity-example.ts), by place in the list. */
@@ -192,6 +206,15 @@ export async function takeShots(h, names) {
 
             await run(`${UI_REVIEW_ID}:activity-example`);
             await pages("");
+            for (const [name, states] of Object.entries(STATES)) {
+                await page.locator(UI.page, { hasText: name }).click();
+                for (const { title, click, at } of states) {
+                    await page.locator(click).nth(at).click();
+                    await settled();
+                    await shootBoth(title);
+                }
+                await back();
+            }
             await page.locator(UI.page).nth(1).click();
             await settled();
             for (const { title, at, choose, all } of CONFLICTS) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import { isTerminal } from "modules/tasks/main/task-monitor";
 import {
@@ -7,7 +7,8 @@ import {
     taskLine,
     taskProblems,
 } from "modules/tasks/main/ui/task-text";
-import { Button, IconButton } from "ui-kit/Button";
+import { IconButton } from "ui-kit/Button";
+import { Details } from "ui-kit/Details";
 import { ObsidianIcon } from "ui-kit/ObsidianIcon";
 import { Page } from "ui-kit/Page";
 import { formatWhen } from "ui-kit/time";
@@ -64,31 +65,6 @@ const RunningTask: React.FC<{ task: ITaskInfo; onCancel: () => void }> = ({
     );
 };
 
-/** Everything known about the task, for a bug report. */
-const CopyDetails: React.FC<{ task: ITaskInfo }> = ({ task }) => {
-    const [copied, setCopied] = useState(false);
-    const timer = useRef<number>();
-    useEffect(() => () => window.clearTimeout(timer.current), []);
-    return (
-        <Button
-            onClick={() => {
-                void navigator.clipboard
-                    .writeText(JSON.stringify(task, null, 2))
-                    .then(() => {
-                        setCopied(true);
-                        window.clearTimeout(timer.current);
-                        timer.current = window.setTimeout(
-                            () => setCopied(false),
-                            2000,
-                        );
-                    });
-            }}
-        >
-            {copied ? "Copied" : "Copy details"}
-        </Button>
-    );
-};
-
 const FinishedTask: React.FC<{
     task: ITaskInfo;
     open: boolean;
@@ -96,6 +72,7 @@ const FinishedTask: React.FC<{
 }> = ({ task, open, onToggle }) => {
     const end = taskEnd(task);
     const line = taskLine(task);
+    const problems = taskProblems(task);
     const took = taskDuration(task);
     return (
         <div className="zotflow-tasks-finished">
@@ -115,13 +92,16 @@ const FinishedTask: React.FC<{
                 </small>
             </button>
             {open && (
-                <div className="zotflow-tasks-more">
-                    {taskProblems(task).map((problem, i) => (
+                <Details
+                    label="Copy all about this task"
+                    copy={() => JSON.stringify(task, null, 2)}
+                >
+                    {problems.map((problem, i) => (
                         <p key={i}>{problem}</p>
                     ))}
-                    {took !== "" && <p>Took {took}.</p>}
-                    <CopyDetails task={task} />
-                </div>
+                    {took !== "" && <p>Took {took}</p>}
+                    {problems.length === 0 && took === "" && "No details"}
+                </Details>
             )}
         </div>
     );

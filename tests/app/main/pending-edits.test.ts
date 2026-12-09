@@ -4,7 +4,7 @@
  */
 import { describe, test, expect } from "vitest";
 import { PendingEdits } from "app/main/pending-edits";
-import { LogBuffer } from "app/main/log-buffer";
+import { LogBuffer } from "modules/log/main/log-buffer";
 
 describe("PendingEdits", () => {
     test("flushAll waits for every registered editor's write", async () => {
@@ -49,9 +49,12 @@ describe("PendingEdits", () => {
 
         expect(other).toBe(true);
         expect(
-            log.entries.some(
-                (l) => l.level === "error" && /pending edit/.test(l.message),
-            ),
+            log
+                .getEntries()
+                .some(
+                    (l) =>
+                        l.level === "error" && /pending edit/.test(l.message),
+                ),
         ).toBe(true);
     });
 });

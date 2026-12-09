@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LogBuffer } from "app/main/log-buffer";
+import { LogBuffer } from "modules/log/main/log-buffer";
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -15,7 +15,7 @@ describe("LogBuffer", () => {
         buffer.log("warn", "three", "C");
 
         expect(
-            buffer.entries.map(({ level, message, context, details }) => ({
+            buffer.getEntries().map(({ level, message, context, details }) => ({
                 level,
                 message,
                 context,
@@ -30,7 +30,7 @@ describe("LogBuffer", () => {
             },
             { level: "debug", message: "two", context: "B", details: { n: 2 } },
         ]);
-        expect(new Set(buffer.entries.map((e) => e.id)).size).toBe(2);
+        expect(new Set(buffer.getEntries().map((e) => e.id)).size).toBe(2);
     });
 
     it("mirrors errors, and only errors, to the console", () => {
@@ -48,10 +48,28 @@ describe("LogBuffer", () => {
         ]);
     });
 
+    it("tells who listens, with a new list for every change", () => {
+        const buffer = new LogBuffer();
+        const seen: number[] = [];
+        const stop = buffer.subscribe(() =>
+            seen.push(buffer.getEntries().length),
+        );
+        const before = buffer.getEntries();
+        expect(buffer.getEntries()).toBe(before);
+
+        buffer.log("info", "one", "A");
+        expect(buffer.getEntries()).not.toBe(before);
+        buffer.clear();
+        stop();
+        buffer.log("info", "two", "A");
+
+        expect(seen).toEqual([1, 0]);
+    });
+
     it("clears", () => {
         const buffer = new LogBuffer();
         buffer.log("info", "x", "A");
         buffer.clear();
-        expect(buffer.entries).toEqual([]);
+        expect(buffer.getEntries()).toEqual([]);
     });
 });
