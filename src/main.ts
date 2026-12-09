@@ -14,6 +14,7 @@ import {
     ZotFlowSettingTab,
 } from "modules/settings/main";
 import { Disposer } from "common/lifecycle";
+import { addZotFlowIcon } from "ui-kit/logo";
 
 const CONTEXT = "Plugin";
 
@@ -34,6 +35,7 @@ export default class ZotFlowPlugin extends Plugin {
             log.log("error", "Unloading failed", CONTEXT, error),
         );
         this.running = disposer;
+        addZotFlowIcon();
         try {
             const settings = await SettingsStore.open({
                 backends: obsidianBackends(this),

@@ -1,6 +1,7 @@
 import { PluginSettingTab } from "obsidian";
 
 import { Disposer } from "common/lifecycle";
+import { ZOTFLOW_ICON } from "ui-kit/logo";
 
 import type { App, Plugin, SettingDefinitionItem } from "obsidian";
 import type { SettingsPages } from "modules/settings/main/pages";
@@ -14,6 +15,11 @@ import type { Disposable } from "common/lifecycle";
  * change (also from outside, after data.json synced).
  */
 export class ZotFlowSettingTab extends PluginSettingTab implements Disposable {
+    /**
+     * For the sidebar of Obsidian's settings, which has a rule of its own
+     * that hides the icons of community plugins (1.15.1).
+     */
+    override icon = ZOTFLOW_ICON;
     private readonly subscriptions = new Disposer(() => {});
 
     constructor(
