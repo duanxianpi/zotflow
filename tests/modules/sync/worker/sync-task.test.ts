@@ -636,10 +636,16 @@ describe("the sync layer", () => {
         expect(await db.items.count()).toBe(1);
     });
 
-    test("a second sync while one runs reuses its task", () => {
-        const { sync } = layer();
-        expect(sync.sync.sync()).toBe(sync.sync.sync());
-        expect(sync.sync.sync(USER_ID)).not.toBe(sync.sync.sync());
+    test("a second sync while one runs reuses its task", async () => {
+        const { sync, tasks } = layer();
+        const all = sync.sync.sync();
+        expect(sync.sync.sync()).toBe(all);
+        const one = sync.sync.sync(USER_ID);
+        expect(one).not.toBe(all);
+
+        // Else they go on without the fake server.
+        await finished(tasks, all);
+        await finished(tasks, one);
     });
 
     test("a sync that changed items raises sync.changed for their libraries", async () => {

@@ -4,8 +4,30 @@
  * Installs an in-memory IndexedDB, so the store opens for real: tests
  * exercise the actual Dexie schema, compound indexes and version upgrades
  * rather than a hand-written stand-in.
+ *
+ * Takes the network away: see `refuseNetwork`.
  */
 import "fake-indexeddb/auto";
+
+/**
+ * The fetch a test has unless it installs its own (the fake Zotero server).
+ * Unit tests ask no real server. One that did, with its made-up API key,
+ * would count as a failed login: after six in five minutes zotero.org
+ * answers every key from this address with 429, desktop Zotero's too.
+ *
+ * The request fails, and so does the run, even when nothing looks at the
+ * answer: most likely something a test started outlived it.
+ */
+globalThis.fetch = function refuseNetwork(input) {
+    const url = input instanceof Request ? input.url : String(input);
+    const error = new Error(
+        `A unit test asked the network for ${url}. Use the fake server, and wait for what the test started.`,
+    );
+    queueMicrotask(() => {
+        throw error;
+    });
+    return Promise.reject(error);
+};
 
 /**
  * Workaround for a fake-indexeddb deviation from the IndexedDB spec.
