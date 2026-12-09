@@ -1,3 +1,5 @@
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
+
 import type { AppEventName, AppEvents } from "app/protocol/events";
 import type { Logger } from "app/main/context";
 import type { Disposable } from "common/lifecycle";
@@ -89,8 +91,15 @@ export class TaskMonitor implements Disposable {
         try {
             listed = await this.deps.list();
         } catch (error) {
-            // No connection: no tasks.
-            this.deps.log.log("debug", "No tasks to list", "Tasks", error);
+            // A newer read, if there is one, has its own answer.
+            if (load === this.loads && !withoutConnection(error)) {
+                this.deps.log.log(
+                    "warn",
+                    "Could not read the tasks",
+                    "Tasks",
+                    error,
+                );
+            }
             listed = [];
         }
         if (load !== this.loads) return;
@@ -122,6 +131,18 @@ export class TaskMonitor implements Disposable {
         const list = this.getTasks();
         for (const listener of [...this.listeners]) listener(list);
     }
+}
+
+/**
+ * No connection, no tasks: so it is until the first one opens, and while one
+ * replaces another. The list is read again when it has.
+ */
+function withoutConnection(error: unknown): boolean {
+    return (
+        ZotFlowError.isZotFlowError(error) &&
+        (error.code === ZotFlowErrorCode.NOT_CONNECTED ||
+            error.code === ZotFlowErrorCode.STALE_CONNECTION)
+    );
 }
 
 /** A finished task stays finished: a late report of it running is stale. */

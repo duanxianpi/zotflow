@@ -6,6 +6,7 @@ import { describe, test, expect, vi } from "vitest";
 
 import { EventRouter } from "app/main/event-router";
 import { GenerationTracker } from "app/main/generation";
+import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { onTaskFinished, TaskMonitor } from "modules/tasks/main/task-monitor";
 
 import type { ITaskInfo, TaskStatus, TaskType } from "modules/tasks/core/tasks";
@@ -161,16 +162,39 @@ describe("TaskMonitor", () => {
         );
     });
 
-    test("no connection means no tasks", async () => {
+    test.each([
+        ZotFlowErrorCode.NOT_CONNECTED,
+        ZotFlowErrorCode.STALE_CONNECTION,
+    ])("%s means no tasks, and is nothing to log", async (code) => {
         const { events } = router();
+        const log = { log: vi.fn() };
         const monitor = new TaskMonitor({
             events,
-            list: () => Promise.reject(new Error("no connection")),
+            list: () => Promise.reject(new ZotFlowError(code, "Test", "")),
             log,
         });
         await monitor.reload();
 
         expect(monitor.getTasks()).toEqual([]);
+        expect(log.log).not.toHaveBeenCalled();
+    });
+
+    test("any other failure to read the list is logged, once", async () => {
+        const { events } = router();
+        const log = { log: vi.fn() };
+        const error = new Error("broken");
+        const monitor = new TaskMonitor({
+            events,
+            list: () => Promise.reject(error),
+            log,
+        });
+        // The constructor's read is out; this one replaces it.
+        await monitor.reload();
+
+        expect(monitor.getTasks()).toEqual([]);
+        expect(log.log.mock.calls).toEqual([
+            ["warn", "Could not read the tasks", "Tasks", error],
+        ]);
     });
 
     test("an update that arrives while the list is read is kept", async () => {
