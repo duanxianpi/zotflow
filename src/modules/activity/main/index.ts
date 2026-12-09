@@ -4,4 +4,5 @@ export type {
     ActivityPage,
     ActivityPageProps,
     ActivitySlots,
+    PageStatus,
 } from "modules/activity/main/pages";

@@ -1,7 +1,7 @@
 /** SyncData: a page's data, read again on the updates of `SyncActivity`. */
 import { expect, test, vi } from "vitest";
 
-import { SyncData } from "modules/sync/main/ui/sync-data";
+import { SyncData } from "modules/sync/main/sync-data";
 
 import type { SyncActivity, SyncUpdate } from "modules/sync/main/sync-activity";
 

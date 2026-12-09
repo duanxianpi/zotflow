@@ -1,0 +1,762 @@
+/* The list and the open conflict, next to each other where there is room. */
+.zotflow-conflict-page {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.zotflow-conflict-page.has-list {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+}
+
+.zotflow-conflict-list-pane {
+    border-inline-end: 1px solid var(--zf-line);
+}
+
+/* "1 of 4" and the way to the next, where the list is not in sight. */
+.zotflow-conflict-step {
+    display: flex;
+    align-items: center;
+    font-size: var(--zf-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+/* The list */
+.zotflow-conflict-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 0 var(--zf-gutter);
+}
+
+button.zotflow-conflict-item {
+    --zf-pad: 10px 12px 10px 14px;
+    --icon-size: 16px;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+}
+
+:where(.zotflow-conflict-item) + button.zotflow-conflict-item {
+    border-top: 1px solid var(--zf-line);
+}
+
+.zotflow-conflict-item-kind {
+    align-self: flex-start;
+    height: 1.4em;
+    color: var(--zf-warn-text);
+}
+
+.zotflow-conflict-item-go {
+    --icon-size: 14px;
+    color: var(--text-faint);
+}
+
+.zotflow-conflict-item-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    line-height: 1.4;
+}
+
+.zotflow-conflict-item-text > span {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.has-list .zotflow-conflict-list {
+    padding: 0 10px;
+}
+
+.has-list .zotflow-conflict-library {
+    padding: 0 8px 4px;
+}
+
+.has-list .zotflow-conflict-items {
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.has-list button.zotflow-conflict-item {
+    --zf-pad: 8px;
+    margin-bottom: 1px;
+    border: 0;
+    border-radius: var(--zf-radius-s);
+}
+
+.has-list .zotflow-conflict-item-go {
+    display: none !important;
+}
+
+.has-list button.zotflow-conflict-item.is-selected {
+    --zf-press: color-mix(
+        in srgb,
+        var(--interactive-accent) calc(var(--zf-tint) + 1%),
+        transparent
+    );
+    background: var(--zf-press);
+}
+
+/* One conflict: what it is about */
+.zotflow-conflict-detail {
+    --zf-top: 14px;
+    display: flex;
+    flex-direction: column;
+    padding-block: var(--zf-top) 0;
+}
+
+.zotflow-conflict-detail > * {
+    flex: none;
+}
+
+.zotflow-conflict-title {
+    padding: 0 var(--zf-gutter);
+    overflow-wrap: anywhere;
+    font-size: var(--zf-title);
+    font-weight: 600;
+    line-height: 1.35;
+    text-wrap: balance;
+}
+
+.zotflow-conflict-meta {
+    --icon-size: 14px;
+    display: flex;
+    align-items: center;
+    padding: 0 var(--zf-gutter);
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+.zotflow-conflict-meta > button {
+    --icon-size: 14px;
+    --zf-size: 22px;
+    margin-block: -2px;
+}
+
+.zotflow-conflict-times {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    padding: 0 var(--zf-gutter);
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+.zotflow-conflict-banner {
+    --icon-size: 15px;
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin: 10px var(--zf-gutter) 14px;
+    padding: 9px 12px;
+    border-radius: var(--zf-radius-l);
+    background: color-mix(in srgb, var(--zf-warn) var(--zf-tint), transparent);
+    font-size: var(--zf-small);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.zotflow-conflict-banner svg {
+    margin-top: 1px;
+    color: var(--zf-warn-text);
+}
+
+.zotflow-conflict-banner strong {
+    display: block;
+    font-weight: 500;
+    color: var(--zf-warn-text);
+}
+
+/*
+ * What each side holds. Narrow: a card for each field, short values next to
+ * each other, long ones below each other, the result only where it is
+ * neither side's value.
+ */
+.zotflow-conflict-table {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 var(--zf-gutter) 16px;
+}
+
+.zotflow-conflict-head {
+    display: none;
+}
+
+.zotflow-conflict-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    overflow: hidden;
+    border: 1px solid var(--zf-edge);
+    border-radius: var(--zf-radius-l);
+}
+
+.zotflow-conflict-row.is-long {
+    grid-template-columns: 1fr;
+}
+
+.zotflow-conflict-field {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--zf-line);
+    background: var(--zf-fill);
+    font-size: var(--zf-small);
+    font-weight: 500;
+}
+
+.zotflow-conflict-field > small {
+    font-weight: 400;
+    color: var(--zf-warn-text);
+}
+
+.zotflow-conflict-cell {
+    display: flex;
+    min-width: 0;
+    font-size: var(--zf-read);
+}
+
+.zotflow-conflict-cell.can-choose {
+    cursor: pointer;
+}
+
+.zotflow-conflict-cell.is-remote {
+    border-inline-start: 1px solid var(--zf-line);
+}
+
+.is-long > .zotflow-conflict-cell.is-remote {
+    border-inline-start: 0;
+    border-top: 1px solid var(--zf-line);
+}
+
+/* The colour of a side, for everything in it. */
+.zotflow-conflict-detail .is-local {
+    --zf-side: var(--zf-local);
+    --zf-side-text: var(--zf-local-text);
+}
+
+.zotflow-conflict-detail .is-remote {
+    --zf-side: var(--zf-remote);
+    --zf-side-text: var(--zf-remote-text);
+}
+
+.zotflow-conflict-value {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 12px 9px;
+    transition: background-color 0.16s;
+}
+
+.is-kept > .zotflow-conflict-value {
+    background: color-mix(in srgb, var(--zf-side) var(--zf-tint), transparent);
+}
+
+.is-dropped .zotflow-conflict-text {
+    opacity: 0.62;
+}
+
+.zotflow-conflict-side {
+    --icon-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1px;
+    font-size: var(--zf-small);
+    color: var(--zf-side-text);
+}
+
+.zotflow-conflict-text {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+    user-select: text;
+    -webkit-user-select: text;
+    transition: opacity 0.16s;
+}
+
+.zotflow-conflict-text del {
+    color: var(--text-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+}
+
+.zotflow-conflict-text ins {
+    padding: 1px 0;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--zf-side) var(--zf-mark), transparent);
+    text-decoration: none;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.zotflow-conflict-none {
+    color: var(--text-muted);
+}
+
+.zotflow-conflict-loss {
+    color: var(--zf-bad-text);
+}
+
+button.zotflow-conflict-fold {
+    --zf-press: color-mix(in srgb, var(--text-normal) 14%, transparent);
+    --zf-pad: 0 7px;
+    position: relative;
+    display: inline-flex;
+    margin: 0 3px;
+    border-radius: 4px;
+    background: var(--zf-hover);
+    line-height: 1.2;
+}
+
+button.zotflow-conflict-fold::after {
+    content: "";
+    position: absolute;
+    inset: -13px -10px;
+}
+
+.zotflow-conflict-result {
+    display: none;
+    min-width: 0;
+    font-size: var(--zf-read);
+}
+
+.has-result > .zotflow-conflict-result {
+    display: block;
+    grid-column: 1 / -1;
+    padding: 7px 12px 9px;
+    border-top: 1px solid var(--zf-line);
+}
+
+.zotflow-conflict-source {
+    --icon-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--zf-small);
+    color: var(--zf-side-text, var(--text-muted));
+}
+
+.zotflow-conflict-source svg {
+    stroke-width: 2.25;
+}
+
+/* An item deleted with others: whose fields follow. */
+.zotflow-conflict-member > span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    padding: 6px 4px 0;
+    font-size: var(--zf-read);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.zotflow-conflict-member small {
+    font-weight: 400;
+}
+
+.zotflow-conflict-no-fields {
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+/* The changes that merge on their own. */
+.zotflow-conflict-merged {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.zotflow-conflict-merged > button {
+    --zf-press: none;
+    --zf-pad: 0 2px;
+    --icon-size: 14px;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: var(--zf-row);
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+.zotflow-conflict-merged > button:hover {
+    color: var(--text-normal);
+}
+
+.zotflow-conflict-merged > button svg {
+    transition: transform 0.15s;
+}
+
+.zotflow-conflict-merged > button.is-open svg {
+    transform: rotate(90deg);
+}
+
+/* The decision stays in sight below what scrolls. */
+.zotflow-conflict-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(84px, 0.8fr);
+    gap: 7px 8px;
+    margin-top: auto;
+    padding: 8px var(--zf-gutter) max(12px, var(--zf-safe-bottom, 0px));
+    border-top: 1px solid var(--zf-line);
+    background: var(--background-primary);
+}
+
+.zotflow-conflict-foot-text {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 20px;
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+.zotflow-conflict-foot-text > :last-child:not(:first-child) {
+    margin-inline-start: auto;
+}
+
+.zotflow-conflict-counts {
+    display: flex;
+    flex: none;
+    gap: 9px;
+}
+
+.zotflow-conflict-all {
+    --checkbox-size: 15px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    line-height: 1.3;
+    color: var(--text-normal);
+    cursor: pointer;
+}
+
+.zotflow-conflict-all::after {
+    content: "";
+    position: absolute;
+    inset: calc((20px - var(--zf-tap)) / 2) -6px;
+}
+
+.zotflow-conflict-choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+button.zotflow-conflict-choice {
+    --zf-pad: 0 4px;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 44px;
+    border: 1px solid var(--zf-edge);
+    border-radius: var(--zf-radius);
+    font-size: 13px;
+    line-height: 1.35;
+    text-align: center;
+    transition:
+        background-color 0.16s,
+        border-color 0.16s;
+}
+
+button.zotflow-conflict-choice[disabled] {
+    color: var(--text-faint);
+}
+
+button.zotflow-conflict-choice[aria-checked="true"] {
+    --zf-press: color-mix(in srgb, var(--zf-side) var(--zf-tint), transparent);
+    border-color: color-mix(in srgb, var(--zf-side) 60%, transparent);
+    background: var(--zf-press);
+    color: var(--zf-side-text);
+}
+
+.zotflow-conflict-go {
+    display: flex;
+}
+
+.zotflow-conflict-go > button {
+    flex: 1;
+    min-height: 44px;
+    border-radius: var(--zf-radius);
+    font-size: 13px;
+}
+
+/*
+ * Wide (ConflictDetail measures it): four columns, and each choice below the
+ * column it keeps.
+ */
+.is-wide > .zotflow-conflict-table,
+.is-wide > .zotflow-conflict-foot {
+    --zf-columns: minmax(92px, 0.6fr) minmax(0, 1fr) minmax(0, 1fr)
+        minmax(0, 1fr);
+}
+
+.is-wide > .zotflow-conflict-table {
+    gap: 0;
+    border: 1px solid var(--zf-edge);
+    border-radius: var(--zf-radius-l);
+}
+
+.is-wide .zotflow-conflict-head {
+    position: sticky;
+    top: calc(-1 * var(--zf-top));
+    z-index: 1;
+    display: grid;
+    grid-template-columns: var(--zf-columns);
+    align-items: center;
+    border-radius: var(--zf-radius-l) var(--zf-radius-l) 0 0;
+    background: var(--zf-fill);
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+.zotflow-conflict-head > span {
+    padding: 7px 12px;
+}
+
+.zotflow-conflict-head > span:first-child {
+    padding-inline-start: 14px;
+}
+
+.zotflow-conflict-head > .is-local,
+.zotflow-conflict-head > .is-remote {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 7px;
+    white-space: nowrap;
+}
+
+.zotflow-conflict-head > .is-local::before,
+.zotflow-conflict-head > .is-remote::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--zf-side);
+}
+
+/* When that side was changed, on a line of its own. */
+.zotflow-conflict-head small {
+    flex: 0 0 calc(100% - 13px);
+    margin-inline-start: 13px;
+}
+
+.zotflow-conflict-head small:empty {
+    display: none;
+}
+
+.is-wide .zotflow-conflict-row {
+    grid-template-columns: var(--zf-columns);
+    overflow: visible;
+    border: 0;
+    border-top: 1px solid var(--zf-line);
+    border-radius: 0;
+}
+
+.is-wide .zotflow-conflict-field {
+    grid-column: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 1px;
+    min-width: 0;
+    padding: 9px 6px 9px calc(14px + 14px * var(--zf-depth, 0));
+    border: 0;
+    background: none;
+    overflow-wrap: anywhere;
+}
+
+.is-wide .zotflow-conflict-side {
+    display: none;
+}
+
+.is-wide .zotflow-conflict-row > .zotflow-conflict-cell {
+    padding: 3px;
+    border: 0;
+}
+
+.is-wide .zotflow-conflict-value {
+    padding: 6px 9px;
+    border: 1px solid transparent;
+    border-radius: var(--zf-radius-s);
+}
+
+.is-wide .is-kept > .zotflow-conflict-value {
+    border-color: color-mix(in srgb, var(--zf-side) 45%, transparent);
+    background: color-mix(
+        in srgb,
+        var(--zf-side) calc(var(--zf-tint) - 2%),
+        transparent
+    );
+}
+
+.is-wide .zotflow-conflict-result {
+    display: block;
+    grid-column: auto;
+    padding: 10px 12px;
+    border: 0;
+}
+
+.is-wide .zotflow-conflict-text {
+    font-family: var(--font-monospace);
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.is-wide .zotflow-conflict-member {
+    border-top: 1px solid var(--zf-line);
+    background: var(--zf-fill);
+}
+
+.is-wide .zotflow-conflict-member > span {
+    padding: 7px 14px 7px calc(14px + 14px * var(--zf-depth, 0));
+    font-size: var(--zf-small);
+}
+
+.is-wide .zotflow-conflict-no-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr);
+    border-top: 1px solid var(--zf-line);
+}
+
+.is-wide .zotflow-conflict-no-fields > span {
+    padding: 10px 14px;
+}
+
+.is-wide .zotflow-conflict-merged {
+    gap: 0;
+    border-top: 1px solid var(--zf-line);
+}
+
+.is-wide .zotflow-conflict-merged > button {
+    --zf-pad: 0 12px;
+}
+
+.is-wide > .zotflow-conflict-foot {
+    grid-template-columns: var(--zf-columns);
+    gap: 0;
+    align-items: center;
+    padding-block: 10px max(10px, var(--zf-safe-bottom, 0px));
+}
+
+.is-wide .zotflow-conflict-foot-text {
+    grid-column: auto;
+    padding-inline-end: 8px;
+}
+
+.is-wide .zotflow-conflict-choices {
+    grid-column: span 2;
+    gap: 6px;
+    padding: 0 3px;
+}
+
+.is-wide button.zotflow-conflict-choice {
+    --zf-pad: 6px 11px;
+    justify-content: flex-start;
+    min-height: 46px;
+    font-size: var(--zf-label);
+    text-align: start;
+}
+
+.is-wide button.zotflow-conflict-choice[aria-checked="true"] {
+    color: inherit;
+}
+
+.is-wide .zotflow-conflict-choice small {
+    display: block;
+    line-height: 1.35;
+}
+
+/* The circle of a radio button. */
+.is-wide button.zotflow-conflict-choice::before {
+    content: "";
+    flex: none;
+    box-sizing: border-box;
+    width: 15px;
+    height: 15px;
+    border: 1.5px solid var(--text-faint);
+    border-radius: 50%;
+    transition: border-width 0.12s;
+}
+
+.is-wide button.zotflow-conflict-choice[aria-checked="true"]::before {
+    border: 4.5px solid var(--zf-side);
+}
+
+.is-wide .zotflow-conflict-go {
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding-inline-start: 10px;
+}
+
+.is-wide .zotflow-conflict-go > button {
+    --zf-pad: 0 16px;
+    flex: none;
+    min-height: max(32px, calc(var(--zf-tap) - 4px));
+    border-radius: var(--zf-radius-s);
+}
+
+@container zotflow-scroll (max-width: 720px) {
+    .is-wide .zotflow-conflict-go {
+        gap: 8px;
+    }
+
+    .is-wide .zotflow-conflict-counts {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .is-wide button.zotflow-conflict-choice {
+        --zf-pad: 6px 9px;
+        gap: 8px;
+    }
+}
+
+/* A phone on its side: as little above and below the table as possible. */
+@container zotflow-surface (max-height: 479px) {
+    .zotflow-conflict-detail {
+        --zf-top: 8px;
+    }
+
+    .zotflow-conflict-banner {
+        margin-block: 6px 8px;
+        padding-block: 5px;
+    }
+
+    .zotflow-conflict-banner strong {
+        display: inline;
+        margin-inline-end: 6px;
+    }
+
+    .is-wide > .zotflow-conflict-foot {
+        padding-block: 6px max(6px, calc(var(--zf-safe-bottom, 0px) / 2));
+    }
+
+    .is-wide button.zotflow-conflict-choice {
+        --zf-pad: 2px 9px;
+        min-height: 44px;
+    }
+}

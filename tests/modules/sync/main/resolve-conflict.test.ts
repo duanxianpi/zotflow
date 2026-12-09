@@ -4,7 +4,6 @@
  */
 import { describe, expect, test, vi } from "vitest";
 
-import { choiceKey, groupConflicts } from "modules/sync/main/ui/ConflictPanel";
 import { resolveConflict } from "modules/sync/main/resolve-conflict";
 
 import type { SyncActivity } from "modules/sync/main/sync-activity";
@@ -104,13 +103,4 @@ describe("resolveConflict", () => {
         expect(await run()).toBe(false);
         expect(notices()).toEqual(["error"]);
     });
-});
-
-test("a choice does not outlive the conflict becoming another kind", () => {
-    const key = (c: Partial<ConflictItemInfo>) =>
-        choiceKey(groupConflicts([{ ...entry, ...c }])[0]!);
-
-    expect(key({ title: "renamed" })).toBe(key({}));
-    expect(key({ kind: "changed", group: undefined })).not.toBe(key({}));
-    expect(key({ group: "GRANDPA1" })).not.toBe(key({}));
 });

@@ -1,0 +1,126 @@
+/* What pages are made of. Each needs a .zotflow-surface around it. */
+
+button.zotflow-btn {
+    --zf-pad: 0 12px;
+    --icon-size: 14px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: none;
+    min-height: 30px;
+    border: 1px solid var(--zf-edge);
+    border-radius: var(--zf-radius-s);
+    background: var(--background-primary);
+    font-size: var(--zf-small);
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 0.15s;
+}
+
+/* Small to look at, large enough to touch. */
+button.zotflow-btn::after {
+    content: "";
+    position: absolute;
+    inset: calc((30px - var(--zf-tap)) / 2) -6px;
+}
+
+button.zotflow-btn.is-main {
+    --zf-press: color-mix(
+        in srgb,
+        var(--interactive-accent) 90%,
+        var(--background-primary)
+    );
+    border-color: transparent;
+    background: var(--interactive-accent);
+    color: var(--text-on-accent);
+}
+
+button.zotflow-btn[disabled] {
+    --zf-press: var(--zf-hover);
+    border-color: transparent;
+    background: var(--zf-hover);
+    color: var(--text-muted);
+}
+
+/* --zf-size is what shows; it can be touched on all of --zf-tap. */
+button.zotflow-icon-btn {
+    --icon-size: 16px;
+    --zf-size: 30px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--zf-size);
+    height: var(--zf-size);
+    margin: calc((var(--zf-tap) - var(--zf-size)) / 2);
+    border-radius: var(--zf-radius-s);
+    color: var(--text-muted);
+}
+
+button.zotflow-icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--zf-size) - var(--zf-tap)) / 2);
+}
+
+button.zotflow-icon-btn[disabled] {
+    opacity: 0.35;
+}
+
+@media (hover: hover) {
+    button.zotflow-icon-btn:not([disabled]):hover {
+        color: var(--text-normal);
+    }
+}
+
+/* Rows that belong together. */
+.zotflow-card {
+    overflow: hidden;
+    border: 1px solid var(--zf-line);
+    border-radius: var(--zf-radius-l);
+    background: var(--zf-fill);
+}
+
+/* The name of a group of rows. */
+.zotflow-group-name {
+    padding: 0 4px 6px;
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+/* Something waits for the user: how many. */
+.zotflow-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: color-mix(
+        in srgb,
+        var(--zf-warn) calc(var(--zf-tint) + 9%),
+        transparent
+    );
+    color: var(--zf-warn-text);
+    font-size: var(--zf-small);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Instead of a page's content: nothing there, not read yet, or why not. */
+.zotflow-message {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0 var(--zf-gutter) 16px;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+.zotflow-message.is-error {
+    color: var(--zf-bad-text);
+}

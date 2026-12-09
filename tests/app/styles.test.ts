@@ -17,20 +17,8 @@ const INDEX = "app/main/styles.css";
 const PREFIXES: Record<string, string[]> = {
     activity: ["ac"],
     convert: ["span-link"],
-    sync: ["sync", "conflict", "conflicts", "field-diff", "diff"],
-    tasks: ["tasks", "task", "history", "status"],
+    sync: ["sync", "conflict"],
 };
-
-/**
- * Stylesheets that still lay out by device or window. They change with the
- * Activity Center's new shell; add none.
- */
-const BY_DEVICE = [
-    "modules/activity/main/ui/styles.css",
-    "modules/sync/main/ui/conflicts.css",
-    "modules/sync/main/ui/sync-view.css",
-    "modules/tasks/main/ui/styles.css",
-];
 
 function files(pattern: RegExp): string[] {
     return fs
@@ -134,6 +122,18 @@ describe("styles", () => {
         expect(missing).toEqual([]);
     });
 
+    it("has a window at the same size in CSS and in code", () => {
+        const query = /const WINDOW = "([^"]+)"/.exec(
+            read("ui-kit/PageModal.ts"),
+        )?.[1];
+        const queries = [
+            ...css("ui-kit/surface.css").matchAll(
+                /@media ([^{]*width[^{]*) \{/g,
+            ),
+        ].map((match) => match[1]);
+        expect(new Set(queries)).toEqual(new Set([query]));
+    });
+
     it("lays modules out by their container, not by device or window", () => {
         const byDevice = sheets
             .filter((file) => file.startsWith("modules/"))
@@ -142,6 +142,6 @@ describe("styles", () => {
                     css(file),
                 ),
             );
-        expect(byDevice).toEqual(BY_DEVICE);
+        expect(byDevice).toEqual([]);
     });
 });

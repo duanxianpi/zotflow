@@ -4,9 +4,12 @@
  * them. tests/app/styles.test.ts checks that no file is missing.
  */
 @import "../../ui-kit/styles.css";
+@import "../../ui-kit/surface.css";
+@import "../../ui-kit/controls.css";
 @import "./notifier.css";
 @import "../../modules/activity/main/ui/styles.css";
 @import "../../modules/convert/main/ui/styles.css";
-@import "../../modules/sync/main/ui/sync-view.css";
-@import "../../modules/sync/main/ui/conflicts.css";
+@import "../../modules/sync/main/ui/sync-page.css";
+@import "../../modules/sync/main/ui/conflicts-page.css";
+@import "../../modules/sync/main/ui/conflict-details-modal.css";
 @import "../../modules/tasks/main/ui/styles.css";

@@ -54,7 +54,7 @@ export async function resolveConflict(
         sync.log.log(
             "info",
             `Conflict resolved (${action}): ${key}`,
-            "ConflictsView",
+            "Conflicts",
         );
         sync.notify.notify(
             "success",
@@ -63,7 +63,7 @@ export async function resolveConflict(
         await reload();
         return true;
     } catch (e) {
-        sync.log.log("error", "Conflict resolution failed", "ConflictsView", e);
+        sync.log.log("error", "Conflict resolution failed", "Conflicts", e);
         sync.notify.notify("error", "Failed to resolve conflict.");
         return false;
     }

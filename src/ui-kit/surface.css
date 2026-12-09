@@ -1,0 +1,351 @@
+/*
+ * A ZotFlow page: its own type, spacing and corners, on the theme's colours
+ * and fonts. Only this file and controls.css may ask for the device
+ * (.is-mobile); modules ask for the width of their container.
+ *
+ * Four text sizes: --zf-title for the names of pages and items (600),
+ * --zf-label for rows and buttons, --zf-read for text to compare and
+ * --zf-small for what explains. Regular weight, but for buttons, field names
+ * and the heading of a block (500). Colour and space do the rest.
+ */
+.zotflow-surface {
+    --zf-title: 14px;
+    --zf-label: 13px;
+    --zf-read: 12px;
+    --zf-small: 12px;
+    /* The smallest thing to click, the height of a row, the side margins. */
+    --zf-tap: 30px;
+    --zf-row: 32px;
+    --zf-gutter: 20px;
+    --zf-radius-s: 6px;
+    --zf-radius: 8px;
+    --zf-radius-l: 10px;
+
+    --zf-line: color-mix(in srgb, var(--text-normal) 8%, transparent);
+    --zf-edge: color-mix(in srgb, var(--text-normal) 11%, transparent);
+    --zf-fill: color-mix(
+        in srgb,
+        var(--text-normal) 3%,
+        var(--background-primary)
+    );
+    --zf-hover: color-mix(in srgb, var(--text-normal) 7%, transparent);
+
+    /*
+     * Blue is this device, green is Zotero, orange waits for the user, red
+     * failed or will be lost. The -text ones are for text and icons; a tint
+     * is how much of a colour lies behind text, a mark behind changed words.
+     */
+    --zf-tint: 9%;
+    --zf-mark: 20%;
+    --zf-accent-text: color-mix(
+        in srgb,
+        var(--interactive-accent) 88%,
+        var(--text-normal)
+    );
+    --zf-local: var(--color-blue);
+    --zf-local-text: color-mix(
+        in srgb,
+        var(--zf-local) 82%,
+        var(--text-normal)
+    );
+    --zf-remote: var(--color-green);
+    --zf-remote-text: color-mix(
+        in srgb,
+        var(--zf-remote) 62%,
+        var(--text-normal)
+    );
+    --zf-warn: var(--color-orange);
+    --zf-warn-text: color-mix(in srgb, var(--zf-warn) 72%, var(--text-normal));
+    --zf-bad-text: color-mix(in srgb, var(--color-red) 85%, var(--text-normal));
+
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    container: zotflow-surface / size;
+    background: var(--background-primary);
+    color: var(--text-normal);
+    font-family: var(--font-interface);
+    font-size: var(--zf-label);
+    font-weight: 400;
+    line-height: 1.45;
+    text-align: start;
+}
+
+.theme-dark .zotflow-surface {
+    --zf-fill: color-mix(
+        in srgb,
+        var(--text-normal) 5%,
+        var(--background-primary)
+    );
+    --zf-tint: 15%;
+    --zf-mark: 32%;
+    --zf-accent-text: color-mix(
+        in srgb,
+        var(--interactive-accent) 65%,
+        var(--text-normal)
+    );
+}
+
+.is-mobile .zotflow-surface {
+    --zf-title: 15px;
+    --zf-label: 14px;
+    --zf-read: 13px;
+    --zf-tap: 44px;
+    --zf-row: 44px;
+    --zf-gutter: 16px;
+}
+
+/* Obsidian's look for text elements. As weak as its own rules. */
+:where(.zotflow-surface) :is(h1, h2, h3, p) {
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    letter-spacing: normal;
+}
+
+:where(.zotflow-surface) small {
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+}
+
+/*
+ * Obsidian's look for buttons. These rules are as strong as Obsidian's, so a
+ * class for a button is written `button.zotflow-…`. Its padding goes in
+ * --zf-pad: Obsidian's own for tablets is stronger than one class.
+ *
+ * Under the pointer or a finger its background is --zf-press. Obsidian marks
+ * a tapped button .mobile-tap and turns it grey, whatever colour it has: one
+ * with a colour of its own says what it becomes.
+ */
+.zotflow-surface button {
+    display: flex;
+    justify-content: flex-start;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    text-align: start;
+    white-space: normal;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.zotflow-surface.zotflow-surface button {
+    padding: var(--zf-pad, 0);
+}
+
+.zotflow-surface.zotflow-surface button.mobile-tap {
+    background: var(--zf-press, var(--zf-hover));
+    box-shadow: none;
+}
+
+@media (hover: hover) {
+    .zotflow-surface.zotflow-surface button:hover {
+        background: var(--zf-press, var(--zf-hover));
+        box-shadow: none;
+    }
+}
+
+.zotflow-surface button[disabled] {
+    --zf-press: none;
+    cursor: default;
+    opacity: 1;
+}
+
+.zotflow-surface button:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+/* One column of the page: a bar, and what scrolls below it. */
+.zotflow-pane {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.zotflow-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    padding: 0 12px 0 var(--zf-gutter);
+    border-bottom: 1px solid var(--zf-line);
+}
+
+.zotflow-bar-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--zf-title);
+    font-weight: 600;
+}
+
+.zotflow-bar-end {
+    display: flex;
+    flex: none;
+    margin-inline-start: auto;
+}
+
+/* With a way back, or on a screen of its own, the title is in the middle. */
+.zotflow-bar.is-centered {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    padding-inline: 6px;
+}
+
+.zotflow-bar.is-centered > .zotflow-bar-title,
+.zotflow-bar.is-centered > .zotflow-bar-middle {
+    grid-area: 1 / 2;
+}
+
+.zotflow-bar.is-centered > .zotflow-bar-end {
+    grid-area: 1 / 3;
+}
+
+/* As large as the button that closes, and as far from its edge. */
+button.zotflow-bar-back {
+    --icon-size: 18px;
+    --zf-pad: 0 6px;
+    position: relative;
+    grid-area: 1 / 1;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 30px;
+    margin-inline-start: calc((var(--zf-tap) - 30px) / 2);
+    border-radius: var(--zf-radius-s);
+    color: var(--zf-accent-text);
+}
+
+button.zotflow-bar-back::after {
+    content: "";
+    position: absolute;
+    inset: calc((30px - var(--zf-tap)) / 2);
+}
+
+/* What scrolls. Modules lay out by its width: `@container zotflow-scroll`. */
+.zotflow-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    container: zotflow-scroll / inline-size;
+    padding: 16px 0 max(24px, var(--zf-safe-bottom, 0px));
+}
+
+@container zotflow-surface (max-height: 479px) {
+    .zotflow-bar {
+        min-height: 44px;
+    }
+}
+
+/*
+ * The modal around a page (PageModal). It fills the screen, or Obsidian's
+ * window, below what is on top there (--zf-above), with small corners; with
+ * nothing above it there is nothing to see behind them: square. The line
+ * marks the edge in dark themes, where both sides are black.
+ */
+.modal.zotflow-page-modal {
+    --zf-above: var(--safe-area-inset-top, 0px);
+    --zf-safe-bottom: var(--safe-area-inset-bottom, 0px);
+    --zf-corner: min(12px, var(--zf-above));
+    position: fixed;
+    inset: var(--zf-above) 0 0;
+    display: flex;
+    flex-direction: column;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    padding: 0 var(--safe-area-inset-right, 0px) 0
+        var(--safe-area-inset-left, 0px);
+    overflow: hidden;
+    border: solid var(--background-modifier-border);
+    border-width: min(1px, var(--zf-corner)) 0 0;
+    border-radius: var(--zf-corner) var(--zf-corner) 0 0;
+    background: var(--background-primary);
+    box-shadow: none;
+    transform: none;
+}
+
+/*
+ * The desktop's window buttons are above every page, and the bar they are in
+ * moves the window: in the tabs' row, or in a title bar Obsidian draws. The
+ * system's own title bar is outside.
+ */
+.is-frameless:not(.is-mobile, .is-fullscreen) .modal.zotflow-page-modal {
+    --zf-above: var(--titlebar-height, 30px);
+}
+
+.is-hidden-frameless:not(.is-mobile, .is-fullscreen)
+    .modal.zotflow-page-modal.zotflow-page-modal {
+    --zf-above: var(--header-height, 40px);
+}
+
+/* With room around it, it is a window: on a tablet as on the desktop. */
+@media (min-width: 1000px) and (min-height: 700px) {
+    .modal.zotflow-page-modal {
+        --zf-safe-bottom: 0px;
+        position: relative;
+        inset: auto;
+        width: min(1200px, 94vw);
+        height: min(780px, 90vh);
+        padding: 0;
+        border-width: 1px;
+        border-radius: 12px;
+        box-shadow: var(--shadow-l);
+    }
+}
+
+/* The page has its own bar. Obsidian shows these again on phones. */
+body .modal.zotflow-page-modal > .modal-header,
+body .modal.zotflow-page-modal > .modal-header-button,
+body .modal.zotflow-page-modal > .modal-close-button {
+    display: none !important;
+}
+
+.modal.zotflow-page-modal > .modal-content {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+/* Where it fills the screen, what opens moves in; a window just changes. */
+@media (prefers-reduced-motion: no-preference) {
+    .zotflow-pane.is-in {
+        animation: zotflow-pane-in 0.18s ease-out;
+    }
+}
+
+@media (min-width: 1000px) and (min-height: 700px) {
+    .zotflow-pane.is-in {
+        animation: none;
+    }
+}
+
+@keyframes zotflow-pane-in {
+    from {
+        opacity: 0;
+        transform: translateX(14px);
+    }
+}

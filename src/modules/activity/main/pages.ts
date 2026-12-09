@@ -9,6 +9,16 @@ export interface ActivityPageProps {
     open: (pageId: string) => void;
 }
 
+/** What the list of pages says about one of them. */
+export interface PageStatus {
+    /** How many things wait for the user. */
+    waiting?: number;
+    /** A few words where the list has the screen to itself: "2 running". */
+    note?: string;
+    /** The same in the sidebar, where there is room for a number: "2". */
+    short?: string;
+}
+
 /**
  * One page of the Activity Center. A module registers its pages through
  * `ctx.activity`; the host never imports the modules that fill it
@@ -22,18 +32,26 @@ export interface ActivityPage {
     /** An Obsidian (Lucide) icon id. */
     icon: string;
     /**
-     * A React hook giving the tab's badge count (0: none). The host calls
-     * it while the Activity Center is open, on every page, so it stays
-     * current while the page is not shown.
+     * Called when the Activity Center opens, on whichever page; what it
+     * returns, when it closes. To keep current what `useStatus` and
+     * `Glance` show.
      */
-    useBadge?: () => number;
+    whileOpen?: () => () => void;
+    /** A React hook: the page's status in the list of pages. */
+    useStatus?: () => PageStatus;
+    /**
+     * The state of things at a glance, next to the list of pages: above it
+     * where it has the screen to itself (`home`), below it in the sidebar.
+     */
+    Glance?: ComponentType<{ place: "home" | "sidebar" }>;
+    /** The page: a `Page` (ui-kit), or panes with bars of their own. */
     Component: ComponentType<ActivityPageProps>;
 }
 
 /** Where features add Activity Center pages (`ctx.activity`). */
 export interface ActivitySlots {
     register(page: ActivityPage): Disposable;
-    /** Open the Activity Center, on `pageId` or the first page. */
+    /** Open the Activity Center, on `pageId` or where it was closed. */
     open(pageId?: string): void;
 }
 
@@ -76,4 +94,28 @@ export class ActivityPages {
         );
         for (const listener of [...this.listeners]) listener();
     }
+}
+
+/**
+ * The page that is open, by id; undefined for the list of pages. Kept when
+ * the Activity Center closes, so that it opens again where it was.
+ */
+export class OpenPage {
+    private id: string | undefined;
+    private readonly listeners = new Set<() => void>();
+
+    readonly get = (): string | undefined => this.id;
+
+    readonly subscribe = (listener: () => void): (() => void) => {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
+    };
+
+    readonly set = (id: string | undefined): void => {
+        if (id === this.id) return;
+        this.id = id;
+        for (const listener of [...this.listeners]) listener();
+    };
 }

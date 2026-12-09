@@ -1,8 +1,5 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
-
 import { Loader } from "common/loader";
 
-import type { Loaded } from "common/loader";
 import type { SyncActivity, SyncUpdate } from "modules/sync/main/sync-activity";
 
 export interface SyncDataOptions<T> {
@@ -48,17 +45,4 @@ export class SyncData<T> {
         );
         return () => subscription.dispose();
     }
-}
-
-/** `SyncData` while the component is there. Give it `options` that stay the same. */
-export function useSyncData<T>(
-    sync: SyncActivity,
-    options: SyncDataOptions<T>,
-): { loaded: Loaded<T>; refresh: SyncData<T>["refresh"] } {
-    const data = useMemo(() => new SyncData(sync, options), [sync, options]);
-    useEffect(() => data.follow(), [data]);
-    return {
-        loaded: useSyncExternalStore(data.loader.subscribe, data.loader.get),
-        refresh: useMemo(() => data.refresh.bind(data), [data]),
-    };
 }

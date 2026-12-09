@@ -1,5 +1,5 @@
 import { ActivityCenterModal } from "modules/activity/main/ui/modal";
-import { ActivityPages } from "modules/activity/main/pages";
+import { ActivityPages, OpenPage } from "modules/activity/main/pages";
 
 import type { App } from "obsidian";
 import type { ActivityPage, ActivitySlots } from "modules/activity/main/pages";
@@ -11,6 +11,7 @@ import type { Disposable } from "common/lifecycle";
  */
 export class ActivityHost implements ActivitySlots, Disposable {
     readonly pages = new ActivityPages();
+    private readonly openPage = new OpenPage();
     private modal: ActivityCenterModal | undefined;
 
     constructor(private readonly app: App) {}
@@ -20,16 +21,20 @@ export class ActivityHost implements ActivitySlots, Disposable {
     }
 
     open(pageId?: string): void {
-        if (this.modal?.opened) {
-            this.modal.show(pageId);
-            return;
-        }
-        this.modal = new ActivityCenterModal(this.app, this.pages, pageId);
+        if (pageId !== undefined) this.openPage.set(pageId);
+        if (this.modal?.opened) return;
+        // It may still slide out.
+        this.modal?.closeNow();
+        this.modal = new ActivityCenterModal(
+            this.app,
+            this.pages,
+            this.openPage,
+        );
         this.modal.open();
     }
 
     dispose(): void {
-        this.modal?.close();
+        this.modal?.closeNow();
         this.modal = undefined;
     }
 }

@@ -31,7 +31,8 @@ describe("diffText", () => {
             diffText("alpha\nbeta", "alpha\ngamma", { lines: true }),
         ).toEqual([
             { type: "same", text: "alpha\n" },
-            { type: "del", text: "beta" },
+            // With its break, so that the new entry is on a line of its own.
+            { type: "del", text: "beta\n" },
             { type: "add", text: "gamma" },
         ]);
     });
@@ -121,5 +122,38 @@ describe("diffText", () => {
                 .map((s) => s.text)
                 .join(""),
         ).toBe(after);
+    });
+});
+
+describe("the last line", () => {
+    test.each<[string, { lines?: boolean }]>([
+        ["of a list", { lines: true }],
+        ["of a text", {}],
+    ])("%s is unchanged when lines follow it", (_what, options) => {
+        expect(diffText("one", "one\ntwo", options)).toEqual([
+            { type: "same", text: "one\n" },
+            { type: "add", text: "two" },
+        ]);
+        expect(diffText("one\ntwo", "one", options)).toEqual([
+            { type: "same", text: "one\n" },
+            { type: "del", text: "two" },
+        ]);
+    });
+
+    test("edited together with its text shows only the edit", () => {
+        expect(
+            diffText("first\nthe last line here", "first\nthe last row here"),
+        ).toEqual([
+            { type: "same", text: "first\nthe last " },
+            { type: "del", text: "line" },
+            { type: "add", text: "row" },
+            { type: "same", text: " here" },
+        ]);
+    });
+
+    test("an empty value has no line to remove", () => {
+        expect(diffText("", "one\ntwo", { lines: true })).toEqual([
+            { type: "add", text: "one\ntwo" },
+        ]);
     });
 });

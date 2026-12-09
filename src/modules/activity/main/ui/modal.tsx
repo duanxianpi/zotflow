@@ -1,33 +1,37 @@
 import React from "react";
 
 import { ActivityCenter } from "modules/activity/main/ui/ActivityCenter";
-import { ReactModal } from "ui-kit/ReactModal";
+import { PageModal } from "ui-kit/PageModal";
 
 import type { App } from "obsidian";
 import type { ReactNode } from "react";
-import type { ActivityPages } from "modules/activity/main/pages";
+import type { ActivityPages, OpenPage } from "modules/activity/main/pages";
 
 /** The Activity Center in an Obsidian modal. */
-export class ActivityCenterModal extends ReactModal {
-    private requested: { pageId: string | undefined };
+export class ActivityCenterModal extends PageModal {
+    /** Set by the Activity Center: it knows its levels at its present size. */
+    private readonly goUp = { current: () => false };
 
     constructor(
         app: App,
         private readonly pages: ActivityPages,
-        pageId?: string,
+        private readonly openPage: OpenPage,
     ) {
-        super(app, "ZotFlow Activity Center", "mod-zotflow-ac");
-        this.requested = { pageId };
+        super(app, "ZotFlow Activity Center");
     }
 
-    /** Switch the open modal to `pageId`. */
-    show(pageId: string | undefined): void {
-        // A new object, so the host sees a request even for the same page.
-        this.requested = { pageId };
-        this.render();
+    protected up(): boolean {
+        return this.goUp.current();
     }
 
     protected content(): ReactNode {
-        return <ActivityCenter pages={this.pages} requested={this.requested} />;
+        return (
+            <ActivityCenter
+                pages={this.pages}
+                openPage={this.openPage}
+                goUp={this.goUp}
+                close={() => this.close()}
+            />
+        );
     }
 }

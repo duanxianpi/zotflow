@@ -24,16 +24,36 @@ export const DEVICES = {
     split: { size: [507, 1180], mobile: true },
     tablet: { size: [820, 1180], mobile: true, then: "split" },
     "tablet-landscape": { size: [1180, 820], mobile: true },
-    desktop: { size: [1440, 900], mobile: false, dark: true },
+    desktop: {
+        size: [1440, 900],
+        mobile: false,
+        dark: true,
+        then: "desktop-narrow",
+    },
+    "desktop-narrow": { size: [640, 700], mobile: false },
 };
 
 /** What these shots know of the Activity Center's markup. */
 const UI = {
-    modal: ".mod-zotflow-ac",
-    tab: ".mod-zotflow-ac .zotflow-ac-tab",
-    loading: ".mod-zotflow-ac .zotflow-spin",
-    conflict: ".mod-zotflow-ac .zotflow-conflict-item",
+    modal: ".zotflow-page-modal",
+    page: ".zotflow-ac-page",
+    pageName: ".zotflow-ac-page-name",
+    sidebar: ".zotflow-ac-sidebar",
+    back: ".zotflow-bar-back",
+    loading: ".zotflow-page-modal [aria-busy=true]",
+    conflict: ".zotflow-conflict-item",
+    choice: ".zotflow-conflict-choice",
+    allFields: ".zotflow-conflict-all",
 };
+
+/** States of the made-up conflicts (dev/ui-review/activity-example.ts), by place in the list. */
+const CONFLICTS = [
+    { title: "A conflict", at: 0 },
+    { title: "Keep Local for all fields", at: 0, choose: 0, all: true },
+    { title: "Deleted here, Zotero chosen", at: 1, choose: 1 },
+    { title: "Only one side is possible", at: 2 },
+    { title: "Deleted with others, Zotero chosen", at: 4, choose: 1 },
+];
 
 const OUT = join(LOCAL_DIR, "ui-shots");
 
@@ -99,6 +119,9 @@ export async function takeShots(h, names) {
         }
     };
     const shoot = async (title, device, note = "") => {
+        // Nothing is hovered on a phone.
+        await page.mouse.move(0, 0);
+        await sleep(200);
         const file = `${String(shots.length + 1).padStart(2, "0")}-${slug(title)}-${device}${note && `-${slug(note)}`}.png`;
         await page.screenshot({ path: join(OUT, file) });
         shots.push({
@@ -141,25 +164,57 @@ export async function takeShots(h, names) {
                 await sleep(400);
             };
 
-            await run(`${pluginId()}:open-activity-center`);
-            const tabs = page.locator(UI.tab);
-            for (let i = 0; i < (await tabs.count()); i++) {
-                await tabs.nth(i).click();
+            const back = async () => {
+                if (await page.locator(UI.sidebar).count()) return;
+                await page.locator(UI.back).click();
+                await sleep(300);
+            };
+            const pages = async (prefix) => {
                 await settled();
-                await shootBoth((await tabs.nth(i).textContent()).trim());
-            }
+                if (!(await page.locator(UI.sidebar).count()))
+                    await shootBoth(`${prefix}First screen`);
+                const rows = page.locator(UI.page);
+                for (let i = 0; i < (await rows.count()); i++) {
+                    const name = await rows
+                        .nth(i)
+                        .locator(UI.pageName)
+                        .textContent();
+                    await rows.nth(i).click();
+                    await settled();
+                    await shootBoth(prefix + name);
+                    await back();
+                }
+            };
+
+            await run(`${pluginId()}:open-activity-center`);
+            await pages("Test vault: ");
             await close();
 
-            await run(`${UI_REVIEW_ID}:conflicts-page`);
+            await run(`${UI_REVIEW_ID}:activity-example`);
+            await pages("");
+            await page.locator(UI.page).nth(1).click();
             await settled();
-            await shootBoth("Made-up conflicts");
-            await page.locator(UI.conflict).first().click();
-            await settled();
-            await shootBoth("One conflict");
+            for (const { title, at, choose, all } of CONFLICTS) {
+                // Without the list next to it, a conflict has a way back.
+                if (!(await page.locator(UI.conflict).count())) {
+                    await page.locator(UI.back).click();
+                    await sleep(300);
+                }
+                await page.locator(UI.conflict).nth(at).click();
+                if (choose !== undefined)
+                    await page.locator(UI.choice).nth(choose).click();
+                if (all) await page.locator(UI.allFields).click();
+                await settled();
+                await shootBoth(title);
+            }
             if (device.then) {
                 await resize(DEVICES[device.then].size);
                 await settled();
-                await shoot("One conflict", name, `resized to ${device.then}`);
+                await shoot(
+                    CONFLICTS.at(-1).title,
+                    name,
+                    `resized to ${device.then}`,
+                );
             }
             await close();
         }
@@ -230,6 +285,12 @@ function check({ modal: selector, touch }) {
             findings.add(`${label(el)} goes past the edge`);
         }
         // Obsidian's own controls, and one inside a larger target, are fine.
+        // A small one may reach further with a layer of its own.
+        const layer = getComputedStyle(el, "::after");
+        const reach = (side) =>
+            layer.position === "absolute" && layer.content !== "none"
+                ? Math.max(box[side], parseFloat(layer[side]) || 0)
+                : box[side];
         const target =
             el.matches("button, a, select, [role=button]") ||
             (style.cursor === "pointer" &&
@@ -238,10 +299,10 @@ function check({ modal: selector, touch }) {
             touch > 0 &&
             target &&
             !el.closest(".modal-close-button, .modal-header-button") &&
-            (box.height < touch - 0.5 || box.width < touch - 0.5)
+            (reach("height") < touch - 0.5 || reach("width") < touch - 0.5)
         ) {
             findings.add(
-                `${label(el)} is small to touch (${Math.round(box.width)}×${Math.round(box.height)})`,
+                `${label(el)} is small to touch (${Math.round(reach("width"))}×${Math.round(reach("height"))})`,
             );
         }
     }

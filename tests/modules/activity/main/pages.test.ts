@@ -1,7 +1,7 @@
 /** The Activity Center's page registry. */
 import { describe, test, expect, vi } from "vitest";
 
-import { ActivityPages } from "modules/activity/main/pages";
+import { ActivityPages, OpenPage } from "modules/activity/main/pages";
 
 import type { ActivityPage } from "modules/activity/main/pages";
 
@@ -49,5 +49,23 @@ describe("ActivityPages", () => {
         pages.register(page("sync", 10));
 
         expect(pages.list()).toBe(pages.list());
+    });
+});
+
+describe("OpenPage", () => {
+    test("tells subscribers of a change, and only of one", () => {
+        const open = new OpenPage();
+        const listener = vi.fn();
+        const stop = open.subscribe(listener);
+
+        open.set("sync");
+        open.set("sync");
+        expect(open.get()).toBe("sync");
+        expect(listener).toHaveBeenCalledTimes(1);
+
+        stop();
+        open.set(undefined);
+        expect(open.get()).toBeUndefined();
+        expect(listener).toHaveBeenCalledTimes(1);
     });
 });

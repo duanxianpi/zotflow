@@ -1,110 +1,98 @@
-.mod-zotflow-ac {
-    width: 90vw;
-    height: 80vh;
-
-    & .modal-content {
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-    }
+/* The list of pages: a card of rows on a screen of its own. */
+.zotflow-ac-pages {
+    margin: 0 var(--zf-gutter);
+    overflow: hidden;
+    border: 1px solid var(--zf-line);
+    border-radius: var(--zf-radius-l);
+    background: var(--zf-fill);
 }
 
-/* Tabs */
-.zotflow-ac-tabs {
-    display: flex;
-    overflow-x: auto;
-    gap: 0;
-    border-bottom: 1px solid var(--background-modifier-border);
-}
-
-.zotflow-ac-tab {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    font-size: var(--font-ui-small);
-    font-weight: 500;
-    padding: 10px 16px;
-    cursor: pointer;
-    position: relative;
-    transition:
-        all 0.2s ease,
-        border-bottom 0s;
-    display: flex;
+button.zotflow-ac-page {
+    --zf-pad: 0 12px 0 14px;
+    --icon-size: 16px;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+    width: 100%;
+    min-height: var(--zf-row);
 }
 
-.zotflow-ac-tab:hover {
-    color: var(--text-normal);
-    background-color: var(--background-modifier-hover);
+:where(.zotflow-ac-page) + button.zotflow-ac-page {
+    border-top: 1px solid var(--zf-line);
 }
 
-.zotflow-ac-tab.is-active {
-    color: var(--interactive-accent);
-    border-bottom: 2px solid var(--interactive-accent);
+.zotflow-ac-page svg {
+    color: var(--zf-accent-text);
 }
 
-.zotflow-ac-content {
+.zotflow-ac-page-name {
     flex: 1;
-    overflow: auto;
-    padding: var(--size-4-4) var(--size-2-2);
+    min-width: 0;
+}
+
+.zotflow-ac-page-note {
+    font-size: var(--zf-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+
+.zotflow-ac-page-go {
+    --icon-size: 14px;
+    margin-inline-start: -2px;
+}
+
+.zotflow-ac-page-go svg {
+    color: var(--text-faint);
+}
+
+/* The same list next to the open page. */
+.zotflow-ac-sidebar {
+    flex: 0 0 196px;
     display: flex;
     flex-direction: column;
-    gap: var(--size-4-3);
+    border-inline-end: 1px solid var(--zf-line);
+    background: var(--background-secondary);
 }
 
-/* Count badge on an Activity Center tab */
-.zotflow-ac-tab-badge {
-    min-width: 18px;
-    padding: 0 5px;
-    border-radius: 9px;
-    background-color: var(--color-red);
-    color: var(--text-on-accent);
-    font-size: var(--font-ui-smaller);
-    font-weight: var(--font-semibold);
-    line-height: 18px;
-    text-align: center;
-}
-@media (min-width: 601px) and (max-width: 1024px) {
-    .zotflow-ac-tab {
-        padding: 10px 12px;
-    }
+.zotflow-ac-sidebar > h1 {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 18px;
+    font-weight: 500;
 }
 
-.mod-zotflow-ac .modal-content {
-    container: zf-ac / inline-size;
+.has-sidebar .zotflow-ac-pages {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 4px 10px;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 0;
+    background: none;
 }
 
-/* Tabs: when they would not fit, only the active one keeps its label */
-@container zf-ac (max-width: 900px) {
-    .zotflow-ac-tab:not(.is-active) .zotflow-ac-tab-label {
-        display: none;
-    }
-
-    .zotflow-ac-tab {
-        padding: 10px 12px;
-    }
+.has-sidebar button.zotflow-ac-page {
+    --zf-pad: 0 8px;
+    margin-bottom: 1px;
+    border: 0;
+    border-radius: var(--zf-radius-s);
 }
-.is-tablet .modal.mod-zotflow-ac {
-    width: 96vw;
-    max-width: 96vw;
-    height: 90vh;
-    max-height: 90vh;
+
+.has-sidebar .zotflow-ac-page svg {
+    color: var(--text-muted);
 }
-@media (max-width: 600px) {
-    /* Tabs become icon-only and share the width evenly */
-    .zotflow-ac-tab {
-        flex: 1 1 0;
-        justify-content: center;
-        gap: 0;
-        padding: var(--size-4-2) var(--size-2-2);
-    }
 
-    .zotflow-ac-tab-label {
-        display: none;
-    }
+.has-sidebar button.zotflow-ac-page.is-selected {
+    --zf-press: color-mix(
+        in srgb,
+        var(--interactive-accent) calc(var(--zf-tint) + 3%),
+        transparent
+    );
+    background: var(--zf-press);
+    color: var(--zf-accent-text);
+}
 
-    .zotflow-ac-content {
-        padding: var(--size-4-3) var(--size-2-1);
-    }
+.has-sidebar .zotflow-ac-page.is-selected svg {
+    color: inherit;
 }

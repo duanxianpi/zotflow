@@ -1,12 +1,8 @@
-import React from "react";
-
 import { Disposer } from "common/lifecycle";
-import {
-    ConflictsView,
-    useConflictCount,
-} from "modules/sync/main/ui/ConflictsView";
+import { ConflictSelection } from "modules/sync/main/conflict-selection";
+import { LibraryOverview } from "modules/sync/main/library-overview";
 import { SyncActivity } from "modules/sync/main/sync-activity";
-import { SyncView } from "modules/sync/main/ui/SyncView";
+import { conflictsPage, syncPage } from "modules/sync/main/ui/pages";
 
 import type { Feature } from "app/main/context";
 
@@ -40,29 +36,12 @@ export const syncFeature: Feature = {
             callback: () => void sync.start(),
         });
 
+        const overview = new LibraryOverview(sync);
+        disposer.add(ctx.activity.register(syncPage(sync, overview)));
         disposer.add(
-            ctx.activity.register({
-                id: "sync",
-                order: 10,
-                label: "Sync",
-                icon: "refresh-cw",
-                Component: ({ open }) => (
-                    <SyncView
-                        sync={sync}
-                        onOpenConflicts={() => open("conflicts")}
-                    />
-                ),
-            }),
-        );
-        disposer.add(
-            ctx.activity.register({
-                id: "conflicts",
-                order: 20,
-                label: "Conflicts",
-                icon: "git-merge",
-                useBadge: () => useConflictCount(sync),
-                Component: () => <ConflictsView sync={sync} />,
-            }),
+            ctx.activity.register(
+                conflictsPage(sync, overview, new ConflictSelection()),
+            ),
         );
         return disposer;
     },

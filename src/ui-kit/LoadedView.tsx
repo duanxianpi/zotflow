@@ -1,6 +1,6 @@
 import React from "react";
 
-import { ObsidianIcon } from "ui-kit/ObsidianIcon";
+import { Button } from "ui-kit/Button";
 
 import type { Loaded } from "common/loader";
 
@@ -24,24 +24,21 @@ export function LoadedView<T>({
     return (
         <>
             {error !== undefined && (
-                <div className="zotflow-reminder">
-                    <ObsidianIcon icon="alert-triangle" />
+                <div className="zotflow-message is-error" role="alert">
                     <span>
                         Could not load {what}: {error}
                     </span>
-                    <button onClick={retry}>Try again</button>
+                    <Button onClick={retry}>Try again</Button>
                 </div>
             )}
             {disconnected && (
-                <div className="zotflow-empty">
-                    <ObsidianIcon icon="info" />
-                    <span>Connect to Zotero in ZotFlow's settings first.</span>
+                <div className="zotflow-message">
+                    Connect to Zotero in ZotFlow's settings first.
                 </div>
             )}
             {data === undefined && error === undefined && !disconnected && (
-                <div className="zotflow-empty">
-                    <ObsidianIcon icon="loader" className="zotflow-spin" />
-                    <span>Loading...</span>
+                <div className="zotflow-message" aria-busy>
+                    Loading
                 </div>
             )}
             {data !== undefined && children(data)}

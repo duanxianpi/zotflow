@@ -1172,7 +1172,7 @@ describe("conflict summary", () => {
         await conflictedItem();
         const [info] = await conflict.getItemConflicts();
         expect(info!.summary).toBe(
-            "“title” was changed differently here and in Zotero. 1 other change merges automatically.",
+            "“Title” was changed differently here and in Zotero. 1 other change merges automatically.",
         );
     });
 

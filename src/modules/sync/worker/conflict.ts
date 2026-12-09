@@ -12,6 +12,7 @@ import {
 import { sameContent } from "modules/store/core/reconcile";
 import { readConflicts, transact } from "modules/store/worker";
 import { stripLeadingNoteMeta } from "modules/convert/worker";
+import { fieldLabel } from "common/zotero/field-label";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 
 import type { Converter } from "modules/convert/worker";
@@ -572,7 +573,9 @@ export class ConflictResolver {
                     conflicting.length === 0
                         ? "No field"
                         : conflicting.length <= 2
-                          ? conflicting.map((f) => `“${f}”`).join(" and ")
+                          ? conflicting
+                                .map((f) => `“${fieldLabel(f)}”`)
+                                .join(" and ")
                           : `${conflicting.length} fields`;
                 const verb = conflicting.length === 1 ? "was" : "were";
                 const rest =
@@ -621,7 +624,7 @@ export class ConflictResolver {
                         effect: "The item stays deleted, and the deletion is sent to Zotero.",
                         push: 1,
                         pull: 0,
-                        loses: `Zotero's changes (version ${c.remoteVersion}) are deleted with it.`,
+                        loses: "The changes made in Zotero are lost.",
                     },
                     "accept-remote": {
                         hint: "Restore Zotero's version",
@@ -643,7 +646,7 @@ export class ConflictResolver {
                         effect: `The item is removed here${withOthers}, with everything under it.`,
                         push: 0,
                         pull: groupSize,
-                        loses: "The changes made here that were never uploaded.",
+                        loses: "The changes made here are lost.",
                     },
                 };
             case "refused": {
@@ -667,14 +670,14 @@ export class ConflictResolver {
                               effect: "The item is removed here.",
                               push: 0,
                               pull: 1,
-                              loses: "The item and its changes; Zotero has no copy.",
+                              loses: "Zotero has no copy of it: the item is lost.",
                           }
                         : {
                               hint: "Use Zotero's copy",
-                              effect: `The copy here is replaced by Zotero's (version ${c.remoteVersion || state.row?.version || 0}).`,
+                              effect: "The copy here is replaced by Zotero's.",
                               push: 0,
                               pull: 1,
-                              loses: "The changes made here.",
+                              loses: "The changes made here are lost.",
                           };
                 return { "keep-local": keep, "accept-remote": accept };
             }

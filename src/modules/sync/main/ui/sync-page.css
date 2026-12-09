@@ -1,0 +1,258 @@
+/* How many go up (this device's colour) or come down (Zotero's). */
+.zotflow-sync-count {
+    --icon-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    vertical-align: bottom;
+    font-size: var(--zf-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-normal);
+}
+
+.zotflow-sync-count svg {
+    stroke-width: 2.25;
+}
+
+.zotflow-sync-count.is-local svg {
+    color: var(--zf-local-text);
+}
+
+.zotflow-sync-count.is-remote svg {
+    color: var(--zf-remote-text);
+}
+
+.zotflow-sync-count.is-zero,
+.zotflow-sync-count.is-zero svg {
+    color: var(--text-faint);
+}
+
+.zotflow-sync-count.is-conflict {
+    color: var(--zf-warn-text);
+}
+
+/* What a sync would do, and the button for it. */
+.zotflow-sync-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 0 var(--zf-gutter) 12px;
+}
+
+.zotflow-sync-summary > div {
+    flex: 1 1 150px;
+    min-width: 0;
+}
+
+.zotflow-sync-summary h3 {
+    font-weight: 500;
+}
+
+.zotflow-sync-summary-text {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    margin-top: 1px;
+    font-size: var(--zf-small);
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+/* The same on the Activity Center's first screen. */
+.zotflow-sync-glance {
+    margin: 0 var(--zf-gutter) 18px;
+}
+
+.zotflow-sync-glance > .zotflow-sync-summary {
+    margin: 0;
+    padding: 12px 14px;
+}
+
+/* At the foot of the sidebar. */
+.zotflow-sync-connection {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 18px max(14px, var(--zf-safe-bottom, 0px));
+    font-size: var(--zf-small);
+}
+
+.zotflow-sync-connection > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.zotflow-sync-connection > span::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--zf-remote);
+}
+
+.zotflow-sync-connection.is-off > span::before {
+    background: var(--text-faint);
+}
+
+.zotflow-sync-connection > small {
+    padding-inline-start: 13px;
+}
+
+/* The way to the conflicts. */
+button.zotflow-sync-review {
+    --zf-press: color-mix(
+        in srgb,
+        var(--zf-warn) calc(var(--zf-tint) + 5%),
+        transparent
+    );
+    --zf-pad: 0 10px 0 13px;
+    --icon-size: 16px;
+    align-items: center;
+    gap: 8px;
+    width: calc(100% - 2 * var(--zf-gutter));
+    min-height: max(38px, var(--zf-tap));
+    margin: 0 var(--zf-gutter) 16px;
+    border-radius: var(--zf-radius-l);
+    background: color-mix(in srgb, var(--zf-warn) var(--zf-tint), transparent);
+    font-size: var(--zf-small);
+    color: var(--zf-warn-text);
+}
+
+.zotflow-sync-review-text {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--zf-label);
+    color: var(--text-normal);
+}
+
+.zotflow-sync-review-go {
+    --icon-size: 14px;
+    margin-inline-start: -5px;
+}
+
+/*
+ * The libraries. Narrow: the name, its state below it, then the changes.
+ * From 480px the changes are beside the name, from 680px it is a table.
+ */
+.zotflow-sync-libraries {
+    margin: 0 var(--zf-gutter);
+}
+
+.zotflow-sync-library {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    padding: 11px 12px 11px 14px;
+}
+
+.zotflow-sync-library:nth-child(n + 3) {
+    border-top: 1px solid var(--zf-line);
+}
+
+.zotflow-sync-library-head,
+.zotflow-sync-library-detail {
+    display: none;
+}
+
+.zotflow-sync-library-name {
+    --icon-size: 16px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.zotflow-sync-library-name svg {
+    margin-top: 2px;
+    color: var(--text-muted);
+}
+
+.zotflow-sync-library-name > span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.zotflow-sync-library-changes {
+    grid-area: 2 / 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 0 0 26px;
+}
+
+.zotflow-sync-library-do {
+    grid-area: 1 / 2 / span 2;
+    display: flex;
+    justify-content: flex-end;
+}
+
+@container zotflow-scroll (min-width: 480px) {
+    .zotflow-sync-library {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+
+    .zotflow-sync-library-changes {
+        grid-area: 1 / 2;
+        padding: 0 8px;
+    }
+
+    .zotflow-sync-library-do {
+        grid-area: 1 / 3;
+    }
+}
+
+@container zotflow-scroll (min-width: 680px) {
+    .zotflow-sync-libraries {
+        background: none;
+    }
+
+    .zotflow-sync-library {
+        grid-template-columns:
+            minmax(0, 1.7fr) minmax(96px, 0.8fr) 136px minmax(112px, 0.9fr)
+            76px;
+        column-gap: 14px;
+        min-height: 46px;
+        padding-block: 6px;
+    }
+
+    .zotflow-sync-library-head {
+        display: grid;
+        min-height: 34px;
+        padding-block: 0;
+        border-bottom: 1px solid var(--zf-line);
+        background: var(--zf-fill);
+        font-size: var(--zf-small);
+        color: var(--text-muted);
+    }
+
+    .zotflow-sync-library-detail {
+        display: block;
+        font-size: var(--zf-small);
+        color: var(--text-muted);
+    }
+
+    .zotflow-sync-library-name {
+        align-items: center;
+    }
+
+    .zotflow-sync-library-name svg {
+        margin: 0;
+    }
+
+    .zotflow-sync-library-name small {
+        display: none;
+    }
+
+    .zotflow-sync-library-changes,
+    .zotflow-sync-library-do {
+        grid-area: auto;
+        padding: 0;
+    }
+}

@@ -358,6 +358,23 @@ export default defineConfig(
         },
     },
     {
+        // A module lays out by the size of its container: the same page is in
+        // a window, next to a note and on a tablet's half screen, and that
+        // changes while it is open. What the device can do is another matter.
+        files: ["src/modules/*/main/**/*.{ts,tsx}"],
+        rules: {
+            "no-restricted-syntax": [
+                "error",
+                {
+                    selector:
+                        "MemberExpression[object.name='Platform'][property.name=/^is(Phone|Tablet|Mobile)$/]",
+                    message:
+                        "Lay out by the container: @container in CSS, or useFits (ui-kit/use-fits).",
+                },
+            ],
+        },
+    },
+    {
         // TypeScript resolves identifiers itself, and does it with the ambient
         // declarations in `src/types` in scope. `no-undef` has neither, so on
         // `.d.ts` and `.tsx` it reports things like `Scope` and the `react-jsx`

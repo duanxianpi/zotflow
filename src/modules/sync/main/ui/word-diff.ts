@@ -111,6 +111,15 @@ function splitLines(text: string): string[] {
         .filter((t) => t !== "");
 }
 
+/** The segments of two texts that were given a line break at their end. */
+function withoutLastBreak(segments: DiffSegment[]): DiffSegment[] {
+    const last = segments.at(-1);
+    if (last === undefined) return segments;
+    const out = segments.slice(0, -1);
+    push(out, last.type, last.text.slice(0, -1));
+    return out;
+}
+
 /**
  * Line-level diff; where a run of lines was replaced by as many lines, each
  * pair is diffed word by word (an edited line, not a removed and an added
@@ -121,10 +130,15 @@ function lineDiff(
     after: string,
     refine: boolean,
 ): DiffSegment[] {
-    const changes = diffLines(before, after, { maxEditLength: MAX_LINE_EDITS });
+    if (before === "" || after === "") return replaced(before, after);
+    // A line is compared with its break: the last one gets one too, else it
+    // counts as changed when a line follows it in the other version.
+    const changes = diffLines(`${before}\n`, `${after}\n`, {
+        maxEditLength: MAX_LINE_EDITS,
+    });
     if (!changes) return replaced(before, after);
     const lines = toSegments(changes);
-    if (!refine) return lines;
+    if (!refine) return withoutLastBreak(lines);
 
     const out: DiffSegment[] = [];
     for (let k = 0; k < lines.length; k++) {
@@ -145,7 +159,7 @@ function lineDiff(
         }
         push(out, seg.type, seg.text);
     }
-    return out;
+    return withoutLastBreak(out);
 }
 
 /**

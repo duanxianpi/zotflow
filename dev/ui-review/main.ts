@@ -4,9 +4,10 @@ import { confirmations, notices } from "virtual:ui-scan";
 import { ObsidianNotifier } from "app/main/notifier";
 import { confirmDialog } from "ui-kit/confirm";
 
-import { conflictsPage } from "./conflicts-page";
+import { activityExample } from "./activity-example";
 import { DIALOGS } from "./dialogs";
 
+import type { App } from "obsidian";
 import type { NoticeType } from "app/main/context";
 
 const VIEW_TYPE = "zotflow-ui-review";
@@ -54,10 +55,10 @@ class ReviewView extends ItemView {
         const el = this.contentEl;
         el.empty();
         el.addClass("zotflow-ui-review");
-        el.createEl("h2", { text: "Conflicts page" });
-        el.createEl("button", {
-            text: "With made-up conflicts",
-        }).addEventListener("click", () => conflictsPage(this.app).open());
+        el.createEl("h2", { text: "Activity Center" });
+        el.createDiv({ cls: "review-cases" })
+            .createEl("button", { text: "With made-up data" })
+            .addEventListener("click", () => openExample(this.app));
         this.dialogs(el);
         this.confirmations(el);
         this.notices(el);
@@ -135,6 +136,14 @@ class ReviewView extends ItemView {
     }
 }
 
+let example: ReturnType<typeof activityExample> | undefined;
+
+/** One for all openings: it remembers where the user was. */
+function openExample(app: App): void {
+    example ??= activityExample(app);
+    example.open();
+}
+
 export default class UiReviewPlugin extends Plugin {
     override onload(): void {
         this.registerView(VIEW_TYPE, (leaf) => new ReviewView(leaf));
@@ -145,9 +154,9 @@ export default class UiReviewPlugin extends Plugin {
         });
         // For the screenshots (scripts/ui-shots.mjs).
         this.addCommand({
-            id: "conflicts-page",
-            name: "Open the Conflicts page with made-up conflicts",
-            callback: () => conflictsPage(this.app).open(),
+            id: "activity-example",
+            name: "Open the Activity Center with made-up data",
+            callback: () => openExample(this.app),
         });
         this.app.workspace.onLayoutReady(() => void this.open());
     }

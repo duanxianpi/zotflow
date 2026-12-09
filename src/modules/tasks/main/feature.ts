@@ -1,8 +1,6 @@
-import React from "react";
-
 import { Disposer } from "common/lifecycle";
 import { TaskMonitor } from "modules/tasks/main/task-monitor";
-import { TasksView } from "modules/tasks/main/ui/TasksView";
+import { tasksPage } from "modules/tasks/main/ui/page";
 
 import type { Feature } from "app/main/context";
 
@@ -30,17 +28,7 @@ export const tasksFeature: Feature = {
                 );
             });
         };
-        disposer.add(
-            ctx.activity.register({
-                id: "tasks",
-                order: 30,
-                label: "Tasks",
-                icon: "list",
-                Component: () => (
-                    <TasksView monitor={monitor} cancel={cancel} />
-                ),
-            }),
-        );
+        disposer.add(ctx.activity.register(tasksPage(monitor, cancel)));
         return disposer;
     },
 };
