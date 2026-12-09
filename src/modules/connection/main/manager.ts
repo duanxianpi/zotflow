@@ -521,7 +521,7 @@ export class ConnectionManager implements Disposable {
                     "info",
                     "The API key will be verified once Zotero answers",
                     CONTEXT,
-                    errorMessage(error),
+                    error,
                 );
                 this.setStatus({ kind: "offline" });
             } else {
@@ -572,7 +572,7 @@ export class ConnectionManager implements Disposable {
                     "info",
                     "Could not check the API key with Zotero",
                     CONTEXT,
-                    errorMessage(error),
+                    error,
                 );
             }
             return;

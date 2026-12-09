@@ -1,6 +1,11 @@
 import api from "zotero-api-client";
 
-import { REQUEST_TIMEOUT_MS, webApiError } from "modules/backend/worker/http";
+import {
+    answerForLog,
+    errorStatus,
+    REQUEST_TIMEOUT_MS,
+    webApiError,
+} from "modules/backend/worker/http";
 import { ZotFlowError, ZotFlowErrorCode } from "common/error";
 import { waitAtMost } from "common/timers";
 
@@ -41,7 +46,8 @@ export class ZoteroWebApi {
 
 /**
  * Ask Zotero whose key `apiKey` is and what it may do (`GET /keys/current`).
- * Rejects with AUTH_INVALID when Zotero does not accept it.
+ * Rejects with AUTH_INVALID when Zotero does not accept it. The error has
+ * Zotero's answer, if there was one: why it refused is only in there.
  */
 export async function verifyWebKey(apiKey: string): Promise<ZoteroKey> {
     if (apiKey === "") {
@@ -58,6 +64,14 @@ export async function verifyWebKey(apiKey: string): Promise<ZoteroKey> {
         );
         return response.getData() as ZoteroKey;
     } catch (error) {
-        throw webApiError(error, CONTEXT, "Verifying the API key failed");
+        const failure = webApiError(
+            error,
+            CONTEXT,
+            "Verifying the API key failed",
+        );
+        if (errorStatus(error) !== 0) {
+            failure.data = { ...failure.data, ...answerForLog(error) };
+        }
+        throw failure;
     }
 }

@@ -62,6 +62,27 @@ describe("verifyWebKey", () => {
         expect(JSON.stringify(error) + String(error)).not.toContain(KEY);
     });
 
+    test("keeps why Zotero refused, without the key", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(
+                async () =>
+                    new Response(`Too many authentication failures: ${KEY}`, {
+                        status: 429,
+                        headers: { "Retry-After": "60" },
+                    }),
+            ),
+        );
+
+        await expect(verifyWebKey(KEY)).rejects.toMatchObject({
+            data: {
+                status: 429,
+                headers: { "retry-after": "60" },
+                body: "Too many authentication failures: [API key]",
+            },
+        });
+    });
+
     test("no answer is a network error", async () => {
         vi.stubGlobal(
             "fetch",
